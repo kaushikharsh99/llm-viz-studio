@@ -113,16 +113,18 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
   })
 }
 
-async function resolveSubConfigBase(json: Record<string, any>, modelId: string): Promise<Record<string, any>> {
-  const keys = ['text_config', 'llm_config', 'vision_config'] as const
+export async function resolveSubConfigBase(json: Record<string, any>, modelId: string): Promise<Record<string, any>> {
+  const keys = ['text_config', 'llm_config', 'vision_config', 'img_processor'] as const
   let updated = json
   for (const key of keys) {
     const sub = updated[key]
     if (!sub || typeof sub !== 'object') continue
     const hasHidden =
-      sub.hidden_size != null || sub.n_embd != null || sub.d_model != null || sub.embed_dim != null || sub.dim != null
+      sub.hidden_size != null || sub.n_embd != null || sub.d_model != null || sub.embed_dim != null || sub.dim != null ||
+      (Array.isArray(sub.hidden_sizes) && sub.hidden_sizes.length > 0)
     const hasLayers =
-      sub.num_hidden_layers != null || sub.n_layer != null || sub.num_layers != null || sub.depth != null
+      sub.num_hidden_layers != null || sub.n_layer != null || sub.num_layers != null || sub.depth != null ||
+      (Array.isArray(sub.depths) && sub.depths.length > 0)
     if (hasHidden && hasLayers) continue
 
     const baseRepo = typeof sub._name_or_path === 'string' ? sub._name_or_path.trim() : ''
@@ -186,25 +188,37 @@ export function fetchModelInventory(
   if (signal?.aborted) {
     return Promise.reject(new DOMException('Aborted', 'AbortError'))
   }
-  const cacheKey = `${modelId}@${revision}`
+  const hasLayer = activeLayer !== undefined && activeLayer !== null
+  const baseKey = `${modelId}@${revision}`
+  const cacheKey = hasLayer ? `${baseKey}#layer${activeLayer}` : baseKey
   let p = cache.inventories.get(cacheKey)
   if (!p) {
-    // Never bind a shared cached fetch to an individual caller's AbortSignal
-    p = fetchInventory(modelId, undefined, revision, activeLayer)
+    let base = cache.inventories.get(baseKey)
+    if (!base) {
+      // Never bind a shared cached fetch to an individual caller's AbortSignal
+      base = fetchInventory(modelId, undefined, revision)
+      cache.inventories.set(baseKey, base)
+      base.catch(() => {
+        if (cache.inventories.get(baseKey) === base) {
+          cache.inventories.delete(baseKey)
+        }
+      })
+    }
+    if (hasLayer) {
+      // Layer-scoped requests extend the base inventory with the shards that
+      // layer needs. Cache the per-layer result so switching between layers
+      // reuses already-inspected shards instead of re-running the merge.
+      p = base.then(() => fetchInventory(modelId, undefined, revision, activeLayer))
+    } else {
+      p = base
+    }
     cache.inventories.set(cacheKey, p)
+    // Evict rejected promises so transient failures never poison the cache
     p.catch(() => {
       if (cache.inventories.get(cacheKey) === p) {
         cache.inventories.delete(cacheKey)
       }
     })
-  } else if (activeLayer !== undefined && activeLayer !== null) {
-    const chained = p.then(inv => {
-      if (inv.available && inv.coverage.shardsNotInspected > 0) {
-        return fetchInventory(modelId, undefined, revision, activeLayer)
-      }
-      return inv
-    })
-    return raceWithAbort(chained, signal)
   }
 
   return raceWithAbort(p, signal)
