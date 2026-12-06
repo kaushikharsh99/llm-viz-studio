@@ -1,6 +1,7 @@
 import json, pathlib, sys
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from fastapi.testclient import TestClient
+import app.main as main
 from app.main import app
 from app.engine.spec import parse_config
 from app.engine.render.block import render_model
@@ -38,3 +39,29 @@ def test_live_model():
     assert r2.status_code == 200 and "<svg" in r2.text
     r3 = client.get("/api/v1/models/download", params={"model": "Qwen/Qwen2.5-1.5B-Instruct", "format": "png", "scale": 1})
     assert r3.status_code == 200 and r3.content[:4] == b"\x89PNG"
+
+def _tiny_graph():
+    spec = parse_config(json.loads((FIX / "qwen3_06b.json").read_text()), name="t")
+    from app.graph.topology import build_graph
+    return build_graph("org/test", spec, [], False, "no safetensors")
+
+def test_diagram_enforces_max_svg(monkeypatch):
+    monkeypatch.setattr(main, "MAX_SVG", 10)
+    monkeypatch.setattr(main, "load_spec_cached", lambda m: object())
+    import app.engine.render.block as block
+    monkeypatch.setattr(block, "render_model", lambda spec: "<svg>" + "x" * 100 + "</svg>")
+    r = client.get("/api/v1/models/diagram", params={"model": "org/test"})
+    assert r.status_code == 413 and r.json()["detail"] == "Diagram too large"
+
+def test_graph_download_enforces_max_svg(monkeypatch):
+    g = _tiny_graph()
+    monkeypatch.setattr(main, "MAX_SVG", 10)
+    monkeypatch.setattr(main, "_graph_cached", lambda m, rep_layer=None: g)
+    r = client.get("/api/v1/models/graph/download", params={"model": "org/test", "format": "svg"})
+    assert r.status_code == 413 and r.json()["detail"] == "Diagram too large"
+
+def test_graph_download_under_limit_ok(monkeypatch):
+    g = _tiny_graph()
+    monkeypatch.setattr(main, "_graph_cached", lambda m, rep_layer=None: g)
+    r = client.get("/api/v1/models/graph/download", params={"model": "org/test", "format": "svg"})
+    assert r.status_code == 200 and "<svg" in r.text

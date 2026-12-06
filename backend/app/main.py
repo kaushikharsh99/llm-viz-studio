@@ -240,6 +240,8 @@ def graph_download(model: str = Query(...), format: str = Query("svg", pattern="
     g = _graph_cached(model)
     from app.graph.export import graph_to_svg
     svg = sanitize_svg(graph_to_svg(g))
+    if len(svg) > MAX_SVG:
+        raise HTTPException(413, "Diagram too large")
     safe = re.sub(r"[^A-Za-z0-9._-]+", "-", model.split("/")[-1])
     if format == "svg":
         return Response(content=svg, media_type="image/svg+xml", headers={"Content-Disposition": f'attachment; filename="{safe}-graph.svg"'})
