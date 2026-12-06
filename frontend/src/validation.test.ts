@@ -1,10 +1,22 @@
-import { describe, it, expect } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseConfig } from './engine/spec'
 import { buildSemanticTree } from './engine/semantic/tree'
 import { computeDiagramLayout } from './engine/semantic/layout'
 import { renderSemanticDiagram } from './engine/semantic/render'
 import type { WorkspaceState } from './engine/semantic/types'
-import { generateDiagramSvg } from './shared/api/api'
+import { clearApiCache, fetchModelInventory, resolveSubConfigBase } from './shared/api/api'
+
+const { fetchInventoryMock } = vi.hoisted(() => ({
+  fetchInventoryMock: vi.fn(),
+}))
+
+vi.mock('./graph/tensors', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./graph/tensors')>()
+  return {
+    ...actual,
+    fetchInventory: fetchInventoryMock,
+  }
+})
 
 // Fixtures for 4 key model families
 const smolLM2Fixture = {
@@ -259,5 +271,110 @@ describe('Phase 12 Comprehensive Validation across 4 Model Families', () => {
 
     const gemmaTree = buildSemanticTree(gemma3Spec, [])
     expect(gemmaTree.children?.length).toBeGreaterThan(0)
+  })
+})
+
+describe('API layer-scoped inventory caching and sub-config resolution', () => {
+  beforeEach(() => {
+    clearApiCache()
+    fetchInventoryMock.mockReset()
+    fetchInventoryMock.mockImplementation(async () => ({
+      tensors: [],
+      available: false,
+      note: 'mocked',
+      coverage: {
+        totalNamedTensors: 0,
+        tensorsWithVerifiedShapes: 0,
+        tensorsWithoutShapeMetadata: 0,
+        shardsInspected: 0,
+        shardsNotInspected: 0,
+        confidence: 'unknown',
+        modelRevision: 'main',
+      },
+    }))
+  })
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('caches layer-scoped inventory requests per active layer', async () => {
+    await fetchModelInventory('org/model', undefined, 10)
+    await fetchModelInventory('org/model', undefined, 10)
+    // One base fetch + one layer-10 merge; the repeat layer-10 call is served from cache.
+    expect(fetchInventoryMock).toHaveBeenCalledTimes(2)
+    expect(fetchInventoryMock.mock.calls[0][3]).toBeUndefined()
+    expect(fetchInventoryMock.mock.calls[1][3]).toBe(10)
+
+    await fetchModelInventory('org/model', undefined, 11)
+    expect(fetchInventoryMock).toHaveBeenCalledTimes(3)
+
+    // Switching back to layer 10 must not re-run the merge.
+    await fetchModelInventory('org/model', undefined, 10)
+    expect(fetchInventoryMock).toHaveBeenCalledTimes(3)
+
+    // The layer-less base inventory uses its own cache slot.
+    await fetchModelInventory('org/model')
+    expect(fetchInventoryMock).toHaveBeenCalledTimes(3)
+  })
+
+  it('resolves img_processor sub-config against its base repository', async () => {
+    const fetchMock = vi.fn(async (url: unknown) => {
+      if (String(url).includes('/org/imgproc-base/')) {
+        return new Response(
+          JSON.stringify({ image_size: 224, num_channels: 3, do_resize: true }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const out = await resolveSubConfigBase(
+      { architectures: ['Phi3VForCausalLM'], img_processor: { _name_or_path: 'org/imgproc-base', image_size: 336 } },
+      'org/model'
+    )
+    expect(out.img_processor.image_size).toBe(336) // sub-config overrides base
+    expect(out.img_processor.num_channels).toBe(3) // inherited from base
+    expect(out.img_processor.do_resize).toBe(true)
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('org/imgproc-base/raw/main/config.json')
+    )
+  })
+
+  it('treats hierarchical vision configs with depths/hidden_sizes as complete', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({}), { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const hierarchical = {
+      model_type: 'hiera',
+      depths: [2, 2, 6, 2],
+      hidden_sizes: [96, 192, 384, 768],
+      _name_or_path: 'org/hiera-base',
+    }
+    const out = await resolveSubConfigBase({ vision_config: hierarchical }, 'org/model')
+    expect(out.vision_config).toBe(hierarchical) // untouched, no base fetch
+    expect(fetchMock).not.toHaveBeenCalled()
+  })
+
+  it('still merges incomplete text_config from its base repository', async () => {
+    const fetchMock = vi.fn(async (url: unknown) => {
+      if (String(url).includes('/org/text-base/')) {
+        return new Response(
+          JSON.stringify({ hidden_size: 768, num_hidden_layers: 12, vocab_size: 32000 }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      }
+      return new Response(JSON.stringify({}), { status: 200 })
+    })
+    vi.stubGlobal('fetch', fetchMock)
+
+    const out = await resolveSubConfigBase(
+      { text_config: { _name_or_path: 'org/text-base', model_type: 'llama' } },
+      'org/model'
+    )
+    expect(out.text_config.hidden_size).toBe(768)
+    expect(out.text_config.num_hidden_layers).toBe(12)
+    expect(out.text_config.model_type).toBe('llama') // sub-config overrides base
   })
 })
