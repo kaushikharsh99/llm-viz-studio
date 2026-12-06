@@ -534,4 +534,136 @@ describe('Interactive Token & Vision Flow Simulation Engine', () => {
       }
     })
   })
+
+  describe('Accuracy invariants (sliding window, zero-fabrication, GQA shapes, vision formulas)', () => {
+    it('enforces causal sliding_window mask without future token leaks', () => {
+      const slidingSpec = parseConfig(
+        {
+          architectures: ['MistralForCausalLM'],
+          model_type: 'mistral',
+          hidden_size: 1024,
+          num_hidden_layers: 8,
+          num_attention_heads: 16,
+          num_key_value_heads: 4,
+          intermediate_size: 2048,
+          vocab_size: 32768,
+          max_position_embeddings: 8192,
+          sliding_window: 3,
+          hidden_act: 'silu',
+        },
+        'mistral-sliding-test'
+      )
+      const tree = buildSemanticTree(slidingSpec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, slidingSpec, makeState(3, 0, 0))
+      const stages = buildFlowTimeline(slidingSpec, tree, layout, {
+        prompt: 'One two three four five six',
+        preset: 3,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+
+      const macro = stages.find(s => s.id === 'attention')!
+      expect(macro.subtitle).toContain('Sliding Window (W=3)')
+      expect(macro.formula).toContain('M_sliding')
+
+      const sm = stages.find(s => s.id === 'attn_scores_softmax')!
+      expect(sm.title).toContain('Sliding Window Causal (W=3)')
+      expect(sm.formula).toContain('M_sliding')
+      const mat = sm.attentionMatrix!
+      expect(mat.mask).toBe('sliding_window')
+      for (let i = 0; i < mat.size; i++) {
+        expect(mat.weights[i].reduce((a, b) => a + b, 0)).toBeCloseTo(1.0, 5)
+        for (let j = 0; j < mat.size; j++) {
+          if (j > i || i - j >= 3) {
+            expect(mat.weights[i][j]).toBe(0)
+          } else {
+            expect(mat.weights[i][j]).toBeGreaterThan(0)
+          }
+        }
+      }
+    })
+
+    it('never fabricates 32000 or 0 in strings/shapes when vocab_size is null', () => {
+      const nullVocabSpec = { ...qwen3Spec, vocab_size: null }
+      const tree = buildSemanticTree(nullVocabSpec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, nullVocabSpec, makeState(1, 0, 0))
+      const stages = buildFlowTimeline(nullVocabSpec, tree, layout, {
+        prompt: DEFAULT_FLOW_PROMPT,
+        preset: 1,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+
+      const tok = stages.find(s => s.id === 'tokenizer')!
+      const emb = stages.find(s => s.id === 'embed_tokens')!
+      const head = stages.find(s => s.id === 'lm_head')!
+      const out = stages.find(s => s.id === 'output_logits')!
+
+      expect(tok.subtitle).toContain('V=V')
+      expect(tok.subtitle).not.toContain('32,000')
+      expect(emb.subtitle).toContain('[V x 1024]')
+      expect(emb.subtitle).not.toContain('[0 x')
+      expect(head.tensorShape).toBe('[1, 5, V]')
+      expect(out.tensorShape).toBe('[1, V]')
+      expect(out.subtitle).toContain('[1, vocab]')
+    })
+
+    it('reports separate Q and KV tensor shapes for GQA and Cross-Attention', () => {
+      const tree = buildSemanticTree(qwen3Spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, qwen3Spec, makeState(2, 0, 0))
+      const gqaStages = buildFlowTimeline(qwen3Spec, tree, layout, {
+        prompt: DEFAULT_FLOW_PROMPT,
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      const gqaQkv = gqaStages.find(s => s.id === 'qkv_proj')!
+      expect(gqaQkv.tensorShape).toBe('Q:[1,16,5,128], KV:[1,8,5,128]')
+
+      const mTree = buildSemanticTree(mllamaSpec, [], 3, 0)
+      const mLayout = computeDiagramLayout(mTree, mllamaSpec, makeState(2, 3, 0))
+      const crossStages = buildFlowTimeline(mllamaSpec, mTree, mLayout, {
+        prompt: 'Describe this',
+        preset: 2,
+        selectedLayer: 3,
+        selectedVisionLayer: 0,
+      })
+      const crossQkv = crossStages.find(s => s.id === 'qkv_proj')!
+      expect(crossQkv.tensorShape).toContain('KV:[1,8,N_vis,128]')
+    })
+
+    it('uses exact Vision positional and windowed softmax formulas', () => {
+      const ropeClsVisionSpec = {
+        ...vitSpec,
+        vision: {
+          ...vitSpec.vision!,
+          positional: 'rope_2d' as const,
+          has_cls_token: true,
+        },
+      }
+      const rTree = buildSemanticTree(ropeClsVisionSpec, [], 0, 0)
+      const rLayout = computeDiagramLayout(rTree, ropeClsVisionSpec, makeState(1, 0, 0))
+      const rStages = buildFlowTimeline(ropeClsVisionSpec, rTree, rLayout, {
+        prompt: '',
+        preset: 1,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      const clsPos = rStages.find(s => s.id === 'cls_pos_embed')!
+      expect(clsPos.formula).not.toContain('+ E_pos')
+
+      const qTree = buildSemanticTree(qwen25VlSpec, [], 0, 0)
+      const qLayout = computeDiagramLayout(qTree, qwen25VlSpec, makeState(3, 0, 0))
+      const qStages = buildFlowTimeline(qwen25VlSpec, qTree, qLayout, {
+        prompt: 'Describe',
+        preset: 3,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        imagePreset: '224',
+      })
+      const visSm = qStages.find(s => s.id === 'vision_attn_scores_softmax')!
+      expect(visSm.formula).toContain('+ M_win')
+      expect(visSm.subtitle).toContain('W=112px')
+    })
+  })
 })

@@ -115,7 +115,7 @@ export interface VisionGridDisplay {
 
 export interface AttentionMatrixDisplay {
   size: number
-  mask: 'causal' | 'bidirectional' | 'windowed' | 'prefix_bidirectional' | 'cross_attention'
+  mask: 'causal' | 'bidirectional' | 'windowed' | 'sliding_window' | 'prefix_bidirectional' | 'cross_attention'
   weights: number[][]
 }
 
@@ -134,6 +134,7 @@ export interface PredictionDisplay {
 export interface SceneModelAnimHandle {
   nodeId: string
   kind: string
+  stream?: 'vision' | 'cross' | 'text'
   group: THREE.Group
   interactiveMeshes: THREE.Object3D[]
   highlightMaterials: THREE.MeshStandardMaterial[]
@@ -1159,19 +1160,23 @@ export function buildMoeRouterManifoldModel(
   }
 
   const applyRouting = (routing: MoeRoutingDisplay | undefined) => {
-    const activeSet = new Set<number>()
+    const activeWeightMap = new Map<number, number>()
     if (routing?.activeExperts?.length) {
-      for (const e of routing.activeExperts) activeSet.add(e % shownExperts)
+      routing.activeExperts.forEach((expIdx, k) => {
+        const slot = ((expIdx % shownExperts) + shownExperts) % shownExperts
+        const w = routing.gateWeights?.[k] ?? 0.65
+        activeWeightMap.set(slot, Math.max(activeWeightMap.get(slot) ?? 0, w))
+      })
     } else {
       for (let k = 0; k < Math.min(expertsPerTok, shownExperts); k++) {
-        activeSet.add((k * 3 + 1) % shownExperts)
+        activeWeightMap.set((k * 3 + 1) % shownExperts, 0.85)
       }
     }
 
     for (let i = 0; i < shownExperts; i++) {
-      const isExpActive = activeSet.has(i)
-      const weight = routing?.gateWeights?.[i] ?? (isExpActive ? 0.85 : 0.14)
-      const barH = 0.2 + Math.max(0.05, weight) * (height * 0.45)
+      const isExpActive = activeWeightMap.has(i)
+      const weight = isExpActive ? (activeWeightMap.get(i) ?? 0.75) : 0.04
+      const barH = (isExpActive ? 0.24 : 0.08) + Math.max(0.02, weight) * (height * 0.48)
       gateBars[i].scale.y = barH
       gateBars[i].position.y = -height * 0.4 + barH * 0.5
 

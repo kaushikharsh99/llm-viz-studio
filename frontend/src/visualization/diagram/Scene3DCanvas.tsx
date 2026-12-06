@@ -121,12 +121,51 @@ function formatNodeDataflow(node: LayoutedNode): string {
   return 'Residual stream flow'
 }
 
-function buildFloatingDimBadge(node: LayoutedNode, spec: ArchSpec, preset: DetailPreset): string | null {
+type StreamKind = 'vision' | 'cross' | 'text'
+
+function classifyNodeStream(node: LayoutedNode): StreamKind {
+  if (node.id.includes('cross_') || node.kind === 'cross_attention') return 'cross'
+  if (node.component === 'vision' || node.id.startsWith('vision_') || node.kind === 'softmax_bidir_op') {
+    return 'vision'
+  }
+  return 'text'
+}
+
+function classifyStageStream(stage: FlowStage): StreamKind {
+  if (stage.id.includes('cross') || stage.attentionMatrix?.mask === 'cross_attention') return 'cross'
+  if (
+    stage.role === 'vision' ||
+    stage.id.startsWith('vision_') ||
+    stage.attentionMatrix?.mask === 'bidirectional' ||
+    stage.attentionMatrix?.mask === 'windowed'
+  ) {
+    return 'vision'
+  }
+  return 'text'
+}
+
+function buildFloatingDimBadge(
+  node: LayoutedNode,
+  spec: ArchSpec,
+  preset: DetailPreset,
+  selectedLayer: number,
+  selectedVisionLayer?: number,
+): string | null {
   if (preset < 3) return null
   if (node.shape_str) return node.shape_str
   if (node.kind === 'attn_scores' || node.kind === 'softmax_op' || node.kind === 'softmax_bidir_op') {
-    const mode = resolveMaskMode(spec, node)
-    return `${spec.attention.num_heads}H | ${mode.replace('_', ' ')}`
+    const stream = classifyNodeStream(node)
+    const heads = stream === 'vision' ? (spec.vision?.attention.num_heads ?? spec.attention.num_heads) : spec.attention.num_heads
+    const mode = resolveMaskMode(spec, node, {
+      preset,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer,
+      selectedVisionLayer,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    })
+    return `${heads}H | ${mode.replace('_', ' ')}`
   }
   if (node.kind === 'moe' || node.kind === 'moe_router') {
     return spec.moe ? `${spec.moe.experts_per_tok}/${spec.moe.num_experts} experts` : null
@@ -292,10 +331,15 @@ export function Scene3DCanvas({
     }
   }, [followCamera, activeStage, focusCameraOnTargetIds])
 
-  const defaultAttentionMatrix = useMemo(
-    () => flowTimeline.find(s => s.attentionMatrix)?.attentionMatrix,
-    [flowTimeline],
-  )
+  const defaultAttentionByStream = useMemo(() => {
+    const map: Partial<Record<StreamKind, FlowStage['attentionMatrix']>> = {}
+    for (const s of flowTimeline) {
+      if (!s.attentionMatrix) continue
+      const stream = classifyStageStream(s)
+      if (!map[stream]) map[stream] = s.attentionMatrix
+    }
+    return map
+  }, [flowTimeline])
   const defaultMoeRouting = useMemo(
     () => flowTimeline.find(s => s.moeRouting)?.moeRouting,
     [flowTimeline],
@@ -305,14 +349,21 @@ export function Scene3DCanvas({
     [flowTimeline],
   )
 
-  // Update dynamic model data (Softmax terrain, MoE routing, output predictions, embedding rows) when stage/tokens change
+  // Update dynamic model data (Softmax terrain per stream, MoE routing, output predictions, embedding rows)
   useEffect(() => {
-    const matrix = activeStage?.attentionMatrix ?? defaultAttentionMatrix
+    const activeStream = activeStage ? classifyStageStream(activeStage) : null
     const routing = activeStage?.moeRouting ?? defaultMoeRouting
     const preds = activeStage?.topPredictions ?? defaultPredictions
     for (const h of handlesRef.current) {
-      if (matrix && h.updateSoftmax) {
-        h.updateSoftmax(matrix, -1)
+      if (h.updateSoftmax) {
+        const hStream: StreamKind = h.stream ?? 'text'
+        const matrix =
+          activeStage?.attentionMatrix && activeStream === hStream
+            ? activeStage.attentionMatrix
+            : defaultAttentionByStream[hStream]
+        if (matrix) {
+          h.updateSoftmax(matrix, -1)
+        }
       }
       if (routing && h.updateMoe) {
         h.updateMoe(routing)
@@ -324,7 +375,7 @@ export function Scene3DCanvas({
         h.updateEmbedRows(displayTokens)
       }
     }
-  }, [activeStage, defaultAttentionMatrix, defaultMoeRouting, defaultPredictions, displayTokens])
+  }, [activeStage, defaultAttentionByStream, defaultMoeRouting, defaultPredictions, displayTokens])
 
   // Build and manage WebGL2 scene lifecycle
   useEffect(() => {
@@ -460,6 +511,7 @@ export function Scene3DCanvas({
         const isKv = kind === 'k_proj' || kind === 'v_proj'
         handle = buildAttentionHeadFanoutModel(reg, node.id, node, hq, hkv, isKv, dims.width, dims.height, dims.depth, preset)
       } else if (preset >= 2 && (kind === 'attn_scores' || kind === 'softmax_op' || kind === 'softmax_bidir_op')) {
+        const stream = classifyNodeStream(node)
         const mask = resolveMaskMode(spec, node, {
           preset,
           expandedIds: new Set(),
@@ -469,16 +521,21 @@ export function Scene3DCanvas({
           selectedNodeId,
           focusedNodeId: null,
         })
+        const initialStreamMatrix =
+          activeStage?.attentionMatrix && classifyStageStream(activeStage) === stream
+            ? activeStage.attentionMatrix
+            : defaultAttentionByStream[stream]
         handle = buildSoftmaxTerrainModel(
           reg,
           node.id,
           node,
           mask,
-          activeStage?.attentionMatrix ?? defaultAttentionMatrix,
+          initialStreamMatrix,
           dims.width,
           dims.height,
           dims.depth,
         )
+        handle.stream = stream
       } else if (preset >= 2 && (kind === 'moe' || kind === 'moe_expert_group' || kind === 'moe_router')) {
         handle = buildMoeRouterManifoldModel(
           reg,
@@ -572,7 +629,7 @@ export function Scene3DCanvas({
           nodeId: node.id,
           worldPos: pos.clone().add(new THREE.Vector3(dims.width * 0.52, 0.25, 0)),
           title: node.label.replace(/\s*\([a-z0-9_]+\)$/i, ''),
-          dimBadge: buildFloatingDimBadge(node, spec, preset),
+          dimBadge: buildFloatingDimBadge(node, spec, preset, selectedLayer, selectedVisionLayer),
           priority: node.id === selectedNodeId ? 10 : isKeyKind ? 3 : 1,
         })
       }
@@ -666,6 +723,12 @@ export function Scene3DCanvas({
     }
     const gridSpan = Math.max(48, Math.ceil(Math.max(size.x, size.y) * 1.4))
     const gridHelper = new THREE.GridHelper(gridSpan, 24, '#1e3a5f', '#111c33')
+    reg.trackGeo(gridHelper.geometry)
+    if (Array.isArray(gridHelper.material)) {
+      gridHelper.material.forEach(m => reg.trackMat(m))
+    } else {
+      reg.trackMat(gridHelper.material)
+    }
     gridHelper.position.set(center.x, boxBounds.isEmpty() ? -12 : boxBounds.min.y - 4.5, center.z)
     scene.add(gridHelper)
 
