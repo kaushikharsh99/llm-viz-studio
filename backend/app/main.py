@@ -217,7 +217,7 @@ def graph(model: str = Query(...), layer: int | None = Query(None, ge=0, le=1000
     if layer is not None:
         full = _graph_cached(model, rep_layer=layer)
         block = [n for n in full.nodes if n.level == 2]
-        edges = [e for e in full.edges if e.src in {n.id for n in block} | {"blocks"} or e.dst in {n.id for n in block}]
+        edges = [e for e in full.edges if e.src in {n.id for n in block} | {"blocks", "vision_blocks"} or e.dst in {n.id for n in block}]
         return {"model_id": model, "layer": layer, "confidence": full.confidence,
                 "metadata_source": full.metadata_source, "metadata_note": full.metadata_note,
                 "nodes": [n.model_dump() for n in block], "edges": [e.model_dump() for e in edges]}

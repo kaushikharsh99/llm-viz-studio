@@ -209,4 +209,55 @@ describe('Phase 12 Comprehensive Validation across 4 Model Families', () => {
       expect(svg).not.toContain('NaN')
     }
   })
+
+  it('validates GPT-2, Mixtral, Phi-3, and Gemma-3 canonical graphs cleanly', () => {
+    const gpt2Spec = parseConfig({
+      architectures: ['GPT2LMHeadModel'],
+      model_type: 'gpt2',
+      n_embd: 768,
+      n_layer: 12,
+      n_head: 12,
+      n_positions: 1024,
+      vocab_size: 50257,
+      activation_function: 'gelu_new',
+      layer_norm_epsilon: 1e-5,
+    }, 'gpt2')
+    expect(gpt2Spec.norm_type).toBe('layernorm')
+    expect(gpt2Spec.positional).toBe('learned')
+    expect(gpt2Spec.is_gated_mlp).toBe(false)
+
+    const phi3Spec = parseConfig({
+      architectures: ['Phi3ForCausalLM'],
+      model_type: 'phi3',
+      hidden_size: 3072,
+      num_hidden_layers: 32,
+      num_attention_heads: 32,
+      num_key_value_heads: 32,
+      intermediate_size: 8192,
+      vocab_size: 32064,
+      hidden_act: 'silu',
+      rope_theta: 10000,
+    }, 'phi3')
+    expect(phi3Spec.attention.qkv_fused).toBe(true)
+
+    const gemma3Spec = parseConfig({
+      architectures: ['Gemma3ForConditionalGeneration'],
+      model_type: 'gemma3',
+      mm_tokens_per_image: 256,
+      vision_config: { model_type: 'siglip_vision_model', hidden_size: 1152, num_hidden_layers: 27, num_attention_heads: 16, image_size: 896, patch_size: 14 },
+      text_config: { model_type: 'gemma3_text', hidden_size: 2560, num_hidden_layers: 34, num_attention_heads: 8, num_key_value_heads: 4, head_dim: 256, intermediate_size: 10240, vocab_size: 262208, sliding_window: 1024, rope_theta: 1000000 },
+    }, 'gemma3-4b')
+
+    const tree = buildSemanticTree(gpt2Spec, [])
+    const layout = computeDiagramLayout(tree, gpt2Spec, {
+      preset: 1, expandedIds: new Set(), collapsedIds: new Set(), selectedLayer: 0, selectedNodeId: null, focusedNodeId: null,
+    })
+    const svg = renderSemanticDiagram(layout, gpt2Spec, {
+      preset: 1, expandedIds: new Set(), collapsedIds: new Set(), selectedLayer: 0, selectedNodeId: null, focusedNodeId: null,
+    })
+    expect(svg).toContain('LayerNorm')
+
+    const gemmaTree = buildSemanticTree(gemma3Spec, [])
+    expect(gemmaTree.children?.length).toBeGreaterThan(0)
+  })
 })

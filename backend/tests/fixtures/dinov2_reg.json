@@ -1,0 +1,16 @@
+{
+  "architectures": ["Dinov2WithRegistersModel"],
+  "hidden_act": "gelu",
+  "hidden_size": 1024,
+  "image_size": 518,
+  "intermediate_size": 4096,
+  "layer_norm_eps": 1e-06,
+  "layerscale_value": 1e-05,
+  "model_type": "dinov2_with_registers",
+  "num_attention_heads": 16,
+  "num_channels": 3,
+  "num_hidden_layers": 24,
+  "num_register_tokens": 4,
+  "patch_size": 14,
+  "use_swiglu_ffn": false
+}

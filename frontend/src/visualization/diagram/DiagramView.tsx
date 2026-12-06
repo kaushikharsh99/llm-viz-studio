@@ -1,25 +1,206 @@
-import { useEffect, useState, useRef, useCallback, useMemo } from 'react'
+import { Fragment, useEffect, useState, useRef, useCallback, useMemo, lazy, Suspense } from 'react'
 import {
   fetchArchSpec,
   fetchModelInventory,
   downloadArchitectureDiagram,
-  generateDiagramSvg,
+  svgToPngBlob,
+  triggerDownload,
 } from '../../shared/api/api'
 import { fmtParams, fmtNum, type ArchSpec } from '../../shared/model-metadata/types'
-import type { TensorInfo } from '../../graph/types'
+import { isLayerMoe, verifySpecAgainstTensors } from '../../engine/spec'
+import { annotate } from '../../graph/mapping'
+import type { MetadataCoverage, TensorInfo } from '../../graph/types'
 import { buildSemanticTree } from '../../engine/semantic/tree'
 import { computeDiagramLayout } from '../../engine/semantic/layout'
 import { renderSemanticDiagram } from '../../engine/semantic/render'
+import { visibleTensorNodes, type DiagramCamera } from '../../engine/semantic/tensorScene'
+import {
+  DEFAULT_FLOW_PROMPT,
+  buildFlowTimeline,
+  buildVisionPatches,
+  tokenizePrompt,
+  type ImagePreset,
+} from '../../engine/semantic/flowSimulation'
 import type {
-  SemanticNode,
   WorkspaceState,
   DetailPreset,
+  DiagramStage,
   LayoutedNode,
+  SemanticNode,
 } from '../../engine/semantic/types'
+import {
+  ArrowLeftIcon,
+  CameraIcon,
+  CheckIcon,
+  ChevronDownIcon,
+  ChevronUpIcon,
+  CloseIcon,
+  CompareIcon,
+  ExternalLinkIcon,
+  FitIcon,
+  FocusIcon,
+  InspectorIcon,
+  PauseIcon,
+  PlayIcon,
+  ResetIcon,
+  SearchIcon,
+  ShareIcon,
+  StepBackIcon,
+  StepForwardIcon,
+} from '../../shared/ui/Icons'
+
+const InferenceWalkthrough = lazy(() => import('../inference/InferenceWalkthrough'))
+const Scene3DCanvas = lazy(() => import('./Scene3DCanvas'))
+
+const DEFAULT_CAMERA: DiagramCamera = { yaw: -32, pitch: -23 }
+
+const DETAIL_MODE_META: Record<DetailPreset, { label: string; summary: string }> = {
+  1: {
+    label: '1 · Overview',
+    summary: 'Macro blocks, residual stream & parameter share',
+  },
+  2: {
+    label: '2 · Modules',
+    summary: 'Projections (Q/K/V/O, GQA/MLA), MoE & Vision mergers',
+  },
+  3: {
+    label: '3 · Deep',
+    summary: 'Atomic tensor math, masks, norms & exact shapes',
+  },
+}
+
+interface SearchTreeEntry {
+  node: SemanticNode
+  ancestors: string[]
+}
+
+function cleanCompareModelId(raw: string): string | null {
+  let s = raw.trim()
+  if (!s) return null
+  s = s.replace(/^https?:\/\/huggingface\.co\//i, '')
+  s = s.replace(/^huggingface\.co\//i, '')
+  s = s.replace(/\/(?:tree|blob)\/[^/]+(?:\/.*)?$/i, '')
+  s = s.replace(/\/+$/, '')
+  const parts = s.split('/')
+  if (parts.length === 2 && parts[0] && parts[1]) return `${parts[0]}/${parts[1]}`
+  if (parts.length === 1 && parts[0] && !parts[0].includes(' ')) return parts[0]
+  return null
+}
+
+function formatModalityLabel(modality?: ArchSpec['modality']): string {
+  if (modality === 'vision') return 'Vision Encoder'
+  if (modality === 'vlm') return 'Vision-Language (VLM)'
+  return 'LLM'
+}
+
+function formatImageSize(sz: number | [number, number] | null | undefined): string {
+  if (sz == null) return 'Dynamic'
+  if (Array.isArray(sz)) return `${sz[0]} × ${sz[1]}`
+  return `${sz} × ${sz}`
+}
+
+function formatBytes(bytes: number | null | undefined): string {
+  if (bytes === null || bytes === undefined) return '—'
+  if (bytes === 0) return '0 B (no KV cache)'
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`
+  return `${bytes.toLocaleString()} B`
+}
+
+function collectSemanticTreeEntries(
+  node: SemanticNode,
+  ancestors: string[] = [],
+  out: SearchTreeEntry[] = []
+): SearchTreeEntry[] {
+  if (node.kind !== 'model') {
+    out.push({ node, ancestors })
+  }
+  const nextAncestors = node.is_expandable ? [...ancestors, node.id] : ancestors
+  if (node.children) {
+    for (const child of node.children) {
+      collectSemanticTreeEntries(child, nextAncestors, out)
+    }
+  }
+  return out
+}
+
+function treeContainsId(node: SemanticNode | null, targetId: string): boolean {
+  if (!node) return false
+  if (node.id === targetId) return true
+  if (node.children) {
+    for (const c of node.children) {
+      if (treeContainsId(c, targetId)) return true
+    }
+  }
+  return false
+}
+
+function remapLayerNodeId(
+  nodeId: string,
+  oldLayer: number,
+  newLayer: number,
+  spec: ArchSpec
+): string {
+  const prefix = `layer_${oldLayer}_`
+  if (!nodeId.startsWith(prefix)) return nodeId
+  let suffix = nodeId.slice(prefix.length)
+  const wasMoe = isLayerMoe(spec, oldLayer)
+  const isNowMoe = isLayerMoe(spec, newLayer)
+  if (wasMoe && !isNowMoe && suffix === 'moe') suffix = 'ffn'
+  else if (!wasMoe && isNowMoe && suffix === 'ffn') suffix = 'moe'
+  return `layer_${newLayer}_${suffix}`
+}
+
+function remapVisionLayerNodeId(
+  nodeId: string,
+  oldVLayer: number,
+  newVLayer: number
+): string {
+  const prefix = `vision_layer_${oldVLayer}_`
+  if (!nodeId.startsWith(prefix)) return nodeId
+  return `vision_layer_${newVLayer}_${nodeId.slice(prefix.length)}`
+}
+
+function collect2dTourNodes(layout: { rootNodes: LayoutedNode[]; allNodes: Map<string, LayoutedNode> }): LayoutedNode[] {
+  const steps: LayoutedNode[] = []
+  const seen = new Set<string>()
+  const skipKinds = new Set(['model', 'layers_container', 'vision_layers_container', 'vision_global_layers_container'])
+  const pushNode = (n: LayoutedNode) => {
+    if (seen.has(n.id)) return
+    seen.add(n.id)
+    steps.push(n)
+  }
+  const walk = (n: LayoutedNode) => {
+    if (!skipKinds.has(n.kind)) {
+      pushNode(n)
+    }
+    if (
+      n.children &&
+      n.children.length > 0 &&
+      (skipKinds.has(n.kind) || n.kind === 'layer_block' || n.kind === 'vision_layer_block' || n.kind === 'embedding_group')
+    ) {
+      for (const c of n.children) {
+        walk(c)
+      }
+    }
+  }
+  for (const r of layout.rootNodes) walk(r)
+  return steps
+}
+
+function shortTourLabel(label: string): string {
+  return label
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/^(Pre-Attention|Post-Attention|Pre-FFN|Post-FFN)\s+/i, '')
+    .replace(/\s+layer$/i, '')
+    .slice(0, 22)
+}
 
 export default function DiagramView({ model }: { model: string }) {
   const [spec, setSpec] = useState<ArchSpec | null>(null)
   const [tensors, setTensors] = useState<TensorInfo[]>([])
+  const [inventoryCoverage, setInventoryCoverage] = useState<MetadataCoverage | null>(null)
+  const [inventoryNote, setInventoryNote] = useState<string | null>(null)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(true)
 
@@ -28,16 +209,20 @@ export default function DiagramView({ model }: { model: string }) {
   const [expandedIds, setExpandedIds] = useState<Set<string>>(new Set())
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set())
   const [selectedLayer, setSelectedLayer] = useState<number>(0)
+  const [selectedVisionLayer, setSelectedVisionLayer] = useState<number>(0)
+  const [activeStage, setActiveStage] = useState<DiagramStage>('all')
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
   const [focusedNodeId, setFocusedNodeId] = useState<string | null>(null)
 
   // In-Diagram Component Search
   const [searchQuery, setSearchQuery] = useState('')
   const [showSearchDropdown, setShowSearchDropdown] = useState(false)
+  const [searchHighlightIdx, setSearchHighlightIdx] = useState(-1)
   const searchRef = useRef<HTMLDivElement>(null)
+  const pendingZoomNodeIdRef = useRef<string | null>(null)
 
   // Share Toast
-  const [copiedToast, setCopiedToast] = useState(false)
+  const [shareToast, setShareToast] = useState<{ message: string; isError: boolean } | null>(null)
 
   // Model Comparison Modal State
   const [showCompareModal, setShowCompareModal] = useState(false)
@@ -46,13 +231,45 @@ export default function DiagramView({ model }: { model: string }) {
   const [compareLoading, setCompareLoading] = useState(false)
 
   // UI Panels & Canvas Viewport
+  const [showInference, setShowInference] = useState(false)
+  const [inferenceInitialTab, setInferenceInitialTab] = useState<'tour' | 'live'>('tour')
+  const [spatial, setSpatial] = useState(() => new URLSearchParams(window.location.search).get('view') === '3d')
   const [showInspector, setShowInspector] = useState(true)
   const [showExportMenu, setShowExportMenu] = useState(false)
+  const exportRef = useRef<HTMLDivElement>(null)
+
+  // 3D WebGL Flow Simulation State
+  const [flowPrompt, setFlowPrompt] = useState(DEFAULT_FLOW_PROMPT)
+  const [imagePreset, setImagePreset] = useState<ImagePreset>('224')
+  const [activeStageIndex, setActiveStageIndex] = useState(0)
+  const [isFlowPlaying, setIsFlowPlaying] = useState(false)
+  const [followCamera, setFollowCamera] = useState(true)
+  const [playbackSpeed, setPlaybackSpeed] = useState<0.5 | 1 | 2>(1)
+  const [reset3dTrigger, setReset3dTrigger] = useState(0)
+
   const [scale, setScale] = useState(1)
   const [tx, setTx] = useState(0)
   const [ty, setTy] = useState(0)
-  const drag = useRef<any>(null)
+  const scaleRef = useRef(1)
+  scaleRef.current = scale
+  const txRef = useRef(0)
+  txRef.current = tx
+  const tyRef = useRef(0)
+  tyRef.current = ty
+
+  const drag = useRef<{
+    pointerId: number
+    x: number
+    y: number
+    tx: number
+    ty: number
+    moved: boolean
+  } | null>(null)
+  const skipClick = useRef(false)
   const stage = useRef<HTMLDivElement>(null)
+  const keyboardNode = useRef<string | null>(null)
+  const fittedKeyRef = useRef<string | null>(null)
+  const prevFocusRef = useRef<string | null>(null)
 
   // Restore state from URL query parameters on initial mount
   useEffect(() => {
@@ -62,84 +279,180 @@ export default function DiagramView({ model }: { model: string }) {
       if (p === 1 || p === 2 || p === 3) setPreset(p as DetailPreset)
       const l = parseInt(params.get('layer') || '', 10)
       if (!isNaN(l) && l >= 0) setSelectedLayer(l)
+      const vl = parseInt(params.get('vlayer') || '', 10)
+      if (!isNaN(vl) && vl >= 0) setSelectedVisionLayer(vl)
+      const stg = params.get('stage')
+      if (stg === 'all' || stg === 'vision' || stg === 'projector' || stg === 'text') {
+        setActiveStage(stg)
+      }
       const n = params.get('node')
       if (n) setSelectedNodeId(n)
       const f = params.get('focus')
-      if (f) setFocusedNodeId(f)
+      if (f) {
+        setFocusedNodeId(f)
+        prevFocusRef.current = f
+      }
       const exp = params.get('expanded')
       if (exp) setExpandedIds(new Set(exp.split(',').filter(Boolean)))
+      const collapsed = params.get('collapsed')
+      if (collapsed) setCollapsedIds(new Set(collapsed.split(',').filter(Boolean)))
     } catch {
       // Ignore URL parsing errors
     }
   }, [])
 
-  // Close search dropdown on click outside
+  // Close search & export dropdowns on click outside + Escape
   useEffect(() => {
-    const fn = (e: MouseEvent) => {
+    const onMouseDown = (e: MouseEvent) => {
       if (searchRef.current && !searchRef.current.contains(e.target as Node)) {
         setShowSearchDropdown(false)
       }
+      if (exportRef.current && !exportRef.current.contains(e.target as Node)) {
+        setShowExportMenu(false)
+      }
     }
-    document.addEventListener('mousedown', fn)
-    return () => document.removeEventListener('mousedown', fn)
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowExportMenu(false)
+        setShowCompareModal(false)
+      }
+    }
+    document.addEventListener('mousedown', onMouseDown)
+    document.addEventListener('keydown', onKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', onMouseDown)
+      document.removeEventListener('keydown', onKeyDown)
+    }
   }, [])
 
-  // Fetch comparison model spec when compare modal opens
+  // Debounced fetch comparison model spec when compare modal opens
   useEffect(() => {
-    if (!showCompareModal || !compareModel) return
-    let active = true
+    if (!showCompareModal) return
+    const cleaned = cleanCompareModelId(compareModel)
+    if (!cleaned) {
+      setCompareSpec(null)
+      setCompareLoading(false)
+      return
+    }
+    const controller = new AbortController()
     setCompareLoading(true)
-    fetchArchSpec(compareModel)
-      .then(s => {
-        if (active) {
-          setCompareSpec(s)
-          setCompareLoading(false)
-        }
-      })
-      .catch(() => {
-        if (active) {
+    const timer = setTimeout(() => {
+      fetchArchSpec(cleaned, controller.signal)
+        .then(s => {
+          if (!controller.signal.aborted) {
+            setCompareSpec(s)
+            setCompareLoading(false)
+          }
+        })
+        .catch(err => {
+          if (controller.signal.aborted) return
           setCompareSpec(null)
           setCompareLoading(false)
-        }
-      })
+          void err
+        })
+    }, 350)
     return () => {
-      active = false
+      clearTimeout(timer)
+      controller.abort()
     }
   }, [showCompareModal, compareModel])
 
-  // Fetch model specifications and safetensors metadata
+  // Initial fetch of model specifications and SafeTensors metadata
   useEffect(() => {
-    const c = new AbortController()
+    const controller = new AbortController()
+    let active = true
     setLoading(true)
     setErr('')
+    fittedKeyRef.current = null
     ;(async () => {
-      try {
+      const loadOnce = async () => {
         const [s, inv] = await Promise.all([
-          fetchArchSpec(model, c.signal),
-          fetchModelInventory(model, c.signal).catch(() => ({
-            tensors: [],
-            available: false,
-            coverage: undefined as any,
-          })),
+          fetchArchSpec(model, controller.signal),
+          fetchModelInventory(model, controller.signal, selectedLayer).catch(invErr => {
+            if (invErr?.name === 'AbortError' && (!active || controller.signal.aborted)) {
+              throw invErr
+            }
+            return {
+              tensors: [],
+              available: false,
+              note: null as string | null,
+              coverage: undefined as unknown as MetadataCoverage,
+            }
+          }),
         ])
-        setSpec(s)
-        setTensors(inv.tensors || [])
+        return { s, inv }
+      }
+
+      try {
+        let loaded: { s: ArchSpec; inv: { tensors: TensorInfo[]; available: boolean; note?: string | null; coverage: MetadataCoverage } }
+        try {
+          loaded = await loadOnce()
+        } catch (firstErr: any) {
+          if (!active || controller.signal.aborted) return
+          if (firstErr?.name === 'AbortError') {
+            // Upstream shared request aborted while this mount is still active — retry cleanly
+            loaded = await loadOnce()
+          } else {
+            throw firstErr
+          }
+        }
+        if (!active || controller.signal.aborted) return
+        const { s, inv } = loaded
+        const annotated = inv.tensors.length > 0 ? annotate(inv.tensors) : []
+        const verifiedSpec: ArchSpec = { ...s }
+        if (annotated.length > 0) {
+          verifySpecAgainstTensors(verifiedSpec, annotated, inv.coverage)
+        }
+        setSpec(verifiedSpec)
+        setTensors(annotated)
+        setInventoryCoverage(inv.coverage ?? null)
+        setInventoryNote(inv.note ?? null)
         setLoading(false)
       } catch (e: any) {
-        if (e.name !== 'AbortError') {
-          setErr(e.message || 'Failed to load model specification')
-          setLoading(false)
-        }
+        if (!active || controller.signal.aborted) return
+        setErr(e?.message || 'Failed to load model specification')
+        setLoading(false)
       }
     })()
-    return () => c.abort()
+    return () => {
+      active = false
+      controller.abort()
+    }
+    // Only fetch initial inventory on model change; layer-triggered shard fetches run below
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [model])
+
+  // Re-fetch shards for newly selected layer on >24-shard partial checkpoints
+  useEffect(() => {
+    if (!spec || !inventoryCoverage || inventoryCoverage.shardsNotInspected <= 0) return
+    const controller = new AbortController()
+    let active = true
+    fetchModelInventory(model, controller.signal, selectedLayer)
+      .then(inv => {
+        if (!active || !inv.tensors.length) return
+        const annotated = annotate(inv.tensors)
+        setTensors(annotated)
+        setInventoryCoverage(inv.coverage ?? null)
+        setInventoryNote(inv.note ?? null)
+        setSpec(prev => {
+          if (!prev) return prev
+          const next = { ...prev }
+          verifySpecAgainstTensors(next, annotated, inv.coverage)
+          return next
+        })
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+      controller.abort()
+    }
+  }, [model, selectedLayer, selectedVisionLayer, inventoryCoverage?.shardsNotInspected, spec !== null])
 
   // Build semantic tree
   const semanticTree = useMemo(() => {
     if (!spec) return null
-    return buildSemanticTree(spec, tensors, selectedLayer)
-  }, [spec, tensors, selectedLayer])
+    return buildSemanticTree(spec, tensors, selectedLayer, selectedVisionLayer)
+  }, [spec, tensors, selectedLayer, selectedVisionLayer])
 
   // Current workspace state object
   const workspaceState: WorkspaceState = useMemo(
@@ -148,10 +461,12 @@ export default function DiagramView({ model }: { model: string }) {
       expandedIds,
       collapsedIds,
       selectedLayer,
+      selectedVisionLayer,
+      activeStage,
       selectedNodeId,
       focusedNodeId,
     }),
-    [preset, expandedIds, collapsedIds, selectedLayer, selectedNodeId, focusedNodeId]
+    [preset, expandedIds, collapsedIds, selectedLayer, selectedVisionLayer, activeStage, selectedNodeId, focusedNodeId]
   )
 
   // Compute dynamic diagram layout
@@ -160,115 +475,331 @@ export default function DiagramView({ model }: { model: string }) {
     return computeDiagramLayout(semanticTree, spec, workspaceState)
   }, [semanticTree, spec, workspaceState])
 
-  // Render SVG string
+  // Render 2D SVG string — NEVER depends on scale, tx, or ty, and skipped when 3D WebGL scene is active
   const svgString = useMemo(() => {
-    if (!layout || !spec) return ''
+    if (!layout || !spec || spatial) return ''
     return renderSemanticDiagram(layout, spec, workspaceState, {
       interactive: true,
       selectedNodeId,
       focusedNodeId,
     })
-  }, [layout, spec, workspaceState, selectedNodeId, focusedNodeId])
+  }, [layout, spec, workspaceState, selectedNodeId, focusedNodeId, spatial])
 
-  // Selected node lookup for inspector
-  const selectedNode: LayoutedNode | SemanticNode | null = useMemo(() => {
+  // 3D Interactive Token & Vision Flow Simulation
+  const flowTokens = useMemo(() => {
+    if (!spec || spec.modality === 'vision') return []
+    return tokenizePrompt(flowPrompt, spec)
+  }, [spec, flowPrompt])
+
+  const visionGrid = useMemo(() => {
+    if (!spec || spec.modality === 'llm') return null
+    return buildVisionPatches(spec, imagePreset)
+  }, [spec, imagePreset])
+
+  const flowTimeline = useMemo(() => {
+    if (!spec || !spatial) return []
+    return buildFlowTimeline(spec, semanticTree, layout, {
+      prompt: flowPrompt,
+      preset,
+      selectedLayer,
+      selectedVisionLayer,
+      imagePreset,
+    })
+  }, [spec, spatial, semanticTree, layout, flowPrompt, preset, selectedLayer, selectedVisionLayer, imagePreset])
+
+  useEffect(() => {
+    if (flowTimeline.length === 0) {
+      setActiveStageIndex(0)
+      return
+    }
+    setActiveStageIndex(prev => Math.min(prev, flowTimeline.length - 1))
+  }, [flowTimeline.length])
+
+  useEffect(() => {
+    if (!spatial || !isFlowPlaying || flowTimeline.length <= 1) return
+    const intervalMs = Math.max(500, Math.round(2400 / playbackSpeed))
+    const id = window.setInterval(() => {
+      setActiveStageIndex(prev => (prev + 1) % flowTimeline.length)
+    }, intervalMs)
+    return () => window.clearInterval(id)
+  }, [spatial, isFlowPlaying, playbackSpeed, flowTimeline.length])
+
+  const selectFlowStage = useCallback(
+    (index: number) => {
+      const clamped = Math.max(0, Math.min(flowTimeline.length - 1, index))
+      setActiveStageIndex(clamped)
+      const st = flowTimeline[clamped]
+      if (st?.targetNodeIds?.length && layout) {
+        const match = st.targetNodeIds.find(id => layout.allNodes.has(id))
+        if (match) setSelectedNodeId(match)
+      }
+    },
+    [flowTimeline, layout]
+  )
+
+  useEffect(() => {
+    if (!keyboardNode.current) return
+    const nodes = stage.current?.querySelectorAll<SVGElement>('[data-node-id]')
+    Array.from(nodes ?? []).find(node => node.dataset.nodeId === keyboardNode.current)?.focus()
+    keyboardNode.current = null
+  }, [svgString])
+
+  // Tour nodes for both 3D (tensor scene) and 2D (topological flow)
+  const walkthrough = useMemo(() => {
+    if (!layout) return []
+    return spatial ? visibleTensorNodes(layout) : collect2dTourNodes(layout)
+  }, [layout, spatial])
+  const walkthroughIndex = walkthrough.findIndex(node => node.id === selectedNodeId)
+
+  const panToNode = useCallback((node: LayoutedNode) => {
+    const el = stage.current
+    if (!el || !el.clientWidth || !el.clientHeight) return
+    const curScale = scaleRef.current
+    const targetScale = Math.max(curScale, 1.0)
+    const volume = spatial
+      ? Array.from(el.querySelectorAll<SVGGElement>('.tensor-volume')).find(v => v.dataset.nodeId === node.id)
+      : undefined
+    const bounds = volume?.getBoundingClientRect()
+    const stageBounds = el.getBoundingClientRect()
+    const x = bounds ? (bounds.left - stageBounds.left + bounds.width / 2 - txRef.current) / curScale : node.cx
+    const y = bounds ? (bounds.top - stageBounds.top + bounds.height / 2 - tyRef.current) / curScale : node.topY + node.height / 2
+    setScale(targetScale)
+    setTx(el.clientWidth / 2 - x * targetScale)
+    setTy(el.clientHeight / 2 - y * targetScale)
+  }, [spatial])
+
+  const selectTourNode = useCallback((node: LayoutedNode) => {
+    setSelectedNodeId(node.id)
+    setShowInspector(true)
+    if (!spatial) {
+      const el = stage.current
+      if (el && el.clientWidth && el.clientHeight) {
+        const curScale = scaleRef.current
+        setTx(el.clientWidth / 2 - node.cx * curScale)
+        setTy(el.clientHeight / 2 - (node.topY + node.height / 2) * curScale)
+      }
+    }
+  }, [spatial])
+
+  const moveWalkthrough = (offset: number) => {
+    const next = walkthrough[walkthroughIndex + offset]
+    if (next) selectTourNode(next)
+  }
+
+  // Selected node lookup for inspector (fallback to semanticTree if node is inside collapsed group)
+  const selectedNode: LayoutedNode | null = useMemo(() => {
     if (!selectedNodeId || !layout) return null
     return layout.allNodes.get(selectedNodeId) || null
   }, [selectedNodeId, layout])
 
   // Focus node lookup for breadcrumbs
-  const focusedNode: LayoutedNode | SemanticNode | null = useMemo(() => {
+  const focusedNode: LayoutedNode | null = useMemo(() => {
     if (!focusedNodeId || !layout) return null
     return layout.allNodes.get(focusedNodeId) || null
   }, [focusedNodeId, layout])
 
-  // Auto-fit to screen
+  const diagramWidth = layout?.width
+  const diagramHeight = layout?.height
   const fit = useCallback(() => {
     const el = stage.current
-    if (!el || !layout) return
-    const pad = 40
-    const availW = el.clientWidth - pad * 2
-    const availH = el.clientHeight - pad * 2
-    const targetScale = Math.min(availW / layout.width, availH / layout.height, 1)
-    setScale(Math.max(0.2, targetScale))
-    setTx(Math.max(10, (el.clientWidth - layout.width * targetScale) / 2))
-    setTy(20)
-  }, [layout])
+    if (!el || !diagramWidth || !diagramHeight || !el.clientWidth || !el.clientHeight) return
+    const pad = 24
+    const compactScene = spatial && el.clientWidth < 600
+    const top = compactScene ? 76 : pad
+    const bottom = compactScene ? 50 : pad
+    const targetScale = Math.max(0.08, Math.min(
+      (el.clientWidth - pad * 2) / diagramWidth,
+      (el.clientHeight - top - bottom) / diagramHeight,
+      1,
+    ))
+    setScale(targetScale)
+    setTx((el.clientWidth - diagramWidth * targetScale) / 2)
+    setTy(top + (el.clientHeight - top - bottom - diagramHeight * targetScale) / 2)
+  }, [diagramWidth, diagramHeight, spatial])
 
-  useEffect(() => {
-    if (layout && !drag.current) {
-      fit()
-    }
-  }, [layout?.width, fit])
-
-  // Mouse wheel zoom
+  // Fit ONLY on initial model load, 2D <-> 3D view switch, or Focus Mode entry/exit — preserve pan/zoom on Inspector/Banner resize!
   useEffect(() => {
     const el = stage.current
-    if (!el) return
+    if (!el || loading || err || !diagramWidth || !diagramHeight) return
+    const fitKey = `${model}|${spatial ? '3d' : '2d'}`
+    const tryInitialFit = () => {
+      if (fittedKeyRef.current !== fitKey && el.clientWidth > 0 && el.clientHeight > 0) {
+        fit()
+        fittedKeyRef.current = fitKey
+      }
+    }
+    tryInitialFit()
+    const observer = new ResizeObserver(tryInitialFit)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [fit, loading, err, model, spatial, diagramWidth, diagramHeight])
+
+  useEffect(() => {
+    if (prevFocusRef.current !== focusedNodeId) {
+      prevFocusRef.current = focusedNodeId
+      if (diagramWidth && diagramHeight && fittedKeyRef.current) {
+        fit()
+      }
+    }
+  }, [focusedNodeId, fit, diagramWidth, diagramHeight])
+
+  // Complete pending search-to-node zoom once layout updates
+  useEffect(() => {
+    const targetId = pendingZoomNodeIdRef.current
+    if (!targetId || !layout) return
+    const ln = layout.allNodes.get(targetId)
+    if (ln) {
+      pendingZoomNodeIdRef.current = null
+      panToNode(ln)
+    }
+  }, [layout, panToNode])
+
+  const zoomAt = useCallback((factor: number, x: number, y: number) => {
+    const prevScale = scaleRef.current
+    const nextScale = Math.min(6, Math.max(0.08, prevScale * factor))
+    const ratio = nextScale / prevScale
+    scaleRef.current = nextScale
+    setScale(nextScale)
+    setTx(prevTx => x - (x - prevTx) * ratio)
+    setTy(prevTy => y - (y - prevTy) * ratio)
+  }, [])
+
+  useEffect(() => {
+    const el = stage.current
+    if (!el || spatial) return
     const fn = (e: WheelEvent) => {
       e.preventDefault()
-      setScale(s => Math.min(6, Math.max(0.08, s * (e.deltaY < 0 ? 1.12 : 0.89))))
+      let delta = e.deltaY
+      if (e.deltaMode === 1) delta *= 16
+      else if (e.deltaMode === 2) delta *= 400
+      const clampedDelta = Math.max(-180, Math.min(180, delta))
+      const intensity = e.ctrlKey ? 0.008 : 0.0015
+      const factor = Math.max(0.82, Math.min(1.22, Math.exp(-clampedDelta * intensity)))
+      const bounds = el.getBoundingClientRect()
+      zoomAt(factor, e.clientX - bounds.left, e.clientY - bounds.top)
     }
     el.addEventListener('wheel', fn, { passive: false })
     return () => el.removeEventListener('wheel', fn)
-  }, [])
+  }, [zoomAt, loading, err, spatial])
 
-  // Drag pan handlers
-  const onDown = (e: React.MouseEvent) => {
-    if ((e.target as HTMLElement).closest('.interactive-node')) {
-      // Don't drag if clicking interactive element
-    }
-    drag.current = { x: e.clientX, y: e.clientY, tx, ty }
+  const zoomFromCenter = (factor: number) => {
+    const el = stage.current
+    if (el) zoomAt(factor, el.clientWidth / 2, el.clientHeight / 2)
   }
 
-  const onMove = (e: React.MouseEvent) => {
-    if (drag.current) {
-      setTx(drag.current.tx + e.clientX - drag.current.x)
-      setTy(drag.current.ty + e.clientY - drag.current.y)
+  const onDown = (e: React.PointerEvent) => {
+    if (spatial) return
+    if (e.button !== 0 || !e.isPrimary || (e.target as Element).closest('button')) return
+    skipClick.current = false
+    if ((e.target as Element).closest('[data-node-id]')) return
+    drag.current = {
+      pointerId: e.pointerId,
+      x: e.clientX,
+      y: e.clientY,
+      tx: txRef.current,
+      ty: tyRef.current,
+      moved: false,
     }
   }
 
-  // Interactive node click (progressive disclosure & selection)
-  const handleStageClick = (e: React.MouseEvent) => {
-    const target = (e.target as HTMLElement).closest('[data-node-id]') as HTMLElement | null
-    if (!target) return
+  const onMove = (e: React.PointerEvent) => {
+    const start = drag.current
+    if (!start || start.pointerId !== e.pointerId) return
+    const dx = e.clientX - start.x
+    const dy = e.clientY - start.y
+    if (!start.moved) {
+      if (Math.hypot(dx, dy) < 5) return
+      e.currentTarget.setPointerCapture(e.pointerId)
+      start.moved = true
+      skipClick.current = true
+    }
 
-    const nodeId = target.getAttribute('data-node-id')
-    if (!nodeId) return
+    setTx(start.tx + dx)
+    setTy(start.ty + dy)
+  }
 
-    const isExpandable = target.getAttribute('data-expandable') === 'true'
-    const isCurrentlyExpanded = target.getAttribute('data-expanded') === 'true'
+  const endDrag = (e: React.PointerEvent) => {
+    if (drag.current?.pointerId === e.pointerId) {
+      drag.current = null
+    }
+  }
+
+  const toggleNode = (nodeId: string, expanded: boolean) => {
+    setExpandedIds(ids => {
+      const next = new Set(ids)
+      if (expanded) next.delete(nodeId)
+      else next.add(nodeId)
+      return next
+    })
+    setCollapsedIds(ids => {
+      const next = new Set(ids)
+      if (expanded) next.add(nodeId)
+      else next.delete(nodeId)
+      return next
+    })
+  }
+
+  const activateNode = (element: EventTarget) => {
+    const target = (element as Element).closest('[data-node-id]')
+    const nodeId = target?.getAttribute('data-node-id')
+    if (!target || !nodeId) return
+
+    const node = layout?.allNodes.get(nodeId)
 
     setSelectedNodeId(nodeId)
     setShowInspector(true)
 
-    if (isExpandable) {
-      if (isCurrentlyExpanded) {
-        // Collapse
-        setExpandedIds(prev => {
-          const next = new Set(prev)
-          next.delete(nodeId)
-          return next
-        })
-        setCollapsedIds(prev => new Set(prev).add(nodeId))
-      } else {
-        // Expand
-        setCollapsedIds(prev => {
-          const next = new Set(prev)
-          next.delete(nodeId)
-          return next
-        })
-        setExpandedIds(prev => new Set(prev).add(nodeId))
-      }
-    }
+    if (node?.is_expandable) toggleNode(nodeId, node.isExpanded)
   }
 
   // Preset switch handler
   const handleSelectPreset = (p: DetailPreset) => {
     setPreset(p)
-    // Clear manual overrides to reflect chosen preset
     setExpandedIds(new Set())
     setCollapsedIds(new Set())
+  }
+
+  // Layer switchers (keeping Focus Mode, Selection, and Expansions synchronized!)
+  const handleSelectTextLayer = (newLayer: number) => {
+    if (!spec) {
+      setSelectedLayer(newLayer)
+      return
+    }
+    const oldLayer = selectedLayer
+    const nextTree = buildSemanticTree(spec, tensors, newLayer, selectedVisionLayer)
+
+    if (focusedNodeId) {
+      const remappedFocus = remapLayerNodeId(focusedNodeId, oldLayer, newLayer, spec)
+      setFocusedNodeId(treeContainsId(nextTree, remappedFocus) ? remappedFocus : null)
+    }
+    if (selectedNodeId) {
+      const remappedSel = remapLayerNodeId(selectedNodeId, oldLayer, newLayer, spec)
+      setSelectedNodeId(treeContainsId(nextTree, remappedSel) ? remappedSel : null)
+    }
+    setExpandedIds(prev => new Set(Array.from(prev).map(id => remapLayerNodeId(id, oldLayer, newLayer, spec))))
+    setCollapsedIds(prev => new Set(Array.from(prev).map(id => remapLayerNodeId(id, oldLayer, newLayer, spec))))
+    setSelectedLayer(newLayer)
+  }
+
+  const handleSelectVisionLayer = (newVLayer: number) => {
+    if (!spec) {
+      setSelectedVisionLayer(newVLayer)
+      return
+    }
+    const oldVLayer = selectedVisionLayer
+    const nextTree = buildSemanticTree(spec, tensors, selectedLayer, newVLayer)
+
+    if (focusedNodeId) {
+      const remappedFocus = remapVisionLayerNodeId(focusedNodeId, oldVLayer, newVLayer)
+      setFocusedNodeId(treeContainsId(nextTree, remappedFocus) ? remappedFocus : null)
+    }
+    if (selectedNodeId) {
+      const remappedSel = remapVisionLayerNodeId(selectedNodeId, oldVLayer, newVLayer)
+      setSelectedNodeId(treeContainsId(nextTree, remappedSel) ? remappedSel : null)
+    }
+    setExpandedIds(prev => new Set(Array.from(prev).map(id => remapVisionLayerNodeId(id, oldVLayer, newVLayer))))
+    setCollapsedIds(prev => new Set(Array.from(prev).map(id => remapVisionLayerNodeId(id, oldVLayer, newVLayer))))
+    setSelectedVisionLayer(newVLayer)
   }
 
   // Reset to default overview
@@ -276,102 +807,164 @@ export default function DiagramView({ model }: { model: string }) {
     setPreset(1)
     setExpandedIds(new Set())
     setCollapsedIds(new Set())
+    setActiveStage('all')
     setFocusedNodeId(null)
     setSelectedNodeId(null)
     fit()
   }
 
-  // Filter matching components for in-diagram search
-  const searchMatches = useMemo(() => {
-    if (!layout || !searchQuery.trim()) return []
-    const q = searchQuery.toLowerCase().trim()
-    const matches: LayoutedNode[] = []
-    for (const node of layout.allNodes.values()) {
-      if (
-        node.label.toLowerCase().includes(q) ||
-        node.id.toLowerCase().includes(q) ||
-        (node.badge && node.badge.toLowerCase().includes(q)) ||
-        (node.sublabel && node.sublabel.toLowerCase().includes(q))
-      ) {
-        matches.push(node)
+  // Index FULL semantic tree for in-diagram search (including collapsed children, MoE, MLA, Vision, Projector, Cross-Attn)
+  const fullTreeEntries = useMemo(() => {
+    if (!semanticTree) return []
+    const entries = collectSemanticTreeEntries(semanticTree)
+    const dedup = new Map<string, SearchTreeEntry>()
+    for (const entry of entries) {
+      if (!dedup.has(entry.node.id)) {
+        dedup.set(entry.node.id, entry)
       }
     }
-    return matches.slice(0, 8)
-  }, [layout, searchQuery])
+    return Array.from(dedup.values())
+  }, [semanticTree])
 
-  // Zoom to matched component
-  const handleZoomToNode = (node: LayoutedNode) => {
-    // If inside attention and collapsed, expand attention
-    if (
-      node.id.includes('q_proj') ||
-      node.id.includes('k_proj') ||
-      node.id.includes('v_proj') ||
-      node.id.includes('o_proj') ||
-      node.id.includes('rope') ||
-      node.id.includes('attn')
-    ) {
-      const attnId = `layer_${selectedLayer}_attention`
-      setExpandedIds(prev => new Set(prev).add(attnId))
-      setCollapsedIds(prev => {
-        const next = new Set(prev)
-        next.delete(attnId)
-        return next
-      })
+  const searchMatches = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim()
+    if (!q || fullTreeEntries.length === 0) return []
+    const matches: SearchTreeEntry[] = []
+    for (const entry of fullTreeEntries) {
+      const n = entry.node
+      if (
+        n.label.toLowerCase().includes(q) ||
+        n.id.toLowerCase().includes(q) ||
+        n.kind.toLowerCase().includes(q) ||
+        (n.badge && n.badge.toLowerCase().includes(q)) ||
+        (n.sublabel && n.sublabel.toLowerCase().includes(q)) ||
+        (n.evidence && n.evidence.toLowerCase().includes(q))
+      ) {
+        matches.push(entry)
+      }
     }
-    // If inside FFN and collapsed, expand FFN
-    if (
-      node.id.includes('gate') ||
-      node.id.includes('up') ||
-      node.id.includes('down') ||
-      node.id.includes('act') ||
-      node.id.includes('hadamard') ||
-      node.id.includes('expert') ||
-      node.id.includes('router')
-    ) {
-      const ffnId = `layer_${selectedLayer}_ffn`
-      setExpandedIds(prev => new Set(prev).add(ffnId))
-      setCollapsedIds(prev => {
-        const next = new Set(prev)
-        next.delete(ffnId)
-        return next
-      })
+    return matches.slice(0, 10)
+  }, [fullTreeEntries, searchQuery])
+
+  // Zoom to matched component, auto-expanding all ancestors & upgrading preset if needed
+  const handleZoomToNode = (entry: SearchTreeEntry) => {
+    const { node, ancestors } = entry
+
+    setExpandedIds(prev => {
+      const next = new Set(prev)
+      for (const anc of ancestors) next.add(anc)
+      return next
+    })
+    setCollapsedIds(prev => {
+      const next = new Set(prev)
+      for (const anc of ancestors) next.delete(anc)
+      next.delete(node.id)
+      return next
+    })
+
+    if (node.default_detail_level > preset) {
+      setPreset(node.default_detail_level)
+    }
+
+    if (activeStage !== 'all' && node.component && node.component !== activeStage && node.component !== 'head') {
+      setActiveStage('all')
     }
 
     setSelectedNodeId(node.id)
     setShowInspector(true)
     setShowSearchDropdown(false)
     setSearchQuery('')
+    setSearchHighlightIdx(-1)
 
-    const el = stage.current
-    if (el) {
-      const targetScale = Math.max(scale, 1.15)
-      setScale(targetScale)
-      setTx(el.clientWidth / 2 - node.cx * targetScale)
-      setTy(el.clientHeight / 2 - (node.topY + node.height / 2) * targetScale)
+    const alreadyLaidOut = layout?.allNodes.get(node.id)
+    if (alreadyLaidOut && node.default_detail_level <= preset && ancestors.every(a => layout?.allNodes.get(a)?.isExpanded !== false)) {
+      panToNode(alreadyLaidOut)
+    } else {
+      pendingZoomNodeIdRef.current = node.id
     }
   }
 
-  // 1-Click Share: synchronizes exact view state into URL query params and copies to clipboard
-  const handleShareView = () => {
+  // Export active workspace SVG/PNG directly without redundant network fetch or layout recomputation
+  const handleExportWorkspace = async (format: 'svg' | 'png') => {
+    setShowExportMenu(false)
+    if (!layout || !spec) return
+    const exportSvg = renderSemanticDiagram(layout, spec, workspaceState, {
+      interactive: false,
+      camera: spatial ? DEFAULT_CAMERA : undefined,
+    })
+    const safeName = model.replace('/', '_')
+    const suffix = spatial ? 'workspace-3d' : 'workspace'
+    if (format === 'svg') {
+      triggerDownload(exportSvg, `${safeName}-${suffix}.svg`)
+    } else {
+      try {
+        const blob = await svgToPngBlob(exportSvg, 2)
+        triggerDownload(blob, `${safeName}-${suffix}.png`)
+      } catch {
+        setShareToast({ message: 'PNG export failed on this browser — try SVG vector export.', isError: true })
+        setTimeout(() => setShareToast(null), 3000)
+      }
+    }
+  }
+
+  // 1-Click Share: syncs view state into URL query params and awaits clipboard copy
+  const handleShareView = async () => {
     try {
       const params = new URLSearchParams(window.location.search)
       params.set('model', model)
       params.set('preset', String(preset))
+      if (spatial) params.set('view', '3d')
+      else params.delete('view')
       params.set('layer', String(selectedLayer))
+      if (selectedVisionLayer > 0) params.set('vlayer', String(selectedVisionLayer))
+      else params.delete('vlayer')
+      if (activeStage !== 'all') params.set('stage', activeStage)
+      else params.delete('stage')
       if (selectedNodeId) params.set('node', selectedNodeId)
       else params.delete('node')
       if (focusedNodeId) params.set('focus', focusedNodeId)
       else params.delete('focus')
       if (expandedIds.size > 0) params.set('expanded', Array.from(expandedIds).join(','))
       else params.delete('expanded')
+      if (collapsedIds.size > 0) params.set('collapsed', Array.from(collapsedIds).join(','))
+      else params.delete('collapsed')
 
       const newUrl = window.location.pathname + '?' + params.toString()
       window.history.replaceState(null, '', newUrl)
-      navigator.clipboard.writeText(window.location.href)
-      setCopiedToast(true)
-      setTimeout(() => setCopiedToast(false), 2500)
+
+      let copied = false
+      if (navigator.clipboard?.writeText) {
+        try {
+          await navigator.clipboard.writeText(window.location.href)
+          copied = true
+        } catch {
+          copied = false
+        }
+      }
+      if (!copied && typeof document.execCommand === 'function') {
+        const ta = document.createElement('textarea')
+        ta.value = window.location.href
+        ta.style.position = 'fixed'
+        ta.style.opacity = '0'
+        document.body.appendChild(ta)
+        ta.select()
+        try {
+          copied = document.execCommand('copy')
+        } catch {
+          copied = false
+        }
+        document.body.removeChild(ta)
+      }
+
+      setShareToast(
+        copied
+          ? { message: 'Link copied to clipboard with exact view state.', isError: false }
+          : { message: 'URL updated in address bar (clipboard blocked by browser).', isError: true }
+      )
+      setTimeout(() => setShareToast(null), 2800)
     } catch {
-      // Fallback
+      setShareToast({ message: 'Could not update share URL.', isError: true })
+      setTimeout(() => setShareToast(null), 2800)
     }
   }
 
@@ -383,7 +976,7 @@ export default function DiagramView({ model }: { model: string }) {
         <h2>Architecture Unavailable</h2>
         <p>{err}</p>
         <p>The configuration for {model} could not be parsed.</p>
-        <button onClick={() => window.location.reload()}>Retry</button>
+        <button type="button" onClick={() => window.location.reload()}>Retry</button>
       </main>
     )
   }
@@ -397,123 +990,318 @@ export default function DiagramView({ model }: { model: string }) {
     )
   }
 
-  const rows = [
+  const verificationStatus =
+    spec.verification?.status ??
+    (spec.param_source === 'safetensors'
+      ? 'verified'
+      : spec.param_source === 'partial'
+        ? 'partial'
+        : 'unverified')
+
+  const badgeInfo =
+    verificationStatus === 'verified'
+      ? { cls: 'is-verified', label: 'SafeTensors Verified' }
+      : verificationStatus === 'mismatch'
+        ? { cls: 'is-mismatch', label: 'Mismatch Warning' }
+        : verificationStatus === 'partial'
+          ? {
+              cls: 'is-partial',
+              label: inventoryCoverage
+                ? `Partial Shards (${inventoryCoverage.shardsInspected}/${inventoryCoverage.shardsInspected + inventoryCoverage.shardsNotInspected})`
+                : 'Partial Shards',
+            }
+          : { cls: 'is-config', label: 'Config Estimate' }
+
+  const isPureVision = spec.modality === 'vision'
+  const isVlm = spec.modality === 'vlm'
+  const visionLayersCount = spec.vision?.num_layers ?? (isPureVision ? spec.num_layers : 0)
+  const textLayersCount = isPureVision ? 0 : spec.num_layers
+
+  const rows: [string, string, string?][] = [
+    ['Modality', formatModalityLabel(spec.modality)],
     ['Model ID', model],
     ['Architecture', spec.architecture],
     ['Model Type', spec.model_type],
-    ['Total Parameters', fmtParams(spec.total_params)],
+    [
+      'Total Parameters',
+      spec.verified_params != null
+        ? spec.param_source === 'partial' || (inventoryCoverage?.shardsNotInspected ?? 0) > 0
+          ? `~${fmtParams(spec.total_params)} est. (${fmtParams(spec.verified_params)} verified in partial shards)`
+          : `${fmtParams(spec.verified_params)} (verified)`
+        : `~${fmtParams(spec.total_params)} (est.)`,
+    ],
     ['Active Parameters', fmtParams(spec.active_params)],
-    ['Layers', fmtNum(spec.num_layers)],
-    ['Hidden Dimension', fmtNum(spec.hidden_size)],
-    ['Attention Kind', spec.attention?.kind || '—'],
-    ['Attention Heads', fmtNum(spec.attention?.num_heads)],
-    ['KV Heads / Groups', fmtNum(spec.attention?.num_kv_heads)],
-    ['FFN Intermediate', fmtNum(spec.intermediate_size)],
-    ['Normalization', spec.norm_type || '—'],
-    ['Position Encoding', spec.positional || '—'],
-    ['Context Length', spec.context_length ? `${fmtNum(spec.context_length)} tokens` : '—'],
-    ['Vocabulary Size', fmtNum(spec.vocab_size)],
   ]
+
+  if (spec.vision) {
+    const v = spec.vision
+    rows.push(
+      ['Vision Hidden', fmtNum(v.hidden_size)],
+      [
+        'Vision Layers',
+        v.num_global_layers > 0
+          ? `${fmtNum(v.num_layers)} local + ${fmtNum(v.num_global_layers)} global`
+          : fmtNum(v.num_layers),
+      ],
+      ['Vision Heads', fmtNum(v.attention.num_heads)],
+      ['Patch Size', v.patch_size != null ? `${v.patch_size}px (${v.patch_embed_kind})` : '—'],
+      ['Image Size', formatImageSize(v.image_size)],
+      ['Vision Tokens', v.num_vision_tokens != null ? fmtNum(v.num_vision_tokens) : 'Dynamic'],
+      [
+        'Vision Attention',
+        v.attention.attention_mode === 'windowed_plus_full'
+          ? 'Bidirectional (Windowed + Full)'
+          : 'Bidirectional (Non-Causal)',
+      ]
+    )
+  }
+
+  if (spec.projector && spec.projector.kind !== 'none') {
+    const p = spec.projector
+    rows.push(
+      [
+        'Projector / Merge',
+        `${p.kind} (${p.in_dim} → ${p.out_dim}${p.spatial_merge_size > 1 ? `, ${p.spatial_merge_size}×${p.spatial_merge_size}` : ''})`,
+      ],
+      ['Tokens / Image', p.tokens_per_image != null ? fmtNum(p.tokens_per_image) : 'Dynamic'],
+      [
+        'Fusion Strategy',
+        spec.fusion?.strategy === 'cross_attention'
+          ? `Cross-Attention (${spec.fusion.cross_attention_layers.length} layers)`
+          : 'Token Concatenation',
+      ]
+    )
+  }
+
+  if (!isPureVision) {
+    rows.push(
+      [isVlm ? 'Text Layers' : 'Layers', fmtNum(spec.num_layers)],
+      ['Hidden Dimension', fmtNum(spec.hidden_size)],
+      ['Head Dimension', fmtNum(spec.attention?.head_dim)],
+      ['Attention Kind', spec.attention?.kind || '—'],
+      ['Attention Heads', fmtNum(spec.attention?.num_heads)],
+      ['KV Heads / Groups', fmtNum(spec.attention?.num_kv_heads)],
+      ['FFN Intermediate', fmtNum(spec.intermediate_size)],
+      ['Normalization', `${spec.norm_type || '—'} (${spec.norm_mode})`],
+      ['Position Encoding', spec.positional || '—'],
+      ['Tied Embeddings', spec.tied_embeddings ? 'Yes (shared with embed_tokens)' : 'No (separate lm_head)'],
+      ['KV Cache / Token', formatBytes(spec.kv_cache_per_token_bytes), spec.kv_cache_note || undefined],
+      ['Context Length', spec.context_length ? `${fmtNum(spec.context_length)} tokens` : '—'],
+      ['Vocabulary Size', fmtNum(spec.vocab_size)]
+    )
+  }
+
+  const focusCrumbLayerLabel = focusedNodeId?.startsWith('vision_') || focusedNode?.component === 'vision'
+    ? `Vision Layer ${selectedVisionLayer}`
+    : focusedNode?.component === 'projector'
+      ? 'Multimodal Projector'
+      : isVlm
+        ? `Text Layer ${selectedLayer}`
+        : `Layer ${selectedLayer}`
+
+  const compareHasVisionOrVlm =
+    spec.modality !== 'llm' || (compareSpec != null && compareSpec.modality !== 'llm')
 
   return (
     <div className="interactive-diagram-workspace">
+      {showInference && (
+        <Suspense fallback={<span role="status" className="inference-loading">Loading model tour…</span>}>
+          <InferenceWalkthrough
+            onClose={() => setShowInference(false)}
+            spec={spec}
+            tree={semanticTree}
+            layout={layout}
+            preset={preset}
+            selectedLayer={selectedLayer}
+            selectedVisionLayer={selectedVisionLayer}
+            initialTab={inferenceInitialTab}
+          />
+        </Suspense>
+      )}
       {/* Top Toolbar */}
       <div className="diagram-workspace-toolbar" role="toolbar" aria-label="Diagram Controls">
-        {/* Left: Detail Slider (1 - 2 - 3) */}
+        {/* Left: View Switch, Tour, Detail Modes, Stage/Layer Pickers, Search */}
         <div className="toolbar-left-group">
+          <div className="slider-pills diagram-view-switch" role="group" aria-label="Diagram view">
+            <button type="button" aria-pressed={!spatial} onClick={() => setSpatial(false)}>2D</button>
+            <button type="button" aria-pressed={spatial} onClick={() => setSpatial(true)}>3D</button>
+          </div>
+          <button
+            type="button"
+            className="toolbar-btn"
+            onClick={() => {
+              setInferenceInitialTab('tour')
+              setShowInference(true)
+            }}
+            title="Open interactive bbycroft-style Model Tour & Live Tensor Execution"
+          >
+            Model Tour · Live Exec
+          </button>
           <div className="detail-slider-control">
-            <span className="control-label">Detail Level:</span>
             <div className="slider-pills" role="radiogroup" aria-label="Detail Preset">
-              <button
-                type="button"
-                role="radio"
-                aria-checked={preset === 1 && !isCustomExpanded}
-                className={`slider-pill-btn ${preset === 1 ? 'is-active' : ''}`}
-                onClick={() => handleSelectPreset(1)}
-                title="Preset 1: Publication Overview"
-              >
-                1 · Overview
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={preset === 2 && !isCustomExpanded}
-                className={`slider-pill-btn ${preset === 2 ? 'is-active' : ''}`}
-                onClick={() => handleSelectPreset(2)}
-                title="Preset 2: Primary Module Projections"
-              >
-                2 · Modules
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={preset === 3 && !isCustomExpanded}
-                className={`slider-pill-btn ${preset === 3 ? 'is-active' : ''}`}
-                onClick={() => handleSelectPreset(3)}
-                title="Preset 3: Deep Operations & Shapes"
-              >
-                3 · Deep
-              </button>
+              {([1, 2, 3] as DetailPreset[]).map(p => (
+                <button
+                  key={p}
+                  type="button"
+                  role="radio"
+                  aria-checked={preset === p && !isCustomExpanded}
+                  className={`slider-pill-btn ${preset === p ? 'is-active' : ''}`}
+                  onClick={() => handleSelectPreset(p)}
+                  title={DETAIL_MODE_META[p].summary}
+                >
+                  {DETAIL_MODE_META[p].label}
+                </button>
+              ))}
             </div>
+            <span className="detail-mode-hint" title={DETAIL_MODE_META[preset].summary}>
+              {DETAIL_MODE_META[preset].summary}
+            </span>
             {isCustomExpanded && <span className="custom-indicator-tag">Custom</span>}
           </div>
 
-          {(isCustomExpanded || focusedNodeId) && (
+          {(isCustomExpanded || focusedNodeId || activeStage !== 'all') && (
             <button
               type="button"
               className="toolbar-btn btn-reset-detail"
               onClick={handleResetDetail}
               title="Reset all sections to base preset"
             >
-              ↺ Reset
+              <ResetIcon size={13} /> Reset
             </button>
           )}
 
-          {/* Layer Selector */}
-          {spec.num_layers > 1 && (
+          {/* VLM Stage Filter */}
+          {isVlm && (
+            <div className="stage-picker" role="group" aria-label="VLM Stage Filter">
+              {([
+                ['all', 'All'],
+                ['vision', 'Vision'],
+                ['projector', 'Projector'],
+                ['text', 'Text'],
+              ] as const).map(([stg, lbl]) => (
+                <button
+                  key={stg}
+                  type="button"
+                  className={`stage-pill-btn ${activeStage === stg ? 'is-active' : ''}`}
+                  onClick={() => setActiveStage(stg)}
+                >
+                  {lbl}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Vision Layer Selector (for Vision & VLM) */}
+          {(isPureVision || isVlm) && visionLayersCount > 1 && (
             <div className="layer-picker">
-              <label htmlFor="diagram-layer-select">Layer:</label>
+              <label htmlFor="diagram-vision-layer-select">Vision Layer:</label>
               <select
-                id="diagram-layer-select"
-                value={selectedLayer}
-                onChange={e => setSelectedLayer(Number(e.target.value))}
+                id="diagram-vision-layer-select"
+                value={selectedVisionLayer}
+                onChange={e => handleSelectVisionLayer(Number(e.target.value))}
               >
-                {Array.from({ length: spec.num_layers }, (_, i) => (
-                  <option key={i} value={i}>
-                    Layer {i}
-                  </option>
-                ))}
+                {Array.from({ length: visionLayersCount }, (_, i) => {
+                  const fullIdx = spec.vision?.attention.fullatt_block_indexes
+                  const tag = fullIdx
+                    ? fullIdx.includes(i)
+                      ? ' (Full Attn)'
+                      : ' (Windowed)'
+                    : ''
+                  return (
+                    <option key={i} value={i}>
+                      Vision {i}{tag}
+                    </option>
+                  )
+                })}
               </select>
             </div>
           )}
 
-          {/* In-Diagram Component Search */}
+          {/* Text / Decoder Layer Selector (for LLM & VLM) */}
+          {!isPureVision && textLayersCount > 1 && (
+            <div className="layer-picker">
+              <label htmlFor="diagram-layer-select">{isVlm ? 'Text Layer:' : 'Layer:'}</label>
+              <select
+                id="diagram-layer-select"
+                value={selectedLayer}
+                onChange={e => handleSelectTextLayer(Number(e.target.value))}
+              >
+                {Array.from({ length: textLayersCount }, (_, i) => {
+                  const tags: string[] = []
+                  if (spec.fusion?.cross_attention_layers?.includes(i)) tags.push('Cross-Attn')
+                  const lt = spec.layer_types?.[i]
+                  if (lt === 'full_attention') tags.push('Full Attn')
+                  else if (lt === 'sliding_attention') tags.push('Sliding')
+                  if (spec.moe && !isLayerMoe(spec, i)) tags.push('Dense')
+                  const suffix = tags.length > 0 ? ` (${tags.join(', ')})` : ''
+                  return (
+                    <option key={i} value={i}>
+                      {isVlm ? `Text ${i}` : `Layer ${i}`}{suffix}
+                    </option>
+                  )
+                })}
+              </select>
+            </div>
+          )}
+
+          {/* In-Diagram Component Search (indexes FULL semantic tree) */}
           <div className="component-search-wrap" ref={searchRef}>
-            <span className="component-search-icon">🔍</span>
+            <span className="component-search-icon" aria-hidden="true">
+              <SearchIcon size={13} />
+            </span>
             <input
               type="text"
               className="component-search-input"
-              placeholder="Search (q_proj, silu, norm)..."
+              aria-label="Search architecture components"
+              aria-expanded={showSearchDropdown && searchMatches.length > 0}
+              aria-autocomplete="list"
+              placeholder="Search (q_proj, silu, norm, moe, patch)…"
               value={searchQuery}
               onChange={e => {
                 setSearchQuery(e.target.value)
+                setSearchHighlightIdx(-1)
                 setShowSearchDropdown(true)
               }}
               onFocus={() => setShowSearchDropdown(true)}
+              onKeyDown={e => {
+                if (e.key === 'Escape') {
+                  setShowSearchDropdown(false)
+                  setSearchHighlightIdx(-1)
+                  return
+                }
+                if (e.key === 'ArrowDown' && searchMatches.length > 0) {
+                  e.preventDefault()
+                  setShowSearchDropdown(true)
+                  setSearchHighlightIdx(prev => Math.min(prev + 1, searchMatches.length - 1))
+                  return
+                }
+                if (e.key === 'ArrowUp' && searchMatches.length > 0) {
+                  e.preventDefault()
+                  setSearchHighlightIdx(prev => Math.max(prev - 1, 0))
+                  return
+                }
+                if (e.key === 'Enter' && searchMatches.length > 0) {
+                  e.preventDefault()
+                  const target = searchMatches[Math.max(0, searchHighlightIdx)]
+                  if (target) handleZoomToNode(target)
+                }
+              }}
             />
             {showSearchDropdown && searchMatches.length > 0 && (
-              <div className="component-search-dropdown" role="listbox">
-                {searchMatches.map(m => (
+              <div className="component-search-dropdown" role="listbox" aria-label="Component search results">
+                {searchMatches.map((entry, idx) => (
                   <button
-                    key={m.id}
+                    key={entry.node.id}
                     type="button"
-                    className="search-match-item"
-                    onClick={() => handleZoomToNode(m)}
+                    role="option"
+                    aria-selected={idx === searchHighlightIdx}
+                    className={`search-match-item ${idx === searchHighlightIdx ? 'is-highlighted' : ''}`}
+                    onClick={() => handleZoomToNode(entry)}
                   >
-                    <span className="search-match-label" title={m.label}>
-                      {m.label}
+                    <span className="search-match-label" title={entry.node.label}>
+                      {entry.node.label}
                     </span>
-                    <span className="search-match-badge">{m.badge || m.kind}</span>
+                    <span className="search-match-badge">{entry.node.badge || entry.node.kind}</span>
                   </button>
                 ))}
               </div>
@@ -521,7 +1309,7 @@ export default function DiagramView({ model }: { model: string }) {
           </div>
         </div>
 
-        {/* Right: Viewport Controls, Compare, Share & 4-Mode Export Menu */}
+        {/* Right: Viewport Controls, Compare, Share & Export Menu */}
         <div className="toolbar-right-group">
           <button
             type="button"
@@ -529,7 +1317,7 @@ export default function DiagramView({ model }: { model: string }) {
             onClick={() => setShowCompareModal(true)}
             title="Compare with another architecture"
           >
-            ⚖ Compare
+            <CompareIcon size={13} /> Compare
           </button>
           <button
             type="button"
@@ -537,134 +1325,142 @@ export default function DiagramView({ model }: { model: string }) {
             onClick={handleShareView}
             title="Copy shareable link with current view state"
           >
-            🔗 {copiedToast ? 'Copied!' : 'Share'}
-          </button>
-          <button type="button" className="toolbar-btn" onClick={fit} title="Fit to Screen">
-            ⛶ Fit
+            <ShareIcon size={13} /> {shareToast && !shareToast.isError ? 'Copied!' : 'Share'}
           </button>
           <button
             type="button"
             className="toolbar-btn"
-            onClick={() => setScale(s => Math.min(6, s * 1.2))}
-            title="Zoom In"
+            onClick={() => {
+              if (spatial) setReset3dTrigger(n => n + 1)
+              else fit()
+            }}
+            title={spatial ? 'Reset 3D Camera' : 'Fit to Screen'}
           >
-            +
+            <FitIcon size={13} /> Fit
           </button>
-          <button
-            type="button"
-            className="toolbar-btn"
-            onClick={() => setScale(s => Math.max(0.08, s / 1.2))}
-            title="Zoom Out"
-          >
-            -
-          </button>
+          {!spatial && (
+            <>
+              <button
+                type="button"
+                className="toolbar-btn"
+                onClick={() => zoomFromCenter(1.2)}
+                title="Zoom In"
+                aria-label="Zoom In"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className="toolbar-btn"
+                onClick={() => zoomFromCenter(1 / 1.2)}
+                title="Zoom Out"
+                aria-label="Zoom Out"
+              >
+                -
+              </button>
+            </>
+          )}
 
           {/* Export Menu Dropdown */}
-          <div className="export-dropdown-wrap">
+          <div className="export-dropdown-wrap" ref={exportRef}>
             <button
               type="button"
               className="toolbar-btn btn-export-main"
-              onClick={() => setShowExportMenu(!showExportMenu)}
+              onClick={() => setShowExportMenu(prev => !prev)}
               aria-expanded={showExportMenu}
             >
-              Export Diagram ▾
+              {spatial ? 'Export 3D' : 'Export 2D'} <ChevronDownIcon size={12} />
             </button>
 
             {showExportMenu && (
               <div className="export-menu-dropdown" role="menu">
-                <div className="export-menu-section-title">Publication Presets</div>
+                <div className="export-menu-section-title">Current Active View</div>
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    downloadArchitectureDiagram(model, 'preset1', 'svg')
-                    setShowExportMenu(false)
-                  }}
+                  onClick={() => handleExportWorkspace('svg')}
                 >
-                  <b>Preset 1 · Overview</b>
-                  <small>SVG vector</small>
+                  <b>{spatial ? 'Export 3D SVG' : 'Export 2D SVG'} (Current)</b>
+                  <small>Exact current arrangement · SVG vector</small>
                 </button>
                 <button
                   type="button"
                   role="menuitem"
-                  onClick={() => {
-                    downloadArchitectureDiagram(model, 'preset1', 'png')
-                    setShowExportMenu(false)
-                  }}
+                  onClick={() => handleExportWorkspace('png')}
                 >
-                  <b>Preset 1 · Overview</b>
-                  <small>PNG (High-res)</small>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    downloadArchitectureDiagram(model, 'preset2', 'svg')
-                    setShowExportMenu(false)
-                  }}
-                >
-                  <b>Preset 2 · Modules</b>
-                  <small>SVG vector</small>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    downloadArchitectureDiagram(model, 'preset2', 'png')
-                    setShowExportMenu(false)
-                  }}
-                >
-                  <b>Preset 2 · Modules</b>
-                  <small>PNG (High-res)</small>
-                </button>
-
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    downloadArchitectureDiagram(model, 'preset3', 'svg')
-                    setShowExportMenu(false)
-                  }}
-                >
-                  <b>Preset 3 · Deep Detail</b>
-                  <small>SVG vector</small>
-                </button>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={() => {
-                    downloadArchitectureDiagram(model, 'preset3', 'png')
-                    setShowExportMenu(false)
-                  }}
-                >
-                  <b>Preset 3 · Deep Detail</b>
-                  <small>PNG (High-res)</small>
+                  <b>{spatial ? 'Export 3D PNG' : 'Export 2D PNG'} (Current)</b>
+                  <small>Exact current arrangement · PNG</small>
                 </button>
 
                 <div className="export-menu-divider" />
-                <div className="export-menu-section-title">Current Workspace State</div>
+                <div className="export-menu-section-title">2D Publication Presets</div>
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    downloadArchitectureDiagram(model, 'workspace', 'svg', workspaceState)
+                    downloadArchitectureDiagram(model, 'preset1', 'svg', workspaceState)
                     setShowExportMenu(false)
                   }}
                 >
-                  <b>Current Layout (Custom)</b>
-                  <small>Exact expanded sections · SVG</small>
+                  <b>Preset 1 · Overview</b>
+                  <small>2D SVG vector</small>
                 </button>
                 <button
                   type="button"
                   role="menuitem"
                   onClick={() => {
-                    downloadArchitectureDiagram(model, 'workspace', 'png', workspaceState)
+                    downloadArchitectureDiagram(model, 'preset1', 'png', workspaceState)
                     setShowExportMenu(false)
                   }}
                 >
-                  <b>Current Layout (Custom)</b>
-                  <small>Exact expanded sections · PNG</small>
+                  <b>Preset 1 · Overview</b>
+                  <small>2D PNG (High-res)</small>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    downloadArchitectureDiagram(model, 'preset2', 'svg', workspaceState)
+                    setShowExportMenu(false)
+                  }}
+                >
+                  <b>Preset 2 · Modules</b>
+                  <small>2D SVG vector</small>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    downloadArchitectureDiagram(model, 'preset2', 'png', workspaceState)
+                    setShowExportMenu(false)
+                  }}
+                >
+                  <b>Preset 2 · Modules</b>
+                  <small>2D PNG (High-res)</small>
+                </button>
+
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    downloadArchitectureDiagram(model, 'preset3', 'svg', workspaceState)
+                    setShowExportMenu(false)
+                  }}
+                >
+                  <b>Preset 3 · Deep Detail</b>
+                  <small>2D SVG vector</small>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => {
+                    downloadArchitectureDiagram(model, 'preset3', 'png', workspaceState)
+                    setShowExportMenu(false)
+                  }}
+                >
+                  <b>Preset 3 · Deep Detail</b>
+                  <small>2D PNG (High-res)</small>
                 </button>
               </div>
             )}
@@ -676,7 +1472,7 @@ export default function DiagramView({ model }: { model: string }) {
             onClick={() => setShowInspector(!showInspector)}
             title="Toggle Inspector"
           >
-            ⓘ Inspector
+            <InspectorIcon size={13} /> Inspector
           </button>
         </div>
       </div>
@@ -687,43 +1483,256 @@ export default function DiagramView({ model }: { model: string }) {
           <div className="focus-breadcrumb">
             <span className="crumb-root">Model</span>
             <span className="crumb-sep">/</span>
-            <span className="crumb-layer">Layer {selectedLayer}</span>
+            <span className="crumb-layer">{focusCrumbLayerLabel}</span>
             <span className="crumb-sep">/</span>
             <span className="crumb-active">{focusedNode?.label || 'Component'}</span>
           </div>
           <button
             type="button"
             className="btn-exit-focus"
-            onClick={() => {
-              setFocusedNodeId(null)
-              fit()
-            }}
+            onClick={() => setFocusedNodeId(null)}
           >
-            ← Return to Full Model Architecture
+            <ArrowLeftIcon size={12} /> Return to Full Model Architecture
           </button>
         </div>
       )}
 
+      {/* 3D Flow Simulation Control Bar */}
+      {spatial && layout && spec && flowTimeline.length > 0 && (() => {
+        const currentStage = flowTimeline[Math.max(0, Math.min(flowTimeline.length - 1, activeStageIndex))]
+        return (
+          <section className="flow-sim-bar" aria-label="3D Flow Simulation Controls">
+            <div className="flow-sim-top-row">
+              {spec.modality !== 'vision' && (
+                <div className="flow-sim-prompt-wrap">
+                  <label htmlFor="flow-sim-prompt-input">Prompt:</label>
+                  <input
+                    id="flow-sim-prompt-input"
+                    aria-label="Simulation prompt"
+                    type="text"
+                    className="flow-sim-prompt-input"
+                    value={flowPrompt}
+                    onChange={e => setFlowPrompt(e.target.value)}
+                    placeholder="Enter prompt tokens..."
+                  />
+                </div>
+              )}
+
+              {spec.modality !== 'llm' && (
+                <div className="layer-picker">
+                  <label htmlFor="flow-sim-image-preset">Image:</label>
+                  <select
+                    id="flow-sim-image-preset"
+                    aria-label="Image preset"
+                    className="flow-sim-patch-select"
+                    value={imagePreset}
+                    onChange={e => setImagePreset(e.target.value as ImagePreset)}
+                  >
+                    <option value="224">224×224</option>
+                    <option value="384">384×384</option>
+                    <option value="dynamic">Dynamic</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="flow-sim-transport" role="group" aria-label="Flow playback controls">
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  aria-label={isFlowPlaying ? 'Pause simulation' : 'Play simulation'}
+                  onClick={() => setIsFlowPlaying(p => !p)}
+                >
+                  {isFlowPlaying ? (
+                    <>
+                      <PauseIcon size={12} /> Pause
+                    </>
+                  ) : (
+                    <>
+                      <PlayIcon size={12} /> Play
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  aria-label="Step Back"
+                  disabled={activeStageIndex <= 0}
+                  onClick={() => {
+                    setIsFlowPlaying(false)
+                    selectFlowStage(activeStageIndex - 1)
+                  }}
+                >
+                  <StepBackIcon size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  aria-label="Step Next"
+                  disabled={activeStageIndex >= flowTimeline.length - 1}
+                  onClick={() => {
+                    setIsFlowPlaying(false)
+                    selectFlowStage(activeStageIndex + 1)
+                  }}
+                >
+                  <StepForwardIcon size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  aria-label="Reset Simulation"
+                  onClick={() => {
+                    setIsFlowPlaying(false)
+                    setActiveStageIndex(0)
+                    setReset3dTrigger(n => n + 1)
+                  }}
+                >
+                  <ResetIcon size={12} /> Reset
+                </button>
+              </div>
+
+              <div className="flow-sim-speed-group" role="group" aria-label="Playback speed">
+                {([0.5, 1, 2] as const).map(spd => (
+                  <button
+                    key={spd}
+                    type="button"
+                    className={`flow-sim-speed-btn ${playbackSpeed === spd ? 'is-active' : ''}`}
+                    onClick={() => setPlaybackSpeed(spd)}
+                  >
+                    {spd}×
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className={`toolbar-btn ${followCamera ? 'is-active' : ''}`}
+                aria-pressed={followCamera}
+                onClick={() => setFollowCamera(f => !f)}
+                title="Smoothly follow active stage with camera"
+              >
+                <CameraIcon size={13} /> Follow Camera
+              </button>
+            </div>
+
+            <div className="flow-sim-scrubber" role="tablist" aria-label="Forward pass stages">
+              {flowTimeline.map((st, idx) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={idx === activeStageIndex}
+                  className={`flow-sim-chip ${idx === activeStageIndex ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setIsFlowPlaying(false)
+                    selectFlowStage(idx)
+                  }}
+                  title={`${st.title} — ${st.subtitle}`}
+                >
+                  {idx + 1}. {st.title}
+                </button>
+              ))}
+            </div>
+
+            {currentStage && (
+              <div className="flow-sim-stage-meta">
+                <span className="flow-sim-stage-title">{currentStage.title}</span>
+                <code className="flow-sim-stage-shape">{currentStage.tensorShape}</code>
+                <span className="flow-sim-stage-formula">{currentStage.formula}</span>
+                {currentStage.attentionMatrix && (
+                  <span className="flow-sim-extra-pill">
+                    Mask: {currentStage.attentionMatrix.mask} ({currentStage.attentionMatrix.size}×{currentStage.attentionMatrix.size})
+                  </span>
+                )}
+                {currentStage.moeRouting && (
+                  <span className="flow-sim-extra-pill">
+                    Top-{currentStage.moeRouting.expertsPerTok} Experts: [{currentStage.moeRouting.activeExperts.join(', ')}]
+                  </span>
+                )}
+                {currentStage.topPredictions && currentStage.topPredictions.length > 0 && (
+                  <div className="flow-sim-preds" aria-label="Top predictions">
+                    {currentStage.topPredictions.slice(0, 4).map(pred => (
+                      <span key={pred.label} className="flow-sim-pred-item">
+                        <span>{pred.label}</span>
+                        <span className="flow-sim-pred-pct">{(pred.prob * 100).toFixed(1)}%</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )
+      })()}
+
       {/* Main Stage & Canvas */}
       <div className="diagram-canvas-row">
         <div
-          className="stage interactive-stage"
+          className={`stage interactive-stage${spatial ? ' is-spatial' : ''}`}
+          role={spatial ? 'region' : undefined}
+          aria-label={spatial ? '3D architecture canvas' : undefined}
+          tabIndex={spatial ? 0 : undefined}
           ref={stage}
-          onMouseDown={onDown}
-          onMouseMove={onMove}
-          onMouseUp={() => (drag.current = null)}
-          onMouseLeave={() => (drag.current = null)}
-          onClick={handleStageClick}
-          style={{ cursor: 'grab' }}
+          onPointerDown={onDown}
+          onPointerMove={onMove}
+          onPointerUp={endDrag}
+          onPointerCancel={endDrag}
+          onLostPointerCapture={endDrag}
+          onClick={e => {
+            if (spatial) return
+            if (!skipClick.current || e.detail === 0) activateNode(e.target)
+            skipClick.current = false
+          }}
+          onKeyDown={e => {
+            if (spatial) return
+            if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).hasAttribute('data-node-id')) {
+              e.preventDefault()
+              keyboardNode.current = (e.target as SVGElement).dataset.nodeId ?? null
+              activateNode(e.target)
+            }
+          }}
         >
-          <div
-            className="svg-viewport-wrapper"
-            style={{
-              transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
-              transformOrigin: 'top left',
-            }}
-            dangerouslySetInnerHTML={{ __html: svgString }}
-          />
+          {spatial && layout && spec ? (
+            <div className="scene3d-host">
+              <Suspense
+                fallback={
+                  <div className="loading" role="status">
+                    <div className="spinner" />
+                    <p>Loading 3D WebGL tensor scene…</p>
+                  </div>
+                }
+              >
+                <Scene3DCanvas
+                  layout={layout}
+                  spec={spec}
+                  preset={preset}
+                  selectedLayer={selectedLayer}
+                  selectedVisionLayer={selectedVisionLayer}
+                  selectedNodeId={selectedNodeId}
+                  onSelectNode={id => {
+                    setSelectedNodeId(id)
+                    if (id) setShowInspector(true)
+                  }}
+                  flowTimeline={flowTimeline}
+                  flowTokens={flowTokens}
+                  visionGrid={visionGrid}
+                  activeStageIndex={activeStageIndex}
+                  isPlaying={isFlowPlaying}
+                  followCamera={followCamera}
+                  playbackSpeed={playbackSpeed}
+                  resetTrigger={reset3dTrigger}
+                />
+              </Suspense>
+            </div>
+          ) : (
+            <div
+              className="svg-viewport-wrapper"
+              style={{
+                transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
+                transformOrigin: 'top left',
+              }}
+              dangerouslySetInnerHTML={{ __html: svgString }}
+            />
+          )}
         </div>
 
         {/* Collapsible Inspector Panel */}
@@ -737,38 +1746,91 @@ export default function DiagramView({ model }: { model: string }) {
                 onClick={() => setShowInspector(false)}
                 aria-label="Close Inspector"
               >
-                ✕
+                <CloseIcon size={14} />
               </button>
             </div>
+
+            <div className="inspector-badges-bar">
+              <span className={`modality-pill is-${spec.modality}`}>
+                {formatModalityLabel(spec.modality)}
+              </span>
+              <span className={`verif-badge ${badgeInfo.cls}`} title={inventoryNote || spec.metadata_note || undefined}>
+                {badgeInfo.label}
+              </span>
+            </div>
+
+            {spec.verification?.issues && spec.verification.issues.length > 0 && (
+              <ul className="verif-issues" role="alert">
+                {spec.verification.issues.map((issue, idx) => (
+                  <li key={`${issue.code}-${idx}`}>{issue.message}</li>
+                ))}
+              </ul>
+            )}
+
+            {/* Interactive Guided Tour (available in both 3D & 2D) */}
+            {walkthrough.length > 0 && (
+              <nav className="tensor-walkthrough" aria-label="Architecture walkthrough">
+                <div className="tensor-walkthrough-header">
+                  <strong>{spatial ? 'Architecture walkthrough' : 'Guided tour'}</strong>
+                  <span aria-live="polite" className="tensor-step-count">
+                    {walkthroughIndex < 0 ? `${walkthrough.length} components` : `${walkthroughIndex + 1} of ${walkthrough.length}`}
+                  </span>
+                </div>
+                <div className="tour-phase-chips" role="list" aria-label="Tour phases">
+                  {walkthrough.slice(0, 12).map((stepNode, idx) => (
+                    <button
+                      key={stepNode.id}
+                      type="button"
+                      className={`tour-phase-chip ${idx === walkthroughIndex ? 'is-active' : ''}`}
+                      onClick={() => selectTourNode(stepNode)}
+                      title={stepNode.label}
+                    >
+                      {shortTourLabel(stepNode.label)}
+                    </button>
+                  ))}
+                </div>
+                <div className="tensor-walkthrough-actions">
+                  {walkthroughIndex >= 0 && (
+                    <button type="button" className="toolbar-btn" disabled={walkthroughIndex === 0} onClick={() => moveWalkthrough(-1)}>
+                      Previous
+                    </button>
+                  )}
+                  <button type="button" className="toolbar-btn" disabled={walkthroughIndex >= walkthrough.length - 1} onClick={() => moveWalkthrough(1)}>
+                    {walkthroughIndex < 0 ? 'Start walkthrough' : 'Next'}
+                  </button>
+                  <button
+                    type="button"
+                    className="toolbar-btn tour-open-modal-btn"
+                    onClick={() => {
+                      setInferenceInitialTab('tour')
+                      setShowInference(true)
+                    }}
+                  >
+                    Open Full Tour
+                  </button>
+                </div>
+              </nav>
+            )}
 
             {selectedNode ? (
               <div className="inspector-selected-content">
                 <div className="inspector-kind-row">
                   <span className="inspector-badge">{selectedNode.badge || selectedNode.kind.toUpperCase()}</span>
-                  {selectedNode.is_expandable && (
+                  {selectedNode.is_expandable && !focusedNodeId && (
                     <button
                       type="button"
                       className="btn-inline-toggle"
-                      onClick={() => {
-                        const id = selectedNode.id
-                        if (expandedIds.has(id)) {
-                          setExpandedIds(prev => {
-                            const n = new Set(prev)
-                            n.delete(id)
-                            return n
-                          })
-                          setCollapsedIds(prev => new Set(prev).add(id))
-                        } else {
-                          setCollapsedIds(prev => {
-                            const n = new Set(prev)
-                            n.delete(id)
-                            return n
-                          })
-                          setExpandedIds(prev => new Set(prev).add(id))
-                        }
-                      }}
+                      onClick={() => toggleNode(selectedNode.id, selectedNode.isExpanded)}
                     >
-                      {expandedIds.has(selectedNode.id) ? 'Collapse ▲' : 'Expand ▼'}
+                      {selectedNode.isExpanded ? (
+                        <>
+                          Collapse <ChevronUpIcon size={11} />
+                        </>
+                      ) : (
+                        <>
+                          Expand <ChevronDownIcon size={11} />
+                        </>
+                      )}
                     </button>
                   )}
                 </div>
@@ -779,10 +1841,20 @@ export default function DiagramView({ model }: { model: string }) {
 
                 <table className="inspector-specs-table">
                   <tbody>
-                    {selectedNode.params !== null && selectedNode.params !== undefined && (
+                    {(selectedNode.verified_params != null || selectedNode.params != null) && (
                       <tr>
                         <th>Parameters</th>
-                        <td>{fmtParams(selectedNode.params)}</td>
+                        <td>
+                          {selectedNode.verified_params != null
+                            ? selectedNode.param_source === 'partial'
+                              ? `${fmtParams(selectedNode.verified_params)} (partial)`
+                              : `${fmtParams(selectedNode.verified_params)} (verified)`
+                            : selectedNode.params === 0 && selectedNode.kind === 'lm_head' && spec.tied_embeddings
+                              ? '0 (tied to embed_tokens)'
+                              : selectedNode.param_source === 'config_estimate' || selectedNode.estimated_params != null
+                                ? `~${fmtParams(selectedNode.params ?? selectedNode.estimated_params)} (config)`
+                                : fmtParams(selectedNode.params)}
+                        </td>
                       </tr>
                     )}
                     {selectedNode.shape_str && (
@@ -797,28 +1869,43 @@ export default function DiagramView({ model }: { model: string }) {
                         <td><code>{selectedNode.dtype}</code></td>
                       </tr>
                     )}
+                    {selectedNode.is_causal !== undefined && (
+                      <tr>
+                        <th>Masking</th>
+                        <td>{selectedNode.is_causal ? 'Causal (Lower-Triangular)' : 'Bidirectional (No causal mask)'}</td>
+                      </tr>
+                    )}
                     {selectedNode.evidence && (
                       <tr>
                         <th>Evidence</th>
-                        <td className="evidence-cell">{selectedNode.evidence}</td>
+                        <td className="evidence-cell">
+                          {selectedNode.evidence.split('.').map((part, idx, arr) => (
+                            <Fragment key={idx}>
+                              {part}
+                              {idx < arr.length - 1 ? (
+                                <>
+                                  .<wbr />
+                                </>
+                              ) : null}
+                            </Fragment>
+                          ))}
+                        </td>
                       </tr>
                     )}
                   </tbody>
                 </table>
 
                 {/* Focus Button */}
-                {selectedNode.is_expandable && (
-                  <button
-                    type="button"
-                    className="btn-focus-section"
-                    onClick={() => {
-                      setFocusedNodeId(selectedNode.id)
-                      fit()
-                    }}
-                  >
-                    ⛶ Focus Section in Isolation
-                  </button>
-                )}
+                {['attention', 'ffn', 'moe', 'vision_attention', 'vision_ffn', 'projector', 'cross_attention'].includes(selectedNode.kind) &&
+                  focusedNodeId !== selectedNode.id && (
+                    <button
+                      type="button"
+                      className="btn-focus-section"
+                      onClick={() => setFocusedNodeId(selectedNode.id)}
+                    >
+                      <FocusIcon size={13} /> Focus Section in Isolation
+                    </button>
+                  )}
 
                 {/* Associated SafeTensors Table */}
                 {selectedNode.tensors && selectedNode.tensors.length > 0 && (
@@ -853,14 +1940,20 @@ export default function DiagramView({ model }: { model: string }) {
               <div className="inspector-model-overview">
                 <table>
                   <tbody>
-                    {rows.map(([k, v]) => (
+                    {rows.map(([k, v, sub]) => (
                       <tr key={k}>
                         <th>{k}</th>
-                        <td>{v ?? '—'}</td>
+                        <td>
+                          {v ?? '—'}
+                          {sub && <span className="inspector-subnote">{sub}</span>}
+                        </td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
+                {(inventoryNote || spec.metadata_note) && (
+                  <p className="note">{inventoryNote || spec.metadata_note}</p>
+                )}
                 <p className="note">
                   Click any module directly in the diagram to inspect its internal operations and SafeTensors weights.
                 </p>
@@ -870,7 +1963,7 @@ export default function DiagramView({ model }: { model: string }) {
                   rel="noreferrer"
                   className="hf-external-link"
                 >
-                  Open on Hugging Face ↗
+                  Open on Hugging Face <ExternalLinkIcon size={12} />
                 </a>
               </div>
             )}
@@ -879,16 +1972,16 @@ export default function DiagramView({ model }: { model: string }) {
       </div>
 
       {/* 1-Click Share Toast Notification */}
-      {copiedToast && (
-        <div className="share-toast" role="status">
-          ✓ Link copied to clipboard with exact view state!
+      {shareToast && (
+        <div className={`share-toast${shareToast.isError ? ' is-error' : ''}`} role="status">
+          {!shareToast.isError && <CheckIcon size={13} />} {shareToast.message}
         </div>
       )}
 
       {/* Side-by-Side Model Architecture Comparison Modal */}
       {showCompareModal && (
         <div className="compare-modal-backdrop" onClick={() => setShowCompareModal(false)}>
-          <div className="compare-modal" onClick={e => e.stopPropagation()}>
+          <div className="compare-modal" role="dialog" aria-modal="true" aria-label="Side-by-Side Architecture Comparison" onClick={e => e.stopPropagation()}>
             <div className="compare-modal-header">
               <h3>Side-by-Side Architecture Comparison</h3>
               <button
@@ -897,7 +1990,7 @@ export default function DiagramView({ model }: { model: string }) {
                 onClick={() => setShowCompareModal(false)}
                 aria-label="Close Comparison"
               >
-                ✕
+                <CloseIcon size={14} />
               </button>
             </div>
             <div className="compare-modal-body">
@@ -908,14 +2001,14 @@ export default function DiagramView({ model }: { model: string }) {
                   type="text"
                   value={compareModel}
                   onChange={e => setCompareModel(e.target.value)}
-                  placeholder="e.g. HuggingFaceTB/SmolLM2-1.7B, Qwen/Qwen2.5-0.5B"
+                  placeholder="e.g. Qwen/Qwen2.5-VL-7B-Instruct, google/vit-base-patch16-224"
                 />
               </div>
 
               {compareLoading ? (
                 <div style={{ textAlign: 'center', padding: '30px' }}>
                   <div className="spinner" />
-                  <p>Loading {compareModel} architecture...</p>
+                  <p>Loading {cleanCompareModelId(compareModel) || compareModel} architecture…</p>
                 </div>
               ) : compareSpec ? (
                 <table className="compare-table">
@@ -923,10 +2016,20 @@ export default function DiagramView({ model }: { model: string }) {
                     <tr>
                       <th>Specification Metric</th>
                       <th className="col-model-a">{model}</th>
-                      <th className="col-model-b">{compareModel}</th>
+                      <th className="col-model-b">{cleanCompareModelId(compareModel) || compareModel}</th>
                     </tr>
                   </thead>
                   <tbody>
+                    <tr className="compare-modality-row">
+                      <th>Modality</th>
+                      <td className="col-model-a">{formatModalityLabel(spec.modality)}</td>
+                      <td className="col-model-b">
+                        {formatModalityLabel(compareSpec.modality)}
+                        {spec.modality !== compareSpec.modality && (
+                          <span className="compare-diff-badge">Diff</span>
+                        )}
+                      </td>
+                    </tr>
                     <tr>
                       <th>Total Parameters</th>
                       <td className="col-model-a">{fmtParams(spec.total_params)}</td>
@@ -937,11 +2040,63 @@ export default function DiagramView({ model }: { model: string }) {
                         )}
                       </td>
                     </tr>
+                    {compareHasVisionOrVlm && (
+                      <>
+                        <tr>
+                          <th>Vision Hidden</th>
+                          <td className="col-model-a">{spec.vision ? fmtNum(spec.vision.hidden_size) : '—'}</td>
+                          <td className="col-model-b">
+                            {compareSpec.vision ? fmtNum(compareSpec.vision.hidden_size) : '—'}
+                            {spec.vision?.hidden_size !== compareSpec.vision?.hidden_size && (
+                              <span className="compare-diff-badge">Diff</span>
+                            )}
+                          </td>
+                        </tr>
+                        <tr>
+                          <th>Patch Size</th>
+                          <td className="col-model-a">
+                            {spec.vision?.patch_size != null ? `${spec.vision.patch_size}px` : '—'}
+                          </td>
+                          <td className="col-model-b">
+                            {compareSpec.vision?.patch_size != null ? `${compareSpec.vision.patch_size}px` : '—'}
+                            {spec.vision?.patch_size !== compareSpec.vision?.patch_size && (
+                              <span className="compare-diff-badge">Diff</span>
+                            )}
+                          </td>
+                        </tr>
+                        <tr>
+                          <th>Vision Layers</th>
+                          <td className="col-model-a">{spec.vision ? fmtNum(spec.vision.num_layers) : '—'}</td>
+                          <td className="col-model-b">
+                            {compareSpec.vision ? fmtNum(compareSpec.vision.num_layers) : '—'}
+                            {spec.vision?.num_layers !== compareSpec.vision?.num_layers && (
+                              <span className="compare-diff-badge">Diff</span>
+                            )}
+                          </td>
+                        </tr>
+                        <tr>
+                          <th>Projector / Merge</th>
+                          <td className="col-model-a">
+                            {spec.projector && spec.projector.kind !== 'none'
+                              ? `${spec.projector.kind} (${spec.projector.spatial_merge_size}×${spec.projector.spatial_merge_size})`
+                              : '—'}
+                          </td>
+                          <td className="col-model-b">
+                            {compareSpec.projector && compareSpec.projector.kind !== 'none'
+                              ? `${compareSpec.projector.kind} (${compareSpec.projector.spatial_merge_size}×${compareSpec.projector.spatial_merge_size})`
+                              : '—'}
+                            {spec.projector?.kind !== compareSpec.projector?.kind && (
+                              <span className="compare-diff-badge">Diff</span>
+                            )}
+                          </td>
+                        </tr>
+                      </>
+                    )}
                     <tr>
                       <th>Layers</th>
-                      <td className="col-model-a">{spec.num_layers}</td>
+                      <td className="col-model-a">{fmtNum(spec.num_layers)}</td>
                       <td className="col-model-b">
-                        {compareSpec.num_layers}
+                        {fmtNum(compareSpec.num_layers)}
                         {spec.num_layers !== compareSpec.num_layers && (
                           <span className="compare-diff-badge">Diff</span>
                         )}
@@ -949,9 +2104,9 @@ export default function DiagramView({ model }: { model: string }) {
                     </tr>
                     <tr>
                       <th>Hidden Dimension</th>
-                      <td className="col-model-a">{spec.hidden_size}</td>
+                      <td className="col-model-a">{fmtNum(spec.hidden_size)}</td>
                       <td className="col-model-b">
-                        {compareSpec.hidden_size}
+                        {fmtNum(compareSpec.hidden_size)}
                         {spec.hidden_size !== compareSpec.hidden_size && (
                           <span className="compare-diff-badge">Diff</span>
                         )}
@@ -969,9 +2124,9 @@ export default function DiagramView({ model }: { model: string }) {
                     </tr>
                     <tr>
                       <th>Attention Heads</th>
-                      <td className="col-model-a">{spec.attention?.num_heads}</td>
+                      <td className="col-model-a">{fmtNum(spec.attention?.num_heads)}</td>
                       <td className="col-model-b">
-                        {compareSpec.attention?.num_heads}
+                        {fmtNum(compareSpec.attention?.num_heads)}
                         {spec.attention?.num_heads !== compareSpec.attention?.num_heads && (
                           <span className="compare-diff-badge">Diff</span>
                         )}
@@ -979,9 +2134,9 @@ export default function DiagramView({ model }: { model: string }) {
                     </tr>
                     <tr>
                       <th>KV Heads / Groups</th>
-                      <td className="col-model-a">{spec.attention?.num_kv_heads}</td>
+                      <td className="col-model-a">{fmtNum(spec.attention?.num_kv_heads)}</td>
                       <td className="col-model-b">
-                        {compareSpec.attention?.num_kv_heads}
+                        {fmtNum(compareSpec.attention?.num_kv_heads)}
                         {spec.attention?.num_kv_heads !== compareSpec.attention?.num_kv_heads && (
                           <span className="compare-diff-badge">Diff</span>
                         )}
@@ -989,9 +2144,9 @@ export default function DiagramView({ model }: { model: string }) {
                     </tr>
                     <tr>
                       <th>Intermediate Dimension</th>
-                      <td className="col-model-a">{spec.intermediate_size}</td>
+                      <td className="col-model-a">{fmtNum(spec.intermediate_size)}</td>
                       <td className="col-model-b">
-                        {compareSpec.intermediate_size}
+                        {fmtNum(compareSpec.intermediate_size)}
                         {spec.intermediate_size !== compareSpec.intermediate_size && (
                           <span className="compare-diff-badge">Diff</span>
                         )}
@@ -1013,6 +2168,16 @@ export default function DiagramView({ model }: { model: string }) {
                       <td className="col-model-b">
                         {compareSpec.positional || '—'}
                         {spec.positional !== compareSpec.positional && (
+                          <span className="compare-diff-badge">Diff</span>
+                        )}
+                      </td>
+                    </tr>
+                    <tr>
+                      <th>KV Cache / Token</th>
+                      <td className="col-model-a">{formatBytes(spec.kv_cache_per_token_bytes)}</td>
+                      <td className="col-model-b">
+                        {formatBytes(compareSpec.kv_cache_per_token_bytes)}
+                        {spec.kv_cache_per_token_bytes !== compareSpec.kv_cache_per_token_bytes && (
                           <span className="compare-diff-badge">Diff</span>
                         )}
                       </td>

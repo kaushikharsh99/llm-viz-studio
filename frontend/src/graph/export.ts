@@ -18,6 +18,13 @@ const KIND_COLORS: Record<string, { fill: string; stroke: string; text: string; 
   expert: { fill: '#fff1f2', stroke: '#e11d48', text: '#be123c', badge: '#fecdd3' },
   head: { fill: '#f8fafc', stroke: '#0f172a', text: '#0f172a', badge: '#e2e8f0' },
   io: { fill: '#f1f5f9', stroke: '#64748b', text: '#334155', badge: '#cbd5e1' },
+  vision_embed: { fill: '#eef2ff', stroke: '#4f46e5', text: '#3730a3', badge: '#c7d2fe' },
+  vision_block: { fill: '#eef2ff', stroke: '#4338ca', text: '#312e81', badge: '#c7d2fe' },
+  vision_group: { fill: '#e0e7ff', stroke: '#4f46e5', text: '#312e81', badge: '#c7d2fe' },
+  vision_head: { fill: '#eef2ff', stroke: '#3730a3', text: '#312e81', badge: '#c7d2fe' },
+  projector: { fill: '#f0fdfa', stroke: '#0d9488', text: '#115e59', badge: '#99f6e4' },
+  fusion: { fill: '#fdf2f8', stroke: '#db2777', text: '#9d174d', badge: '#fbcfe8' },
+  cross_attention: { fill: '#f5f3ff', stroke: '#7c3aed', text: '#5b21b6', badge: '#ddd6fe' },
   unknown: { fill: '#fef2f2', stroke: '#ef4444', text: '#b91c1c', badge: '#fecaca' },
 }
 
@@ -99,9 +106,12 @@ export async function graphToSvg(g: ArchGraph): Promise<string> {
   const levelNames = ['Level 0 · Whole Model', 'Level 1 · Layer Overview', 'Level 2 · Module Internals', 'Level 3 · Operators & Tensors']
   const levelText = levelNames[g.level] || `Level ${g.level}`
   const layerText = g.level > 0 && g.active_layer !== null ? ` · Layer ${g.active_layer}` : ''
+  const paramSummary = g.verified_params
+    ? `${fmtParams(g.verified_params)} verified params`
+    : `${fmtParams(g.estimated_params ?? g.total_params)} est. params`
   parts.push(
     `<text class="title" x="${pad}" y="${pad - 12}">${escapeHtml(g.model_id)}</text>`,
-    `<text class="subtitle" x="${pad}" y="${pad + 12}">${escapeHtml(levelText)}${escapeHtml(layerText)} · ${escapeHtml(g.architecture)} · ${g.verified_params ? fmtParams(g.verified_params) + ' verified params' : fmtParams(g.total_params) + ' est. params'}</text>`
+    `<text class="subtitle" x="${pad}" y="${pad + 12}">${escapeHtml(levelText)}${escapeHtml(layerText)} · ${escapeHtml(g.architecture)} · ${escapeHtml(paramSummary)}</text>`
   )
 
   // Edges

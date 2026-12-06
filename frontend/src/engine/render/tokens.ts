@@ -20,12 +20,24 @@ const FAMILY_ACCENT: Record<string, string> = {
   gpt_oss: '#000000',
   deepseek_v3: ACCENTS.coral,
   llama: '#000000',
+  mllama: ACCENTS.amber,
   gpt2: '#000000',
   qwen3: ACCENTS.violet,
   qwen3_moe: ACCENTS.violet,
+  qwen2_5_vl: ACCENTS.violet,
+  qwen2_vl: ACCENTS.violet,
+  qwen3_vl: ACCENTS.violet,
   gemma3: ACCENTS.teal,
   gemma3_text: ACCENTS.teal,
+  siglip: ACCENTS.teal,
+  vit: '#2563eb',
+  dinov2: ACCENTS.green,
+  clip: '#4f46e5',
+  pixtral: ACCENTS.amber,
+  mistral3: ACCENTS.amber,
   mistral: ACCENTS.amber,
+  llava: ACCENTS.coral,
+  internvl: ACCENTS.green,
 }
 
 export function accentFor(modelType: string): string {
@@ -79,11 +91,19 @@ function rules(accent: string): string {
   .inset { fill: ${INSET_GRAY}; stroke: ${INK}; stroke-width: 3; stroke-dasharray: 2 7; stroke-linecap: round; }
   .inset-accent { fill: ${CANVAS}; stroke: ${accent}; stroke-width: 3.5; stroke-dasharray: 2 8; stroke-linecap: round; }
   .moepill { fill: ${INSET_GRAY}; stroke: ${INK}; stroke-width: 2.5; }
-  .router { fill: ${PILL}; stroke: ${accent}; stroke-width: 3.5; }
+  .router { fill: ${ATTN_DARK}; stroke: ${accent}; stroke-width: 3; }
+  .visionbox { fill: #312e81; stroke: ${INK}; stroke-width: 2.5; }
+  .projectorbox { fill: #f3e8ff; stroke: #7c3aed; stroke-width: 2.5; }
+  .fusionbox { fill: #ecfdf5; stroke: #059669; stroke-width: 2.5; }
+  .crossattnbox { fill: #0f766e; stroke: ${INK}; stroke-width: 2.5; }
+  .visionouter { fill: #f8fafc; stroke: #64748b; stroke-width: 2.5; }
+  .visionblockc { fill: #eef2ff; stroke: #4f46e5; stroke-width: 2.5; }
   .tagdark { fill: ${INK}; }
   .tagaccent { fill: ${accent}; }
   .flow { stroke: ${INK}; stroke-width: 2.5; fill: none; }
+  .flow-dashed { stroke: ${accent}; stroke-width: 2.5; stroke-dasharray: 6 5; fill: none; }
   .flowhead { fill: ${INK}; }
+  .flowhead-accent { fill: ${accent}; }
   .leader { stroke: ${INK}; stroke-width: 3; stroke-dasharray: 2 7; fill: none; stroke-linecap: round; }
   .leader-accent { stroke: ${accent}; stroke-width: 4; stroke-dasharray: 2 8; fill: none; stroke-linecap: round; }
   .plusc { fill: ${PILL}; stroke: ${INK}; stroke-width: 2.5; }

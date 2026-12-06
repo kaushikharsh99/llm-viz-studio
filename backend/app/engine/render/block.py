@@ -38,7 +38,17 @@ def _attn_lines(s: ArchSpec) -> list[list[tuple[str, str]]]:
     return [[("Masked multi-head", "white")], [("attention", "white")]]
 
 
-_ACRONYMS = {"gpt", "gpt2", "oss", "glm", "lfm", "moe", "ai", "xl"}
+def _vision_attn_lines(s: ArchSpec) -> list[list[tuple[str, str]]]:
+    v = s.vision
+    mode = v.attention.attention_mode if v else "bidirectional"
+    if mode == "windowed_plus_full":
+        return [[("Windowed + full", "white")], [("bidirectional attention", "accent-dark")]]
+    if mode == "block_diagonal":
+        return [[("Block-diagonal", "white")], [("bidirectional attention", "accent-dark")]]
+    return [[("Bidirectional multi-head", "white")], [("self-attention", "white")]]
+
+
+_ACRONYMS = {"gpt", "gpt2", "oss", "glm", "lfm", "moe", "ai", "xl", "vit", "clip", "vl"}
 
 
 def _display_name(name: str) -> str:
@@ -73,8 +83,189 @@ def _callout(g: SVG, x: float, y: float, lines: list[list[tuple[str, str]]], anc
         g.rich_text(x, y + i * 30, runs, size=21, anchor=anchor)
 
 
-def draw_tower(g: SVG, s: ArchSpec, accent: str, x_off: float = 0.0, title: bool = True) -> float:
-    """The bottom-up model tower with callouts. Returns bottom y."""
+def _projector_label(s: ArchSpec) -> str:
+    p = s.projector
+    if not p:
+        return "Multimodal projector"
+    labels = {
+        "qwen_spatial_merger": f"Spatial merger ({p.spatial_merge_size}×{p.spatial_merge_size})",
+        "pixel_unshuffle_mlp": f"Pixel-unshuffle MLP ({p.spatial_merge_size}×{p.spatial_merge_size})",
+        "gemma3_avg_pool_proj": "AvgPool + MM projector",
+        "pixtral_patch_merger": f"Patch merger ({p.spatial_merge_size}×{p.spatial_merge_size})",
+        "mlp2x_gelu": "MLP 2× projector",
+        "linear": "Linear projector",
+    }
+    return labels.get(p.kind, f"Projector ({p.kind})")
+
+
+def draw_vision_tower(
+    g: SVG, s: ArchSpec, accent: str, x_off: float = 0.0, title: bool = True, is_vlm: bool = False
+) -> tuple[float, dict]:
+    """Bottom-up pure Vision / VLM Vision-Encoder tower. Never renders 'Masked' or 'Output logits'."""
+    v = s.vision
+    assert v is not None
+    cx = TCX + x_off
+    outer_x, blk_x = OUTER_X + x_off, BLK_X + x_off
+    rail_x = RAIL_X + x_off
+    outer_idx = g.mark()
+
+    if title:
+        g.text(cx, 74, _display_name(s.name), size=46, cls="accent", anchor="middle", weight=800)
+
+    outer_top = 165
+    g.arrow(cx, 261, cx, 128)
+    if is_vlm:
+        top_label = _projector_label(s)
+    else:
+        head_labels = {
+            "classifier": "Classification head",
+            "projection": "Visual projection",
+            "map_head": "Attention pool (MAP)",
+            "pooler": "Pooler ([CLS])",
+        }
+        top_label = head_labels.get(v.head_type, "Vision encoder output")
+
+    top_pill_y = 261
+    y = _pill(g, cx, top_pill_y, 330, 52, top_label)
+    top_pill_bot = y
+    top_pill_right = (cx + 165, top_pill_y + 26)
+
+    norm = "RMSNorm" if v.norm_type == "rmsnorm" else "LayerNorm"
+    if v.post_norm:
+        y = _pill(g, cx, y + 88, 280, 50, f"Post-Norm ({norm})")
+        fn_bot = y
+        fn_top = y - 50
+        g.arrow(cx, fn_top, cx, top_pill_bot + 3)
+    else:
+        fn_bot = top_pill_bot
+        fn_top = top_pill_y
+
+    blk_top = y + 92
+    blk_idx = g.mark()
+    y = blk_top + 34
+
+    plus2 = y + 16
+    g.plus_node(cx, plus2)
+    y += 52
+    pill_top = y
+    g.rect(cx - 125, y, 250, 48, r=14, cls="moepill")
+    g.text(cx, y + 31, "Vision SwiGLU" if v.mlp_type == "swiglu" else "Vision MLP", size=21, anchor="middle")
+    ffn_pill = (cx + 125, y + 24)
+    pill_bot = y + 48
+    y += 48
+
+    rms2_top = y + 40
+    y = _pill(g, cx, y + 40, 240, 48, f"{norm} 2")
+    rms2_bot = y
+    plus1 = y + 60
+    g.plus_node(cx, plus1)
+    y += 92
+
+    attn_h = 96
+    g.rect(cx - 170, y, 340, attn_h, r=16, cls="attnbox")
+    for i, runs in enumerate(_vision_attn_lines(s)):
+        g.rich_text(cx, y + 40 + i * 30, runs, size=22, anchor="middle", weight=400)
+    attn_y, attn_bot = y, y + attn_h
+    y += attn_h
+
+    rms1_top = y + 42
+    y = _pill(g, cx, y + 42, 240, 48, f"{norm} 1")
+    rms1_bot = y
+    blk_bot = y + 36
+
+    PR = 15
+    g.arrow(cx, plus2 - PR, cx, fn_bot + 3)
+    g.arrow(cx, pill_top, cx, plus2 + PR + 2)
+    g.arrow(cx, attn_y, cx, plus1 + PR + 2)
+    g.arrow(cx, rms2_top, cx, pill_bot + 3)
+    g.arrow(cx, rms1_top, cx, attn_bot + 3)
+    g.arrow(cx, plus1 - PR, cx, rms2_bot + 3)
+
+    for branch_y, plus_y in ((rms1_bot + 20, plus1), (rms2_bot + 22, plus2)):
+        g.path(f"M {cx} {branch_y} L {rail_x} {branch_y} L {rail_x} {plus_y}")
+        g.arrow(rail_x, plus_y, cx + PR + 2, plus_y)
+
+    g.rect_at(blk_idx, blk_x, blk_top, BLK_W, blk_bot - blk_top, r=34, cls="blockc")
+
+    if v.positional == "rope_2d":
+        rope_cx = outer_x - 5
+        g.rect(rope_cx - 105, attn_y + attn_h / 2 - 26, 210, 52, r=14, cls="pill")
+        g.text(rope_cx, attn_y + attn_h / 2 + 8, "2D RoPE", size=22, anchor="middle")
+        g.arrow(rope_cx + 105, attn_y + attn_h / 2, cx - 172, attn_y + attn_h / 2)
+
+    total_v_layers = v.num_layers + v.num_global_layers
+    g.text(blk_x - 26, blk_bot + 22, "{", size=140, anchor="middle", weight=300)
+    g.rich_text(blk_x - 158, blk_bot - 12, [(f"{total_v_layers} ×", "accent")], size=34)
+
+    y = blk_bot
+    g.arrow(cx, y + 76, cx, rms1_bot + 3)
+    emb_top = y + 76
+    patch_label = "Patch embedding (Conv3D)" if v.patch_embed_kind == "conv3d" else "Patch embedding (Conv2D)"
+    if v.positional in ("learned_abs", "gated_tile_learned") or v.has_cls_token or v.num_register_tokens:
+        pos_label = "Positional + [CLS]" if v.has_cls_token else "Positional embedding"
+        if v.num_register_tokens:
+            pos_label += f" + {v.num_register_tokens} Reg"
+        y = _pill(g, cx, emb_top, 370, 52, pos_label, size=20)
+        tok_top = y + 78
+        g.arrow(cx, tok_top, cx, y + 4)
+        y = _pill(g, cx, tok_top, 370, 52, patch_label, size=20)
+    else:
+        y = _pill(g, cx, emb_top, 370, 52, patch_label, size=20)
+    emb_bot = y
+    outer_bot = y + 44
+
+    g.rect_at(outer_idx, outer_x, outer_top, OUTER_W, outer_bot - outer_top, r=40, cls="outer")
+
+    g.arrow(cx, outer_bot + 66, cx, emb_bot + 4)
+    y = _pill(g, cx, outer_bot + 66, 260, 50, "Image patches")
+    g.arrow(cx, y + 62, cx, y + 4)
+    g.text(cx, y + 100, "Sample input image", size=24, cls="mono", anchor="middle")
+    bottom = y + 118
+
+    # Callouts
+    if not is_vlm:
+        if v.head_type == "classifier" and v.num_labels:
+            g.rich_text(cx + 190, 148, [("Classifier ", ""), (f"{v.num_labels:,}", "accent"), (" classes", "")], size=21)
+            g.leader(cx + 212, 162, cx + 140, 258)
+        elif v.head_type == "projection" and v.projection_dim:
+            g.rich_text(cx + 190, 148, [("Projection dim ", ""), (f"{v.projection_dim:,}", "accent")], size=21)
+            g.leader(cx + 212, 162, cx + 140, 258)
+
+    if v.image_size is not None:
+        img_str = f"{v.image_size[0]}×{v.image_size[1]}" if isinstance(v.image_size, list) else f"{v.image_size}×{v.image_size}"
+        _callout(g, x_off + 18, blk_bot + 66, [[("Input image", "")], [(img_str, "accent"), (" px", "")]])
+    else:
+        _callout(g, x_off + 18, blk_bot + 66, [[("Dynamic", "accent"), (" image", "")], [("resolution", "")]])
+
+    va = v.attention
+    head_lines = [[(f"{va.num_heads} ", "accent"), ("vision heads", "")]]
+    if v.patch_size:
+        head_lines.append([(f"{v.patch_size}×{v.patch_size}", "accent"), (" patch size", "")])
+    if v.layerscale:
+        head_lines.append([("LayerScale ", ""), ("λ1 / λ2", "accent")])
+    if va.window_size:
+        head_lines.append([("Window size ", ""), (str(va.window_size), "accent")])
+    _callout(g, cx + 330, emb_top + 44, head_lines)
+    g.leader(cx + 320, emb_top + 20, cx + 168, attn_bot - 8)
+    heads_bottom = emb_top + 44 + len(head_lines) * 30
+
+    _callout(
+        g,
+        cx + 210,
+        emb_bot + 96,
+        [[("Vision hidden", "")], [("dimension of ", ""), (f"{v.hidden_size:,}", "accent")]],
+    )
+    g.leader(cx + 245, emb_bot + 66, cx + 186, emb_bot - 20)
+
+    return bottom, {
+        "ffn_pill": ffn_pill,
+        "heads_bottom": heads_bottom,
+        "top_pill_right": top_pill_right,
+    }
+
+
+def draw_tower(g: SVG, s: ArchSpec, accent: str, x_off: float = 0.0, title: bool = True) -> tuple[float, dict]:
+    """The bottom-up model tower with callouts. Returns (bottom y, anchor coords)."""
     cx = TCX + x_off
     outer_x, blk_x = OUTER_X + x_off, BLK_X + x_off
     rail_x = RAIL_X + x_off
@@ -251,6 +442,13 @@ def draw_tower(g: SVG, s: ArchSpec, accent: str, x_off: float = 0.0, title: bool
         head_lines.append([("ALiBi positional bias", "")])
     if s.parallel_block:
         head_lines.append([("parallel attention + FFN block", "")])
+    if s.fusion:
+        if s.fusion.strategy == "cross_attention" and s.fusion.cross_attention_layers:
+            head_lines.append([(f"Cross-attn on {len(s.fusion.cross_attention_layers)} layers", "accent")])
+        if s.fusion.image_token_bidirectional:
+            head_lines.append([("Prefix-bidirectional image tokens", "")])
+        if s.fusion.mrope_section:
+            head_lines.append([("3D M-RoPE multimodal coords", "")])
     if s.hybrid_note:
         import re as _re
 
@@ -297,17 +495,27 @@ def draw_tower(g: SVG, s: ArchSpec, accent: str, x_off: float = 0.0, title: bool
         )
         g.leader(x_off + 296, outer_bot + 40, cx - 176, emb_bot - 20)
 
-    return bottom, {"ffn_pill": ffn_pill, "heads_bottom": heads_bottom}
+    return bottom, {
+        "ffn_pill": ffn_pill,
+        "heads_bottom": heads_bottom,
+        "embed_left": (cx - 170, emb_top + 26),
+        "attn_left": (cx - 155, attn_y + attn_h / 2),
+    }
 
 
-def _inset_ffn(g: SVG, s: ArchSpec, y0: float) -> float:
+def _inset_ffn(g: SVG, s: ArchSpec, y0: float, x_off: float = 0.0) -> float:
     """FeedForward module inset — gray fill, black dotted border. Returns bottom y."""
-    gated = s.activation in ("silu", "swiglu") or "tanh" in s.activation
-    act = {"silu": "SiLU", "gelu_pytorch_tanh": "GELU", "gelu_new": "GELU", "gelu": "GELU"}.get(
+    is_vision = getattr(s, "modality", "llm") == "vision" and s.vision is not None
+    gated = (
+        s.vision.mlp_type == "swiglu"
+        if is_vision
+        else (s.activation in ("silu", "swiglu") or "tanh" in s.activation)
+    )
+    act = {"silu": "SiLU", "gelu_pytorch_tanh": "GELU", "gelu_new": "GELU", "gelu": "GELU", "quick_gelu": "QuickGELU"}.get(
         s.activation, s.activation
     )
-    kind = "SwiGLU" if s.activation == "silu" else ("GeGLU" if gated else act)
-    x, w, h = INSET_X, INSET_W, 330
+    kind = "SwiGLU" if (s.activation == "silu" or (is_vision and gated)) else ("GeGLU" if gated else act)
+    x, w, h = INSET_X + x_off, INSET_W, 330
     g.text(x + w / 2, y0 - 18, f"FeedForward ({kind}) module", size=27, anchor="middle", weight=700)
     g.rect(x, y0, w, h, r=34, cls="inset")
     cxl = x + w * 0.36
@@ -345,10 +553,10 @@ def _inset_ffn(g: SVG, s: ArchSpec, y0: float) -> float:
     return y0 + h + 52 + len(lines) * 30
 
 
-def _inset_moe(g: SVG, s: ArchSpec, y0: float) -> float:
+def _inset_moe(g: SVG, s: ArchSpec, y0: float, x_off: float = 0.0) -> float:
     """MoE layer inset — accent dotted border: Router fans to expert cards into (+)."""
     m = s.moe
-    x, w, h = INSET_X, INSET_W, 470
+    x, w, h = INSET_X + x_off, INSET_W, 470
     g.rect(x, y0, w, h, r=40, cls="inset-accent")
     g.text(x + w - 46, y0 + 70, "MoE layer", size=27, anchor="end", weight=700)
     cx = x + w / 2
@@ -390,9 +598,9 @@ def _inset_moe(g: SVG, s: ArchSpec, y0: float) -> float:
     return y0 + h
 
 
-def _bullets_moe(g: SVG, s: ArchSpec, y0: float) -> float:
+def _bullets_moe(g: SVG, s: ArchSpec, y0: float, x_off: float = 0.0) -> float:
     m = s.moe
-    x = INSET_X + 44
+    x = INSET_X + x_off + 44
     g.rich_text(x, y0, [("Resource savings:", "accent")], size=23)
     experts = (
         f"{m.shared_experts} (shared) + " if m.shared_experts else ""
@@ -412,11 +620,11 @@ def _bullets_moe(g: SVG, s: ArchSpec, y0: float) -> float:
     return y
 
 
-def _kv_table(g: SVG, s: ArchSpec, y0: float) -> float:
+def _kv_table(g: SVG, s: ArchSpec, y0: float, x_off: float = 0.0) -> float:
     """KV-cache footprint at full context — the number people actually size GPUs by."""
     if not (s.kv_cache_per_token_bytes and s.context_length):
         return y0
-    x = INSET_X + 44
+    x = INSET_X + x_off + 44
     g.rich_text(
         x,
         y0,
@@ -451,25 +659,66 @@ def render_model(
 ) -> str:
     accent = accent or accent_for(s.model_type)
     g = SVG()
-    bottom, coords = draw_tower(g, s, accent)
-    fx, fy = coords["ffn_pill"]
 
-    ffn_top = 196
-    y = _inset_ffn(g, s, ffn_top)
-    if s.moe:
-        moe_top = y + 60
-        y2 = _inset_moe(g, s, moe_top)
-        # accent-dotted leader from the tower's MoE pill to the MoE inset (his style)
-        g.line(fx + 4, fy, INSET_X + 26, moe_top + 150, cls="leader-accent", width=4.5)
-        # black dotted leader from an expert card up to the FeedForward module inset
-        g.leader(INSET_X + 156, moe_top + 196, INSET_X + 140, ffn_top + 330 - 26)
-        y = _bullets_moe(g, s, max(y2 + 56, coords["heads_bottom"] + 40))
-    else:
+    if getattr(s, "modality", "llm") == "vision" and s.vision:
+        bottom, coords = draw_vision_tower(g, s, accent)
+        fx, fy = coords["ffn_pill"]
+        ffn_top = 196
+        y = _inset_ffn(g, s, ffn_top)
         g.leader(fx + 4, fy, INSET_X - 26, ffn_top + 120)
-    y = _kv_table(g, s, y + 64)
+        width = INSET_X + INSET_W + 60
+        height = int(max(bottom + 30, y + 40))
+    elif getattr(s, "modality", "llm") == "vlm" and s.vision:
+        x_text = 880.0
+        total_w = x_text + INSET_X + INSET_W + 60
+        g.text(total_w / 2, 74, _display_name(s.name), size=46, cls="accent", anchor="middle", weight=800)
+        v_bottom, v_coords = draw_vision_tower(g, s, accent, x_off=0.0, title=False, is_vlm=True)
+        t_bottom, coords = draw_tower(g, s, accent, x_off=x_text, title=False)
 
-    width = INSET_X + INSET_W + 60
-    height = int(max(bottom + 30, y + 40))
+        # Connect Vision Projector -> Multimodal Fusion / Cross-Attention on Text Tower
+        px, py = v_coords["top_pill_right"]
+        if s.fusion and s.fusion.strategy == "cross_attention":
+            tx, ty = coords["attn_left"]
+            g.line(px + 4, py, tx - 8, ty, cls="leader-accent", width=4.0)
+        else:
+            tx, ty = coords["embed_left"]
+            g.line(px + 4, py, tx - 8, ty, cls="leader-accent", width=4.0)
+
+        fx, fy = coords["ffn_pill"]
+        ffn_top = 196
+        y = _inset_ffn(g, s, ffn_top, x_off=x_text)
+        if s.moe:
+            moe_top = y + 60
+            y2 = _inset_moe(g, s, moe_top, x_off=x_text)
+            g.line(fx + 4, fy, INSET_X + x_text + 26, moe_top + 150, cls="leader-accent", width=4.5)
+            g.leader(INSET_X + x_text + 156, moe_top + 196, INSET_X + x_text + 140, ffn_top + 330 - 26)
+            y = _bullets_moe(g, s, max(y2 + 56, coords["heads_bottom"] + 40), x_off=x_text)
+        else:
+            g.leader(fx + 4, fy, INSET_X + x_text - 26, ffn_top + 120)
+        y = _kv_table(g, s, y + 64, x_off=x_text)
+        width = int(total_w)
+        height = int(max(v_bottom + 30, t_bottom + 30, y + 40))
+    else:
+        bottom, coords = draw_tower(g, s, accent)
+        fx, fy = coords["ffn_pill"]
+
+        ffn_top = 196
+        y = _inset_ffn(g, s, ffn_top)
+        if s.moe:
+            moe_top = y + 60
+            y2 = _inset_moe(g, s, moe_top)
+            # accent-dotted leader from the tower's MoE pill to the MoE inset (his style)
+            g.line(fx + 4, fy, INSET_X + 26, moe_top + 150, cls="leader-accent", width=4.5)
+            # black dotted leader from an expert card up to the FeedForward module inset
+            g.leader(INSET_X + 156, moe_top + 196, INSET_X + 140, ffn_top + 330 - 26)
+            y = _bullets_moe(g, s, max(y2 + 56, coords["heads_bottom"] + 40))
+        else:
+            g.leader(fx + 4, fy, INSET_X - 26, ffn_top + 120)
+        y = _kv_table(g, s, y + 64)
+
+        width = INSET_X + INSET_W + 60
+        height = int(max(bottom + 30, y + 40))
+
     css = stylesheet(accent)
     if animate:
         from app.engine.render.tokens import ANIM_CSS

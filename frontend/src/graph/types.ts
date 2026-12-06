@@ -1,4 +1,8 @@
+import type { ModelModality, ParamSource, SpecVerificationResult } from '../engine/spec'
+
 export type GraphLevel = 0 | 1 | 2 | 3
+
+export type ModelComponent = 'vision' | 'projector' | 'text' | 'head' | 'unknown'
 
 export type NodeKind =
   | 'embedding'
@@ -17,6 +21,13 @@ export type NodeKind =
   | 'head'
   | 'tensor'
   | 'io'
+  | 'vision_embed'
+  | 'vision_block'
+  | 'vision_group'
+  | 'vision_head'
+  | 'projector'
+  | 'fusion'
+  | 'cross_attention'
   | 'unknown'
 
 export type ConfidenceLevel = 'verified' | 'inferred' | 'partial' | 'config' | 'unknown'
@@ -36,6 +47,8 @@ export interface TensorInfo extends TensorRef {
   category: string
   expert: number | null
   is_verified_shape: boolean
+  component?: ModelComponent
+  visionStage?: 'local' | 'global'
 }
 
 export interface MetadataCoverage {
@@ -53,11 +66,14 @@ export interface GraphNode {
   label: string
   kind: NodeKind
   level: GraphLevel
+  component?: ModelComponent
   parent?: string | null
   layer?: number | null
   module?: string
   submodule?: string
   params: number | null
+  verified_params?: number | null
+  estimated_params?: number | null
   dtype?: string | null
   in_dim?: number | string | null
   out_dim?: number | string | null
@@ -90,6 +106,8 @@ export interface ArchGraph {
   model_id: string
   model_type: string
   architecture: string
+  modality?: ModelModality
+  param_source?: ParamSource
   level: GraphLevel
   active_layer: number | null
   confidence: ConfidenceLevel
@@ -98,10 +116,13 @@ export interface ArchGraph {
   coverage?: MetadataCoverage
   total_params: number
   verified_params: number | null
+  estimated_params?: number | null
+  verification?: SpecVerificationResult | null
   tied_note?: string | null
   nodes: GraphNode[]
   edges: GraphEdge[]
   layers: number[]
+  vision_layers?: number[]
   unknowns: string[]
 }
 
@@ -110,6 +131,7 @@ export interface ModelHierarchyItem {
   label: string
   kind: string
   level: number
+  component?: ModelComponent
   layer?: number | null
   nodeId: string
   params?: number | null
