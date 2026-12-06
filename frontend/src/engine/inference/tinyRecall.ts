@@ -20,6 +20,7 @@ export interface ChannelTensor {
 export interface InferenceStep {
   title: string
   description: string
+  formula?: string
   tensors: ChannelTensor[]
 }
 
@@ -81,33 +82,34 @@ export function traceInference(prompt: string) {
   const initial = add(embeddings, weights.position)
   const decoderSteps: InferenceStep[] = []
   let residual = initial
-  for (const [layer, weights] of blocks.entries()) {
+  for (const [layer, blockWeights] of blocks.entries()) {
     const input = residual
     const normalized = layerNorm(input)
-    const query = matmul(normalized, weights.q)
-    const key = matmul(normalized, weights.k)
-    const value = matmul(normalized, weights.v)
+    const query = matmul(normalized, blockWeights.q)
+    const key = matmul(normalized, blockWeights.k)
+    const value = matmul(normalized, blockWeights.v)
 
     const heads = Array.from({ length: HEADS }, (_, head) => {
       const split = (matrix: Matrix) => matrix.map(row => row.slice(head * HEAD_WIDTH, (head + 1) * HEAD_WIDTH))
       const q = split(query), k = split(key), v = split(value)
       const scores = matmul(q, transpose(k)).map(row => row.map(s => s / Math.sqrt(HEAD_WIDTH)))
       const masked = scores.map((row, i) => row.map((s, j) => j > i ? -Infinity : s))
-      const weights = masked.map(softmax)
-      const context = matmul(weights, v)
-      return { q, k, v, scores, masked, weights, context }
+      const attnWeights = masked.map(softmax)
+      const context = matmul(attnWeights, v)
+      return { q, k, v, scores, masked, weights: attnWeights, context }
     })
     const merged = tokens.map((_, i) => heads.flatMap(head => head.context[i]))
-    const projection = matmul(merged, weights.out)
+    const projection = matmul(merged, blockWeights.out)
     const attentionResidual = add(input, projection)
     const mlpInput = layerNorm(attentionResidual)
-    const expanded = matmul(mlpInput, weights.up)
+    const expanded = matmul(mlpInput, blockWeights.up)
     const activated = expanded.map(row => row.map(n => Math.max(0, n)))
-    const reduced = matmul(activated, weights.down)
+    const reduced = matmul(activated, blockWeights.down)
     const mlpResidual = add(attentionResidual, reduced)
     const attentionStep = (head: typeof heads[number], index: number): InferenceStep => ({
       title: `L${layer + 1} · Attention head ${index + 1}`,
       description: 'Queries score earlier keys using scaled dot products. The causal mask blocks future positions. Softmax gives weights for mixing the value vectors.',
+      formula: 'Attn(Q, K, V) = softmax((Q · Kᵀ) / √8 + M_causal) · V',
       tensors: [
         { ...tensor('Attention weights', head.weights, positions), probability: true },
         tensor('Queries (Q)', head.q), tensor('Keys (K)', head.k), tensor('Values (V)', head.v),
@@ -120,17 +122,20 @@ export function traceInference(prompt: string) {
       {
         title: `L${layer + 1} · Normalize and project`,
         description: 'Normalize each token independently, then project its channels into queries, keys, and values. Each of the two heads receives eight channels.',
+        formula: 'x̂ = LayerNorm(x),  Q = x̂ W_Q,  K = x̂ W_K,  V = x̂ W_V',
         tensors: [tensor('Normalized input', normalized), tensor('Queries', query), tensor('Keys', key), tensor('Values', value)],
       },
       ...heads.map(attentionStep),
       {
         title: `L${layer + 1} · Attention output`,
         description: 'Concatenate the two heads, apply the learned output projection, and add the result to the input residual stream.',
+        formula: 'h_attn = x + Concat(head_1, head_2) · W_O',
         tensors: [tensor('After residual add', attentionResidual), tensor('Concatenated heads', merged), tensor('Output projection', projection)],
       },
       {
         title: `L${layer + 1} · Feed-forward`,
         description: 'Normalize the residual stream, expand from 16 to 32 channels, apply ReLU, project back to 16 channels, and add the residual.',
+        formula: 'h_ffn = h_attn + ReLU(LayerNorm(h_attn) · W_up) · W_down',
         tensors: [
           tensor('After residual add', mlpResidual), tensor('Normalized input', mlpInput),
           tensor('Expanded channels', expanded), tensor('ReLU activations', activated), tensor('Down projection', reduced),
@@ -149,22 +154,26 @@ export function traceInference(prompt: string) {
     {
       title: 'Token IDs',
       description: 'This model has a seven-token vocabulary. Each symbol is converted to its integer ID before embedding lookup.',
+      formula: 'id_t = vocab.indexOf(token_t) ∈ {0..6}',
       tensors: [tensor('IDs', ids.map(id => [id]), ['ID'])],
     },
     {
       title: 'Embeddings',
       description: 'Look up each token’s learned vector and add its learned position vector. The resulting 16 channels enter the first decoder block.',
+      formula: 'X_0[t] = E_tok[id_t] + E_pos[t] ∈ ℝ^{16}',
       tensors: [tensor('Token + position', initial), tensor('Token embeddings', embeddings), tensor('Position embeddings', weights.position)],
     },
     ...decoderSteps,
     {
       title: 'Token logits',
       description: 'After final normalization, the learned readout projects each position to one score per vocabulary token. The last row scores the next token for the whole prompt.',
+      formula: 'logits = LayerNorm(h_final) · W_readout ∈ ℝ^{8 × 7}',
       tensors: [tensor('Logits', logits, VOCABULARY), tensor('Final hidden state', finalHidden)],
     },
     {
       title: 'Next-token probabilities',
       description: 'Softmax converts the logits into probabilities. The token with the highest probability in the last row is the model’s greedy prediction.',
+      formula: 'P(w_next | prompt) = softmax(logits[7])',
       tensors: [{ ...tensor('Probabilities', probabilities, VOCABULARY), probability: true }],
     },
   ]

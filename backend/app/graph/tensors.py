@@ -1,7 +1,7 @@
 """Header-only safetensors inventory. Never downloads weight bytes."""
 from __future__ import annotations
 import logging, os
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 log = logging.getLogger("llmviz-studio.tensors")
 DTYPE_BYTES = {"BF16": 2, "F16": 2, "F32": 4, "F64": 8, "I8": 1, "U8": 1, "I16": 2, "U16": 2, "I32": 4, "U32": 4, "I64": 8, "U64": 8, "BOOL": 1, "F8_E4M3": 1, "F8_E5M2": 1}
@@ -17,11 +17,28 @@ class TensorInfo:
     layer: int | None = None
     module: str = "unknown"
     category: str = "unknown"
+    expert: int | None = None
+    component: str = "unknown"
+    vision_stage: str | None = None
 
     def to_dict(self):
-        return {"name": self.name, "shape": self.shape, "dtype": self.dtype,
-                "numel": self.numel, "bytes": self.bytes, "shard": self.shard,
-                "layer": self.layer, "module": self.module, "category": self.category}
+        d = {
+            "name": self.name,
+            "shape": self.shape,
+            "dtype": self.dtype,
+            "numel": self.numel,
+            "bytes": self.bytes,
+            "shard": self.shard,
+            "layer": self.layer,
+            "module": self.module,
+            "category": self.category,
+            "component": self.component,
+        }
+        if self.expert is not None:
+            d["expert"] = self.expert
+        if self.vision_stage is not None:
+            d["vision_stage"] = self.vision_stage
+        return d
 
 def fetch_inventory(model_id: str) -> tuple[list[TensorInfo], bool, str | None]:
     """Returns (tensors, available, note). available=False -> config-only graph."""

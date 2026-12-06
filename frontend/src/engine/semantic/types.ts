@@ -1,6 +1,8 @@
-import type { TensorRef, MetadataCoverage } from '../../graph/types'
+import type { TensorRef, ModelComponent } from '../../graph/types'
+import type { ModelModality, ParamSource } from '../spec'
 
 export type DetailPreset = 1 | 2 | 3
+export type DiagramStage = 'all' | 'vision' | 'projector' | 'text'
 
 export type SemanticNodeKind =
   | 'model'
@@ -15,25 +17,35 @@ export type SemanticNodeKind =
   | 'residual_add_1'
   | 'residual_add_2'
   | 'norm_1'
+  | 'post_attn_norm'
   | 'norm_2'
+  | 'post_ffn_norm'
   | 'attention'
   | 'attention_internals'
   | 'q_proj'
   | 'k_proj'
   | 'v_proj'
+  | 'qkv_fused'
   | 'o_proj'
   | 'q_norm'
   | 'k_norm'
   | 'qk_norm'
   | 'rope_op'
+  | 'mrope_op'
+  | 'decoupled_rope'
   | 'attn_scores'
   | 'softmax_op'
+  | 'softmax_bidir_op'
   | 'attn_context'
   | 'mla_latent'
+  | 'mla_norm'
   | 'ffn'
   | 'ffn_internals'
   | 'gate_proj'
   | 'up_proj'
+  | 'gate_up_fused'
+  | 'fc1'
+  | 'fc2'
   | 'act_op'
   | 'hadamard_op'
   | 'down_proj'
@@ -46,6 +58,34 @@ export type SemanticNodeKind =
   | 'final_norm'
   | 'lm_head'
   | 'output_logits'
+  // Vision IO & Embeddings
+  | 'image_input'
+  | 'patch_embed'
+  | 'vision_cls_reg'
+  | 'vision_pos_embed'
+  // Vision Block & Ops
+  | 'vision_layers_container'
+  | 'vision_layer_block'
+  | 'vision_global_layers_container'
+  | 'vision_global_layer_block'
+  | 'vision_pre_norm'
+  | 'vision_norm_1'
+  | 'vision_norm_2'
+  | 'vision_attention'
+  | 'vision_qkv_fused'
+  | 'vision_ffn'
+  | 'vision_layerscale'
+  | 'vision_post_norm'
+  | 'vision_head'
+  | 'rope_2d_op'
+  // Multimodal Projector & Fusion
+  | 'projector'
+  | 'spatial_merge'
+  | 'pixel_unshuffle'
+  | 'avg_pool_2d'
+  | 'mm_fusion'
+  | 'cross_attention'
+  | 'cross_gate'
 
 export interface SemanticNode {
   id: string
@@ -57,6 +97,11 @@ export interface SemanticNode {
   children?: SemanticNode[]
   tensors?: TensorRef[]
   params?: number | null
+  verified_params?: number | null
+  estimated_params?: number | null
+  param_source?: ParamSource
+  is_causal?: boolean
+  component?: ModelComponent
   in_dim?: number | string | null
   out_dim?: number | string | null
   shape_str?: string | null
@@ -75,6 +120,8 @@ export interface WorkspaceState {
   expandedIds: Set<string>
   collapsedIds: Set<string>
   selectedLayer: number
+  selectedVisionLayer?: number
+  activeStage?: DiagramStage
   selectedNodeId: string | null
   focusedNodeId: string | null // For Focus Mode
 }
@@ -106,9 +153,18 @@ export interface DataflowEdge {
   style?: 'solid' | 'dashed'
 }
 
+export type MagnifiedInsetKind =
+  | 'attention'
+  | 'ffn'
+  | 'moe'
+  | 'vision_attention'
+  | 'vision_ffn'
+  | 'projector'
+  | 'cross_attention'
+
 export interface MagnifiedInset {
   id: string
-  kind: 'attention' | 'ffn' | 'moe'
+  kind: MagnifiedInsetKind
   title: string
   sourceNodeId: string
   sourceX: number
@@ -126,6 +182,7 @@ export interface DiagramLayout {
   width: number
   height: number
   viewBox: string
+  modality?: ModelModality
   rootNodes: LayoutedNode[]
   allNodes: Map<string, LayoutedNode>
   residualRails: {
@@ -135,6 +192,7 @@ export interface DiagramLayout {
     endY: number
     endCx: number
   }[]
+  spineEdges?: DataflowEdge[]
   internalEdges?: DataflowEdge[]
   magnifiedInsets?: MagnifiedInset[]
   callouts: {
@@ -149,6 +207,7 @@ export interface DiagramLayout {
     y: number
     w: number
     h: number
+    label?: string
   }
   repeatedBlockContainer?: {
     x: number
@@ -156,5 +215,22 @@ export interface DiagramLayout {
     w: number
     h: number
     numLayers: number
+    label?: string
+  }
+  visionOuterContainer?: {
+    x: number
+    y: number
+    w: number
+    h: number
+    label?: string
+  }
+  visionRepeatedBlockContainer?: {
+    x: number
+    y: number
+    w: number
+    h: number
+    numLayers: number
+    numGlobalLayers?: number
+    label?: string
   }
 }

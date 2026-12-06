@@ -1,12 +1,37 @@
 import { useEffect, useState, useRef } from 'react'
 import DiagramView from './visualization/diagram/DiagramView'
 import { searchModels } from './shared/api/api'
+import {
+  ArrowLeftIcon,
+  BrandLogoIcon,
+  CheckIcon,
+  CloseIcon,
+  ExternalLinkIcon,
+} from './shared/ui/Icons'
 
-const EXAMPLES = [
-  { label: 'Qwen 2.5 (Dense)', id: 'Qwen/Qwen2.5-1.5B-Instruct' },
-  { label: 'SmolLM2 (Llama-style)', id: 'HuggingFaceTB/SmolLM2-1.7B' },
-  { label: 'DeepSeek-V3 (MLA + MoE)', id: 'deepseek-ai/DeepSeek-V3' },
-  { label: 'Qwen 3 MoE', id: 'Qwen/Qwen3-30B-A3B' },
+export interface CuratedExample {
+  label: string
+  id: string
+  category: 'llm' | 'vision' | 'vlm'
+  tag: string
+}
+
+export const EXAMPLES: CuratedExample[] = [
+  // LLMs
+  { label: 'Qwen 3 (QK-Norm)', id: 'Qwen/Qwen3-0.6B', category: 'llm', tag: 'LLM' },
+  { label: 'Qwen 2.5 (Dense GQA)', id: 'Qwen/Qwen2.5-1.5B-Instruct', category: 'llm', tag: 'LLM' },
+  { label: 'Llama 3.1 (GQA)', id: 'meta-llama/Llama-3.1-8B-Instruct', category: 'llm', tag: 'LLM' },
+  { label: 'DeepSeek-V3 (MLA + MoE)', id: 'deepseek-ai/DeepSeek-V3', category: 'llm', tag: 'MoE' },
+  { label: 'Qwen 3 MoE', id: 'Qwen/Qwen3-30B-A3B', category: 'llm', tag: 'MoE' },
+  // Pure Vision Encoders
+  { label: 'ViT-Base (Bidirectional)', id: 'google/vit-base-patch16-224', category: 'vision', tag: 'Vision' },
+  { label: 'SigLIP-400M (No CLS + MAP)', id: 'google/siglip-so400m-patch14-384', category: 'vision', tag: 'Vision' },
+  { label: 'DINOv2 + Registers', id: 'facebook/dinov2-with-registers-base', category: 'vision', tag: 'Vision' },
+  // Vision-Language Models (VLMs)
+  { label: 'Qwen2.5-VL (Merger + M-RoPE)', id: 'Qwen/Qwen2.5-VL-7B-Instruct', category: 'vlm', tag: 'VLM' },
+  { label: 'LLaVA-1.5 (MLP Projector)', id: 'llava-hf/llava-1.5-7b-hf', category: 'vlm', tag: 'VLM' },
+  { label: 'Gemma 3 (AvgPool + Sandwich)', id: 'google/gemma-3-4b-it', category: 'vlm', tag: 'VLM' },
+  { label: 'Llama-3.2-Vision (Cross-Attn)', id: 'meta-llama/Llama-3.2-11B-Vision-Instruct', category: 'vlm', tag: 'VLM' },
 ]
 
 export function cleanModelId(raw: string): string | null {
@@ -24,6 +49,11 @@ export function cleanModelId(raw: string): string | null {
     return parts[0]
   }
   return null
+}
+
+function isFullHfUrl(raw: string): boolean {
+  const s = raw.trim()
+  return /^https?:\/\//i.test(s) || /^huggingface\.co\//i.test(s)
 }
 
 export default function App() {
@@ -64,12 +94,21 @@ export default function App() {
       url.searchParams.set('model', id)
     } else {
       url.searchParams.delete('model')
+      url.searchParams.delete('view')
+      url.searchParams.delete('preset')
+      url.searchParams.delete('layer')
+      url.searchParams.delete('vlayer')
+      url.searchParams.delete('stage')
+      url.searchParams.delete('node')
+      url.searchParams.delete('focus')
+      url.searchParams.delete('expanded')
+      url.searchParams.delete('collapsed')
     }
-    window.history.pushState(null, '', url.toString())
+    window.history.pushState(null, '', `${url.pathname}${url.search}${url.hash}`)
   }
 
   return (
-    <div className="app-shell">
+    <div className={`app-shell${model ? ' is-viewer' : ''}`}>
       <header className="nav">
         <div className="nav-left">
           <a
@@ -80,7 +119,9 @@ export default function App() {
               selectModel(null)
             }}
           >
-            <span className="brand-mark" aria-hidden="true">◈</span>
+            <span className="brand-mark" aria-hidden="true">
+              <BrandLogoIcon size={19} />
+            </span>
             <span className="brand-name">LLMViz Studio</span>
           </a>
         </div>
@@ -101,7 +142,7 @@ export default function App() {
             rel="noreferrer"
             className="github-nav-link"
           >
-            GitHub ↗
+            GitHub <ExternalLinkIcon size={12} />
           </a>
         </nav>
       </header>
@@ -113,8 +154,8 @@ export default function App() {
       )}
 
       <footer className="app-footer">
-        <span>LLMViz Studio — Interactive LLM Architecture Diagram Explorer.</span>
-        <span>100% Client-side serverless execution. Open source under Apache-2.0.</span>
+        <span>LLMViz Studio — Interactive LLM, Vision &amp; VLM Architecture Explorer.</span>
+        <span>100% Client-side serverless execution · SafeTensors-verified shapes.</span>
       </footer>
     </div>
   )
@@ -126,75 +167,113 @@ function Home({ onSelect }: { onSelect: (id: string) => void }) {
   const [idx, setIdx] = useState(-1)
   const [err, setErr] = useState('')
   const [loading, setLoading] = useState(false)
+  const [showSug, setShowSug] = useState(false)
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'llm' | 'vision' | 'vlm'>('all')
+  const searchFormRef = useRef<HTMLFormElement>(null)
 
   useEffect(() => {
-    const cleaned = cleanModelId(q)
-    if (!q.trim() || (cleaned && cleaned.includes('/'))) {
+    const trimmed = q.trim()
+    if (!trimmed || isFullHfUrl(trimmed)) {
       setSug([])
+      setShowSug(false)
       return
     }
     const c = new AbortController()
     setLoading(true)
     const t = setTimeout(() => {
-      searchModels(q.trim(), c.signal)
-        .then(setSug)
+      searchModels(trimmed, c.signal)
+        .then(res => {
+          setSug(res)
+          setShowSug(res.length > 0)
+        })
         .catch(() => {})
         .finally(() => setLoading(false))
     }, 280)
     return () => {
       clearTimeout(t)
       c.abort()
+      setLoading(false)
     }
   }, [q])
+
+  useEffect(() => {
+    const onDocDown = (e: MouseEvent) => {
+      if (searchFormRef.current && !searchFormRef.current.contains(e.target as Node)) {
+        setShowSug(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocDown)
+    return () => document.removeEventListener('mousedown', onDocDown)
+  }, [])
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     const chosen = idx >= 0 && sug[idx] ? sug[idx].id : q.trim()
     const cleaned = cleanModelId(chosen)
     if (!cleaned) {
-      setErr('Enter a valid Hugging Face model ID (e.g. Qwen/Qwen2.5-1.5B-Instruct) or full HF URL.')
+      setErr('Enter a valid Hugging Face model ID (e.g. Qwen/Qwen3-0.6B or google/vit-base-patch16-224) or full HF URL.')
       return
     }
+    setShowSug(false)
     onSelect(cleaned)
   }
+
+  const visibleExamples =
+    categoryFilter === 'all' ? EXAMPLES : EXAMPLES.filter(x => x.category === categoryFilter)
 
   return (
     <main className="home-page">
       <section className="hero">
-        <div className="eyebrow-badge">INTERACTIVE ARCHITECTURE EXPLORER</div>
+        <div className="eyebrow-badge">LLM · VISION · VLM ARCHITECTURE EXPLORER</div>
         <h1>Interactive Neural Network Architecture Diagrams</h1>
         <p className="hero-copy">
-          Explore large language model architectures with progressive disclosure. Seamlessly navigate from high-level publication overviews down to individual Q/K/V projections, non-linear activations, and verified SafeTensors shapes.
+          Explore LLM, Vision Encoder, and Multimodal VLM architectures with progressive disclosure. Seamlessly navigate from macro publication overviews down to Q/K/V projections, bidirectional vision blocks, spatial mergers, and SafeTensors-verified shapes.
         </p>
 
-        <form className="search" onSubmit={submit} role="search">
+        <form className="search" ref={searchFormRef} onSubmit={submit} role="search">
           <div className="search-input-wrap">
             <input
               aria-label="Model search"
-              placeholder="Paste Hugging Face URL or enter model ID (e.g. meta-llama/Llama-3.2-1B)…"
+              placeholder="Paste Hugging Face URL or enter model ID (e.g. Qwen/Qwen2.5-VL-7B-Instruct, google/vit-base-patch16-224)…"
               value={q}
               onChange={e => {
                 setQ(e.target.value)
                 setIdx(-1)
                 setErr('')
               }}
+              onFocus={() => {
+                if (sug.length > 0) setShowSug(true)
+              }}
               onKeyDown={e => {
                 if (e.key === 'ArrowDown') {
                   e.preventDefault()
-                  setIdx(Math.min(idx + 1, sug.length - 1))
+                  if (sug.length > 0) {
+                    setShowSug(true)
+                    setIdx(Math.min(idx + 1, sug.length - 1))
+                  }
                 }
                 if (e.key === 'ArrowUp') {
                   e.preventDefault()
                   setIdx(Math.max(idx - 1, -1))
                 }
                 if (e.key === 'Escape') {
-                  setSug([])
+                  setShowSug(false)
+                  setIdx(-1)
                 }
               }}
             />
             {q && (
-              <button type="button" className="clear-input-btn" onClick={() => setQ('')} aria-label="Clear search input">
-                ×
+              <button
+                type="button"
+                className="clear-input-btn"
+                onClick={() => {
+                  setQ('')
+                  setSug([])
+                  setShowSug(false)
+                }}
+                aria-label="Clear search input"
+              >
+                <CloseIcon size={14} />
               </button>
             )}
           </div>
@@ -202,8 +281,8 @@ function Home({ onSelect }: { onSelect: (id: string) => void }) {
             {loading ? 'Searching…' : 'Explore'}
           </button>
 
-          {sug.length > 0 && (
-            <ul className="sug" role="listbox">
+          {showSug && sug.length > 0 && (
+            <ul className="sug" role="listbox" aria-label="Model suggestions">
               {sug.map((s, i) => (
                 <li
                   key={s.id}
@@ -217,7 +296,7 @@ function Home({ onSelect }: { onSelect: (id: string) => void }) {
                     {s.downloads && <span className="sug-downloads">↓ {s.downloads.toLocaleString()}</span>}
                   </div>
                   <div className="sug-meta">
-                    <small>{s.author || ''} · {s.pipeline_tag || 'text-generation'}</small>
+                    <small>{s.author || ''} · {s.pipeline_tag || 'model'}</small>
                   </div>
                 </li>
               ))}
@@ -228,10 +307,38 @@ function Home({ onSelect }: { onSelect: (id: string) => void }) {
         {err && <p className="err" role="alert">{err}</p>}
 
         <div className="chips-container">
-          <span className="chips-label">Popular models:</span>
+          <div className="chips-header-row">
+            <span className="chips-label">Curated architectures:</span>
+            <div className="preset-filter-tabs" role="tablist" aria-label="Filter curated models by modality">
+              {([
+                ['all', 'All'],
+                ['llm', 'LLMs'],
+                ['vision', 'Pure Vision'],
+                ['vlm', 'Vision-Language (VLMs)'],
+              ] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={categoryFilter === key}
+                  className={`preset-filter-tab ${categoryFilter === key ? 'is-active' : ''}`}
+                  onClick={() => setCategoryFilter(key)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          </div>
+
           <div className="chips">
-            {EXAMPLES.map(x => (
-              <button key={x.id} type="button" onClick={() => onSelect(x.id)}>
+            {visibleExamples.map(x => (
+              <button
+                key={x.id}
+                type="button"
+                className={`example-chip chip-cat-${x.category}`}
+                onClick={() => onSelect(x.id)}
+              >
+                <span className={`chip-modality-pill is-${x.category}`}>{x.tag}</span>
                 <span className="chip-tag">{x.label}</span>
                 <code>{x.id}</code>
               </button>
@@ -242,41 +349,41 @@ function Home({ onSelect }: { onSelect: (id: string) => void }) {
 
       <section className="engine-showcase-cards">
         <article className="feature-card card-diagram">
-          <div className="card-badge">DETAIL SLIDER</div>
-          <h3>3 Presets &amp; Manual Expansion</h3>
+          <div className="card-badge">3 DETAIL MODES</div>
+          <h3>Overview · Modules · Deep</h3>
           <p>
-            Switch instantly between Overview (Preset 1), Module Detail (Preset 2), and Deep Operations (Preset 3). Click any section directly in the diagram to expand or collapse it on demand.
+            Switch seamlessly across 2D diagrams, 3D tensor volumes, and Guided Tours—from clean publication spines to module projections and atomic math operations.
           </p>
           <ul className="feature-list">
-            <li>✓ Progressive disclosure directly inside the diagram</li>
-            <li>✓ Dynamic layout reflow with zero overlapping</li>
-            <li>✓ Preserves publication-quality Raschka design tokens</li>
+            <li><CheckIcon className="feature-check-icon" /> Synchronized across 2D, 3D &amp; Model Tour</li>
+            <li><CheckIcon className="feature-check-icon" /> SafeTensors-verified [out, in] shapes &amp; dtypes</li>
+            <li><CheckIcon className="feature-check-icon" /> Exact causal, sliding, bidirectional &amp; cross-attn masks</li>
           </ul>
         </article>
 
         <article className="feature-card card-graph">
-          <div className="card-badge">ISOLATED INSPECTION</div>
-          <h3>Focus Mode &amp; Inspector</h3>
+          <div className="card-badge">MULTIMODAL &amp; MOE</div>
+          <h3>LLMs, Vision &amp; VLMs</h3>
           <p>
-            Study complex mechanisms like Multi-Head Attention, DeepSeek MLA, or MoE Routers in complete isolation with breadcrumb navigation back to the whole model architecture.
+            Inspect pure Vision encoders (ViT, SigLIP, DINOv2), token-fusion VLMs (Qwen2.5-VL, LLaVA, Gemma 3), cross-attention VLMs (Llama-3.2-Vision), MLA, and MoE routers.
           </p>
           <ul className="feature-list">
-            <li>✓ Focus individual subsystems in isolated diagrams</li>
-            <li>✓ Inspect dimensions, formulas, and SafeTensors weights</li>
-            <li>✓ Layer selector to examine any specific decoder block</li>
+            <li><CheckIcon className="feature-check-icon" /> Dual Vision + Text layer selectors for VLMs</li>
+            <li><CheckIcon className="feature-check-icon" /> Focus Mode isolation for any subsystem</li>
+            <li><CheckIcon className="feature-check-icon" /> Full-tree search including collapsed &amp; MoE nodes</li>
           </ul>
         </article>
 
         <article className="feature-card card-serverless">
           <div className="card-badge">PUBLICATION EXPORT</div>
-          <h3>4-Mode Vector Export</h3>
+          <h3>2D/3D Vector Export &amp; Compare</h3>
           <p>
-            Export clean vector SVG or high-resolution PNG for papers, slides, and documentation. Export any preset or your exact custom arrangement of expanded sections.
+            Export crisp SVG or high-DPI PNG directly from your active workspace or publication presets, and compare LLM + Vision specs side-by-side.
           </p>
           <ul className="feature-list">
-            <li>✓ Export Preset 1, Preset 2, Preset 3, or Current Workspace</li>
-            <li>✓ Standalone SVG with embedded typography</li>
-            <li>✓ 100% Client-side serverless execution on Vercel</li>
+            <li><CheckIcon className="feature-check-icon" /> Preset 1–3 + Current 2D/3D Workspace exports</li>
+            <li><CheckIcon className="feature-check-icon" /> SafeTensors confidence &amp; mismatch checks</li>
+            <li><CheckIcon className="feature-check-icon" /> 100% Client-side serverless execution</li>
           </ul>
         </article>
       </section>
@@ -295,18 +402,23 @@ function Viewer({
 }) {
   const [quickSearch, setQuickSearch] = useState('')
   const [quickSug, setQuickSug] = useState<any[]>([])
+  const [quickIdx, setQuickIdx] = useState(-1)
   const [showSearchDropdown, setShowSearchDropdown] = useState(false)
   const quickSearchRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
-    if (!quickSearch.trim()) {
+    const trimmed = quickSearch.trim()
+    if (!trimmed || isFullHfUrl(trimmed)) {
       setQuickSug([])
       return
     }
     const c = new AbortController()
     const t = setTimeout(() => {
-      searchModels(quickSearch.trim(), c.signal)
-        .then(setQuickSug)
+      searchModels(trimmed, c.signal)
+        .then(res => {
+          setQuickSug(res)
+          setQuickIdx(-1)
+        })
         .catch(() => {})
     }, 250)
     return () => {
@@ -315,44 +427,89 @@ function Viewer({
     }
   }, [quickSearch])
 
+  useEffect(() => {
+    const onDocDown = (e: MouseEvent) => {
+      if (quickSearchRef.current && !quickSearchRef.current.contains(e.target as Node)) {
+        setShowSearchDropdown(false)
+      }
+    }
+    document.addEventListener('mousedown', onDocDown)
+    return () => document.removeEventListener('mousedown', onDocDown)
+  }, [])
+
+  const commitQuickSwitch = (targetId: string | null) => {
+    if (!targetId) return
+    onSelectModel(targetId)
+    setQuickSearch('')
+    setQuickIdx(-1)
+    setShowSearchDropdown(false)
+  }
+
   return (
     <main className="viewer-layout">
       {/* Viewer Sub-Header */}
       <div className="viewer-top-bar">
         <div className="viewer-model-meta">
           <button type="button" className="btn-back-home" onClick={onHome} title="Return to home">
-            ← Models
+            <ArrowLeftIcon size={13} /> Models
           </button>
           <div className="viewer-model-title-wrap">
-            <span className="viewer-model-id">{model}</span>
+            <span className="viewer-model-id" title={model}>{model}</span>
           </div>
 
           {/* Quick Model Switcher */}
           <div className="quick-switcher-wrap" ref={quickSearchRef}>
             <input
               type="search"
-              placeholder="Switch model…"
+              aria-label="Switch model"
+              placeholder="Switch model (e.g. google/vit-base-patch16-224)…"
               value={quickSearch}
               onChange={e => {
                 setQuickSearch(e.target.value)
                 setShowSearchDropdown(true)
               }}
               onFocus={() => setShowSearchDropdown(true)}
+              onKeyDown={e => {
+                if (e.key === 'Escape') {
+                  setShowSearchDropdown(false)
+                  setQuickIdx(-1)
+                  return
+                }
+                if (e.key === 'ArrowDown' && quickSug.length > 0) {
+                  e.preventDefault()
+                  setShowSearchDropdown(true)
+                  setQuickIdx(prev => Math.min(prev + 1, quickSug.length - 1))
+                  return
+                }
+                if (e.key === 'ArrowUp' && quickSug.length > 0) {
+                  e.preventDefault()
+                  setQuickIdx(prev => Math.max(prev - 1, -1))
+                  return
+                }
+                if (e.key === 'Enter') {
+                  e.preventDefault()
+                  if (quickIdx >= 0 && quickSug[quickIdx]) {
+                    commitQuickSwitch(quickSug[quickIdx].id)
+                  } else {
+                    const cleaned = cleanModelId(quickSearch)
+                    if (cleaned) commitQuickSwitch(cleaned)
+                  }
+                }
+              }}
               className="quick-switcher-input"
             />
             {showSearchDropdown && quickSug.length > 0 && (
-              <ul className="quick-switcher-dropdown">
-                {quickSug.map(s => (
+              <ul className="quick-switcher-dropdown" role="listbox" aria-label="Quick model suggestions">
+                {quickSug.map((s, i) => (
                   <li
                     key={s.id}
-                    onMouseDown={() => {
-                      onSelectModel(s.id)
-                      setQuickSearch('')
-                      setShowSearchDropdown(false)
-                    }}
+                    role="option"
+                    aria-selected={i === quickIdx}
+                    className={i === quickIdx ? 'is-highlighted' : ''}
+                    onMouseDown={() => commitQuickSwitch(s.id)}
                   >
                     <b>{s.id}</b>
-                    <small>{s.author || ''}</small>
+                    <small>{s.author || ''}{s.pipeline_tag ? ` · ${s.pipeline_tag}` : ''}</small>
                   </li>
                 ))}
               </ul>

@@ -22,17 +22,25 @@ function getNodeDimensions(node: GraphNode): { width: number; height: number } {
     case 'attention_op':
       return { width: 250, height: 64 }
     case 'layer_group':
+    case 'vision_group':
       return { width: 330, height: 80 }
     case 'attention_block':
     case 'ffn_block':
     case 'moe_block':
+    case 'vision_block':
+    case 'cross_attention':
       return { width: 310, height: 88 }
     case 'router':
     case 'expert':
+    case 'projector':
       return { width: 290, height: 84 }
+    case 'fusion':
+      return { width: 260, height: 64 }
     case 'linear':
     case 'tensor':
     case 'embedding':
+    case 'vision_embed':
+    case 'vision_head':
     case 'head':
     default:
       return { width: 280, height: 84 }

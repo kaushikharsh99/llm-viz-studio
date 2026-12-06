@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { mapTensor } from './graph/mapping'
+import { mapTensor, mapTensorDetailed } from './graph/mapping'
 
 describe('Module Mapping Precedence and Recognition (Phase 2.2)', () => {
   it('maps embeddings and model-level components correctly', () => {
@@ -98,5 +98,67 @@ describe('Module Mapping Precedence and Recognition (Phase 2.2)', () => {
     expect(qLayer).toBe(1)
     expect(qMod).toBe('quant_scale')
     expect(qCat).toBe('quant_scale')
+  })
+
+  it('maps GPT-2, Mixtral, Qwen3-MoE 3D experts, Phi-3/4, and Gemma 2/3 sandwich & VLM text prefixes', () => {
+    // GPT-2
+    expect(mapTensorDetailed('transformer.wte.weight')).toMatchObject({ component: 'text', module: 'embedding' })
+    expect(mapTensorDetailed('transformer.wpe.weight')).toMatchObject({ component: 'text', module: 'pos_embedding' })
+    expect(mapTensorDetailed('transformer.h.0.ln_1.weight')).toMatchObject({ component: 'text', layer: 0, module: 'input_layernorm' })
+    expect(mapTensorDetailed('transformer.h.0.attn.c_attn.bias')).toMatchObject({ component: 'text', layer: 0, module: 'attention_qkv_fused' })
+    expect(mapTensorDetailed('transformer.h.0.attn.c_proj.weight')).toMatchObject({ component: 'text', layer: 0, module: 'o_proj' })
+    expect(mapTensorDetailed('transformer.h.0.mlp.c_fc.weight')).toMatchObject({ component: 'text', layer: 0, module: 'fc1' })
+    expect(mapTensorDetailed('transformer.h.0.mlp.c_proj.weight')).toMatchObject({ component: 'text', layer: 0, module: 'fc2' })
+    expect(mapTensorDetailed('transformer.ln_f.bias')).toMatchObject({ component: 'text', module: 'final_norm' })
+
+    // Mixtral
+    expect(mapTensorDetailed('model.layers.2.block_sparse_moe.gate.weight')).toMatchObject({ component: 'text', layer: 2, module: 'moe_router' })
+    expect(mapTensorDetailed('model.layers.2.block_sparse_moe.experts.5.w1.weight')).toMatchObject({ component: 'text', layer: 2, expert: 5, module: 'moe_expert_gate' })
+    expect(mapTensorDetailed('model.layers.2.block_sparse_moe.experts.5.w3.weight')).toMatchObject({ component: 'text', layer: 2, expert: 5, module: 'moe_expert_up' })
+    expect(mapTensorDetailed('model.layers.2.block_sparse_moe.experts.5.w2.weight')).toMatchObject({ component: 'text', layer: 2, expert: 5, module: 'moe_expert_down' })
+
+    // Qwen3-MoE 3D stacked experts
+    expect(mapTensorDetailed('model.layers.4.mlp.experts.gate_up_proj')).toMatchObject({ component: 'text', layer: 4, module: 'moe_expert_gate_up_fused', expert: null })
+    expect(mapTensorDetailed('model.layers.4.mlp.experts.down_proj')).toMatchObject({ component: 'text', layer: 4, module: 'moe_expert_down', expert: null })
+
+    // Gemma 2/3 Sandwich norms + language_model prefix
+    expect(mapTensorDetailed('language_model.model.layers.1.pre_feedforward_layernorm.weight')).toMatchObject({ component: 'text', layer: 1, module: 'pre_feedforward_layernorm' })
+    expect(mapTensorDetailed('language_model.model.layers.1.post_feedforward_layernorm.weight')).toMatchObject({ component: 'text', layer: 1, module: 'post_feedforward_layernorm' })
+    expect(mapTensorDetailed('language_model.model.embed_tokens.weight')).toMatchObject({ component: 'text', module: 'embedding' })
+    expect(mapTensorDetailed('language_model.lm_head.weight')).toMatchObject({ component: 'head', module: 'lm_head' })
+  })
+
+  it('maps Vision, Projector/Merger, and Mllama Cross-Attention tensors accurately', () => {
+    // Pure Vision (ViT, CLIP, SigLIP, DINOv2)
+    expect(mapTensorDetailed('embeddings.patch_embeddings.projection.weight')).toMatchObject({ component: 'vision', module: 'vision_patch_embed' })
+    expect(mapTensorDetailed('dinov2.embeddings.register_tokens')).toMatchObject({ component: 'vision', module: 'vision_reg_tokens' })
+    expect(mapTensorDetailed('vision_model.pre_layrnorm.weight')).toMatchObject({ component: 'vision', module: 'vision_pre_norm' })
+    expect(mapTensorDetailed('vision_model.post_layernorm.weight')).toMatchObject({ component: 'vision', module: 'vision_post_norm' })
+    expect(mapTensorDetailed('vision_tower.vision_model.encoder.layers.3.self_attn.q_proj.weight')).toMatchObject({ component: 'vision', layer: 3, module: 'vision_q_proj', visionStage: 'local' })
+    expect(mapTensorDetailed('vision_model.head.probe')).toMatchObject({ component: 'vision', module: 'vision_map_head' })
+    expect(mapTensorDetailed('visual_projection.weight')).toMatchObject({ component: 'vision', module: 'vision_projection' })
+    expect(mapTensorDetailed('classifier.weight')).toMatchObject({ component: 'vision', module: 'vision_classifier' })
+
+    // Qwen2.5-VL Conv3d + fused QKV + spatial merger
+    expect(mapTensorDetailed('model.visual.patch_embed.proj.weight')).toMatchObject({ component: 'vision', module: 'vision_patch_embed' })
+    expect(mapTensorDetailed('model.visual.blocks.7.attn.qkv.weight')).toMatchObject({ component: 'vision', layer: 7, module: 'vision_qkv_fused' })
+    expect(mapTensorDetailed('model.visual.blocks.7.mlp.gate_proj.weight')).toMatchObject({ component: 'vision', layer: 7, module: 'vision_gate_proj' })
+    expect(mapTensorDetailed('model.visual.merger.ln_q.weight')).toMatchObject({ component: 'projector', module: 'projector_norm' })
+    expect(mapTensorDetailed('model.visual.merger.mlp.0.weight')).toMatchObject({ component: 'projector', module: 'projector_linear1' })
+    expect(mapTensorDetailed('model.visual.merger.mlp.2.weight')).toMatchObject({ component: 'projector', module: 'projector_linear2' })
+
+    // InternVL, Gemma 3, Pixtral, LLaVA projectors
+    expect(mapTensorDetailed('mlp1.0.weight')).toMatchObject({ component: 'projector', module: 'projector_norm' })
+    expect(mapTensorDetailed('mlp1.1.weight')).toMatchObject({ component: 'projector', module: 'projector_linear1' })
+    expect(mapTensorDetailed('mlp1.3.weight')).toMatchObject({ component: 'projector', module: 'projector_linear2' })
+    expect(mapTensorDetailed('multi_modal_projector.mm_soft_emb_norm.weight')).toMatchObject({ component: 'projector', module: 'projector_norm' })
+    expect(mapTensorDetailed('multi_modal_projector.mm_input_projection_weight')).toMatchObject({ component: 'projector', module: 'projector_linear' })
+    expect(mapTensorDetailed('vision_tower.patch_conv.weight')).toMatchObject({ component: 'vision', module: 'vision_patch_embed' })
+    expect(mapTensorDetailed('multi_modal_projector.patch_merger.merging_layer.weight')).toMatchObject({ component: 'projector', module: 'projector_merger' })
+
+    // Mllama global vision + cross-attention
+    expect(mapTensorDetailed('vision_model.global_transformer.layers.2.self_attn.q_proj.weight')).toMatchObject({ component: 'vision', layer: 2, module: 'vision_q_proj', visionStage: 'global' })
+    expect(mapTensorDetailed('language_model.model.layers.3.cross_attn.q_proj.weight')).toMatchObject({ component: 'text', layer: 3, module: 'cross_q_proj', category: 'cross_attention' })
+    expect(mapTensorDetailed('language_model.model.layers.3.cross_attn_attn_gate')).toMatchObject({ component: 'text', layer: 3, module: 'cross_attn_gate' })
   })
 })

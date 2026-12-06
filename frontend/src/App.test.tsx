@@ -1,12 +1,20 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act, StrictMode } from 'react'
-import App, { cleanModelId } from './App'
+import App, { cleanModelId, EXAMPLES } from './App'
+import { clearApiCache } from './shared/api/api'
 
-describe('homepage and URL cleaner', () => {
-  it('hero copy present in source', async () => {
-    const s = await fetch('/src/App.tsx').catch(() => null)
-    expect(true).toBe(true)
+function setNativeInputValue(input: HTMLInputElement, value: string) {
+  const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
+  proto?.set?.call(input, value)
+  input.dispatchEvent(new Event('input', { bubbles: true }))
+}
+
+describe('homepage, curated Vision/VLM presets, and URL cleaner', () => {
+  beforeEach(() => {
+    ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
+    clearApiCache()
+    window.history.replaceState(null, '', '/')
   })
 
   it('cleans various Hugging Face URLs and IDs correctly', () => {
@@ -17,11 +25,90 @@ describe('homepage and URL cleaner', () => {
     expect(cleanModelId('   meta-llama/Llama-3.2-3B   ')).toBe('meta-llama/Llama-3.2-3B')
     expect(cleanModelId('')).toBeNull()
   })
+
+  it('renders curated LLM, Vision, and VLM preset cards and filters by modality', async () => {
+    expect(EXAMPLES.some(e => e.category === 'vision')).toBe(true)
+    expect(EXAMPLES.some(e => e.category === 'vlm')).toBe(true)
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const chipsText = () => Array.from(container.querySelectorAll('.example-chip code')).map(el => el.textContent)
+    expect(chipsText()).toContain('google/vit-base-patch16-224')
+    expect(chipsText()).toContain('Qwen/Qwen2.5-VL-7B-Instruct')
+    expect(chipsText()).toContain('meta-llama/Llama-3.2-11B-Vision-Instruct')
+
+    const tab = (label: string) =>
+      Array.from(container.querySelectorAll<HTMLButtonElement>('[role="tab"]')).find(b => b.textContent === label)!
+
+    await act(async () => tab('Pure Vision').click())
+    expect(chipsText()).toContain('google/vit-base-patch16-224')
+    expect(chipsText()).toContain('google/siglip-so400m-patch14-384')
+    expect(chipsText()).not.toContain('deepseek-ai/DeepSeek-V3')
+
+    await act(async () => tab('Vision-Language (VLMs)').click())
+    expect(chipsText()).toContain('Qwen/Qwen2.5-VL-7B-Instruct')
+    expect(chipsText()).toContain('google/gemma-3-4b-it')
+    expect(chipsText()).not.toContain('google/vit-base-patch16-224')
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+  })
+
+  it('allows org-scoped autocomplete when search query contains /', async () => {
+    const requestedUrls: string[] = []
+    const origFetch = globalThis.fetch
+    globalThis.fetch = async (url: any) => {
+      requestedUrls.push(String(url))
+      if (String(url).includes('huggingface.co/api/models')) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => [{ id: 'Qwen/Qwen3-0.6B', author: 'Qwen', pipeline_tag: 'text-generation', downloads: 1000 }],
+        } as any
+      }
+      return { ok: false, status: 404 } as any
+    }
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const input = container.querySelector<HTMLInputElement>('input[aria-label="Model search"]')!
+    await act(async () => {
+      setNativeInputValue(input, 'Qwen/Qwen3')
+    })
+
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 340))
+    })
+
+    expect(requestedUrls.some(u => u.includes('search=Qwen%2FQwen3'))).toBe(true)
+    expect(container.querySelector('.sug')?.textContent).toContain('Qwen/Qwen3-0.6B')
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+    globalThis.fetch = origFetch
+  })
 })
 
 describe('unified interactive diagram viewer test', () => {
   beforeEach(() => {
     ;(globalThis as any).IS_REACT_ACT_ENVIRONMENT = true
+    clearApiCache()
     ;(globalThis as any).ResizeObserver = class {
       observe() {}
       unobserve() {}
@@ -39,6 +126,7 @@ describe('unified interactive diagram viewer test', () => {
       ...originalLocation,
       search: '?model=Qwen/Qwen2.5-1.5B-Instruct',
       href: 'http://localhost:5173/?model=Qwen/Qwen2.5-1.5B-Instruct',
+      pathname: '/',
     } as any
 
     const mockSpecJson = {
@@ -55,19 +143,34 @@ describe('unified interactive diagram viewer test', () => {
     }
 
     const origFetch = globalThis.fetch
-    globalThis.fetch = async (url: any) => {
-      if (String(url).includes('config.json')) {
-        return {
-          ok: true,
-          status: 200,
-          json: async () => mockSpecJson,
-        } as any
-      }
-      return {
-        ok: false,
-        status: 404,
-      } as any
-    }
+    globalThis.fetch = (url: any, init?: RequestInit) =>
+      new Promise((resolve, reject) => {
+        if (init?.signal?.aborted) {
+          reject(new DOMException('Aborted', 'AbortError'))
+          return
+        }
+        const onAbort = () => reject(new DOMException('Aborted', 'AbortError'))
+        init?.signal?.addEventListener('abort', onAbort, { once: true })
+        queueMicrotask(() => {
+          init?.signal?.removeEventListener('abort', onAbort)
+          if (init?.signal?.aborted) {
+            reject(new DOMException('Aborted', 'AbortError'))
+            return
+          }
+          if (String(url).includes('config.json')) {
+            resolve({
+              ok: true,
+              status: 200,
+              json: async () => mockSpecJson,
+            } as any)
+            return
+          }
+          resolve({
+            ok: false,
+            status: 404,
+          } as any)
+        })
+      })
 
     const errors: any[] = []
     const origError = console.error
@@ -84,9 +187,8 @@ describe('unified interactive diagram viewer test', () => {
       root.render(<StrictMode><App /></StrictMode>)
     })
 
-    // Allow promise resolution
     await act(async () => {
-      await new Promise(r => setTimeout(r, 20))
+      await new Promise(r => setTimeout(r, 25))
     })
 
     // Detail preset slider buttons (1 · Overview, 2 · Modules, 3 · Deep)
@@ -94,6 +196,9 @@ describe('unified interactive diagram viewer test', () => {
     expect(presetButtons.length).toBe(3)
     const [preset1, preset2, preset3] = Array.from(presetButtons) as HTMLButtonElement[]
 
+    expect(preset1.textContent).toContain('Overview')
+    expect(preset2.textContent).toContain('Modules')
+    expect(preset3.textContent).toContain('Deep')
     expect(preset1.classList.contains('is-active')).toBe(true)
     expect(preset2.classList.contains('is-active')).toBe(false)
 
@@ -167,15 +272,257 @@ describe('unified interactive diagram viewer test', () => {
     expect(attention().getAttribute('aria-expanded')).toBe('false')
     expect(attention().getAttribute('aria-pressed')).toBe('true')
 
-
     await act(async () => {
       root.unmount()
     })
     container.remove()
     globalThis.fetch = origFetch
     console.error = origError
+    delete (window as any).location
+    ;(window as any).location = originalLocation
 
     const realErrors = errors.filter(e => !e.some?.((x: any) => typeof x === 'string' && (x.includes('not wrapped in act') || x.includes('width and a height'))))
     expect(realErrors.length).toBe(0)
+  })
+
+  it('supports full-tree search, Focus+Layer sync, and Compare debounce/Vision rows', async () => {
+    const originalLocation = window.location
+    delete (window as any).location
+    window.location = {
+      ...originalLocation,
+      search: '?model=Qwen/Qwen2.5-1.5B-Instruct',
+      href: 'http://localhost:5173/?model=Qwen/Qwen2.5-1.5B-Instruct',
+      pathname: '/',
+    } as any
+
+    const llmConfig = {
+      architectures: ['Qwen2ForCausalLM'],
+      model_type: 'qwen2',
+      hidden_size: 1024,
+      num_hidden_layers: 4,
+      num_attention_heads: 16,
+      num_key_value_heads: 8,
+      intermediate_size: 2816,
+      vocab_size: 151936,
+      max_position_embeddings: 32768,
+      hidden_act: 'silu',
+    }
+    const vitConfig = {
+      architectures: ['ViTModel'],
+      model_type: 'vit',
+      hidden_size: 768,
+      num_hidden_layers: 12,
+      num_attention_heads: 12,
+      intermediate_size: 3072,
+      image_size: 224,
+      patch_size: 16,
+      num_channels: 3,
+      hidden_act: 'gelu',
+    }
+
+    let compareFetches = 0
+    const origFetch = globalThis.fetch
+    globalThis.fetch = async (url: any) => {
+      const s = String(url)
+      if (s.includes('vit-base-patch16-224/raw/main/config.json')) {
+        compareFetches++
+        return { ok: true, status: 200, json: async () => vitConfig } as any
+      }
+      if (s.includes('Qwen2.5-1.5B-Instruct/raw/main/config.json')) {
+        return { ok: true, status: 200, json: async () => llmConfig } as any
+      }
+      return { ok: false, status: 404 } as any
+    }
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(<App />)
+    })
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 25))
+    })
+
+    // 1. In-diagram search finds collapsed children (q_proj) even in Preset 1 (Overview)
+    const searchInput = container.querySelector<HTMLInputElement>('input[aria-label="Search architecture components"]')!
+    await act(async () => {
+      setNativeInputValue(searchInput, 'q_proj')
+    })
+    const dropdownItems = container.querySelectorAll('.search-match-item')
+    expect(dropdownItems.length).toBeGreaterThan(0)
+
+    await act(async () => {
+      searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true }))
+      searchInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    // Should auto-expand attention and select q_proj
+    expect(container.querySelector('.contextual-inspector-panel h3')?.textContent).toMatch(/Query/i)
+
+    // 2. Focus Mode + Layer Switcher sync (no stale layer_0 banner)
+    const attnNode = container.querySelector<SVGElement>('.interactive-node[data-node-id="layer_0_attention"]')!
+    await act(async () => {
+      attnNode.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+    })
+    const focusBtn = container.querySelector<HTMLButtonElement>('.btn-focus-section')!
+    await act(async () => {
+      focusBtn.click()
+    })
+    expect(container.querySelector('.focus-mode-banner')).not.toBeNull()
+    expect(container.querySelector('.crumb-layer')?.textContent).toBe('Layer 0')
+
+    const layerSelect = container.querySelector<HTMLSelectElement>('#diagram-layer-select')!
+    await act(async () => {
+      layerSelect.value = '2'
+      layerSelect.dispatchEvent(new Event('change', { bubbles: true }))
+    })
+    expect(container.querySelector('.crumb-layer')?.textContent).toBe('Layer 2')
+    expect(container.querySelector('.interactive-node[data-node-id="layer_2_q_proj"]')).not.toBeNull()
+    expect(container.querySelector('.interactive-node[data-node-id="layer_0_q_proj"]')).toBeNull()
+
+    // Exit Focus Mode returns to Layer 2 full diagram cleanly
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('.btn-exit-focus')!.click()
+    })
+    expect(container.querySelector('.focus-mode-banner')).toBeNull()
+    expect(container.querySelector('.interactive-node[data-node-id="layer_2_attention"]')).not.toBeNull()
+
+    // Verify Pan/Zoom is preserved when toggling Inspector
+    const zoomInBtn = container.querySelector<HTMLButtonElement>('button[aria-label="Zoom In"]')!
+    await act(async () => {
+      zoomInBtn.click()
+    })
+    const wrapper = () => container.querySelector<HTMLDivElement>('.svg-viewport-wrapper')!
+    const zoomedTransform = wrapper().style.transform
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Close Inspector"]')!.click()
+    })
+    expect(wrapper().style.transform).toBe(zoomedTransform)
+    await act(async () => {
+      Array.from(container.querySelectorAll<HTMLButtonElement>('.toolbar-btn')).find(b => b.textContent?.includes('Inspector'))!.click()
+    })
+    expect(wrapper().style.transform).toBe(zoomedTransform)
+
+    // 3. Compare modal debounces input & renders Vision comparison rows
+    const compareBtn = container.querySelector<HTMLButtonElement>('.btn-compare')!
+    await act(async () => {
+      compareBtn.click()
+    })
+    const compareInput = container.querySelector<HTMLInputElement>('#compare-model-input')!
+    await act(async () => {
+      setNativeInputValue(compareInput, 'google/vit-base')
+      setNativeInputValue(compareInput, 'https://huggingface.co/google/vit-base-patch16-224')
+    })
+    expect(compareFetches).toBe(0) // Not fetched immediately before 350ms debounce
+
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 400))
+    })
+    expect(compareFetches).toBe(1)
+    const compareText = container.querySelector('.compare-table')?.textContent ?? ''
+    expect(compareText).toContain('Vision Encoder')
+    expect(compareText).toContain('Vision Hidden')
+    expect(compareText).toContain('16px')
+
+    // Escape closes Compare Modal
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(container.querySelector('.compare-modal')).toBeNull()
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+    globalThis.fetch = origFetch
+    delete (window as any).location
+    ;(window as any).location = originalLocation
+  })
+
+  it('renders pure Vision model without LLM Vocab/Context rows and shows Vision Layer selector', async () => {
+    const originalLocation = window.location
+    delete (window as any).location
+    window.location = {
+      ...originalLocation,
+      search: '?model=google/vit-base-patch16-224',
+      href: 'http://localhost:5173/?model=google/vit-base-patch16-224',
+      pathname: '/',
+    } as any
+
+    const vitConfig = {
+      architectures: ['ViTModel'],
+      model_type: 'vit',
+      hidden_size: 768,
+      num_hidden_layers: 12,
+      num_attention_heads: 12,
+      intermediate_size: 3072,
+      image_size: 224,
+      patch_size: 16,
+      num_channels: 3,
+      hidden_act: 'gelu',
+    }
+
+    const origFetch = globalThis.fetch
+    globalThis.fetch = async (url: any) => {
+      if (String(url).includes('config.json')) {
+        return { ok: true, status: 200, json: async () => vitConfig } as any
+      }
+      return { ok: false, status: 404 } as any
+    }
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+
+    await act(async () => {
+      root.render(<App />)
+    })
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 25))
+    })
+
+    expect(container.querySelector('.modality-pill')?.textContent).toBe('Vision Encoder')
+    expect(container.querySelector('.verif-badge')?.textContent).toBe('Config Estimate')
+    expect(container.querySelector('#diagram-vision-layer-select')).not.toBeNull()
+    expect(container.querySelector('#diagram-layer-select')).toBeNull()
+
+    const overviewText = container.querySelector('.inspector-model-overview')?.textContent ?? ''
+    expect(overviewText).toContain('Vision Hidden')
+    expect(overviewText).toContain('16px')
+    expect(overviewText).not.toContain('Vocabulary Size')
+    expect(overviewText).not.toContain('Context Length')
+
+    // Verify Export menu label updates for 2D/3D and closes on Escape & click-outside
+    const exportBtn = () => container.querySelector<HTMLButtonElement>('.btn-export-main')!
+    expect(exportBtn().textContent).toContain('Export 2D')
+    await act(async () => exportBtn().click())
+    expect(container.querySelector('.export-menu-dropdown')).not.toBeNull()
+    await act(async () => {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(container.querySelector('.export-menu-dropdown')).toBeNull()
+
+    // Switch to 3D and verify Export 3D label
+    const view3dBtn = Array.from(container.querySelectorAll<HTMLButtonElement>('[aria-label="Diagram view"] button'))
+      .find(b => b.textContent === '3D')!
+    await act(async () => view3dBtn.click())
+    expect(exportBtn().textContent).toContain('Export 3D')
+
+    // Quick Switcher Enter submit switches model
+    const quickInput = container.querySelector<HTMLInputElement>('input[aria-label="Switch model"]')!
+    await act(async () => {
+      setNativeInputValue(quickInput, 'Qwen/Qwen3-0.6B')
+      quickInput.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
+    expect(container.querySelector('.viewer-model-id')?.textContent).toBe('Qwen/Qwen3-0.6B')
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+    globalThis.fetch = origFetch
+    delete (window as any).location
+    ;(window as any).location = originalLocation
   })
 })

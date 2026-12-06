@@ -10,9 +10,14 @@ MOE_TYPES = {"deepseek_v3", "deepseek_v2", "qwen3_moe", "qwen3_next", "mixtral",
 def _tref(t) -> TensorRef:
     return TensorRef(name=t.name, shape=t.shape, dtype=t.dtype, numel=t.numel, bytes=t.bytes, shard=t.shard)
 
-def _group(tensors, layer, module):
-    gs = [t for t in tensors if t.layer == layer and t.module == module and t.category != "quant_scale"]
-    return gs
+def _group(tensors, layer, module, component: str | None = None):
+    return [
+        t for t in tensors
+        if t.layer == layer
+        and t.module == module
+        and t.category != "quant_scale"
+        and (component is None or getattr(t, "component", "text") == component)
+    ]
 
 def _params(ts) -> int:
     return sum(t.numel for t in ts)
@@ -23,123 +28,400 @@ def _dim(ts, idx=0):
             return t.shape[idx]
     return None
 
+def _is_moe_layer(spec, layer_idx: int) -> bool:
+    m = getattr(spec, "moe", None)
+    if not m:
+        return (spec.model_type or "").lower() in MOE_TYPES
+    if layer_idx < getattr(m, "dense_layers", 0):
+        return False
+    if layer_idx in getattr(m, "mlp_only_layers", []):
+        return False
+    step = getattr(m, "decoder_sparse_step", 1) or 1
+    if step > 1 and (layer_idx + 1) % step != 0:
+        return False
+    return True
+
 def build_graph(model_id: str, spec, tensors: list, available: bool, note: str | None, rep_layer: int | None = None) -> ArchGraph:
     tensors = annotate(tensors)
     mt = (spec.model_type or "").lower()
+    modality = getattr(spec, "modality", "llm")
     is_moe = bool(spec.moe) or mt in MOE_TYPES
-    layers = sorted({t.layer for t in tensors if t.layer is not None}) or list(range(spec.num_layers))
-    g = ArchGraph(model_id=model_id, model_type=spec.model_type, architecture=spec.architecture,
-                  metadata_source="safetensors" if available else "config_only", metadata_note=note,
-                  total_params=spec.total_params, layers=layers)
+
+    text_tensors = [t for t in tensors if getattr(t, "component", "text") in ("text", "head")]
+    vision_tensors = [t for t in tensors if getattr(t, "component", "unknown") == "vision"]
+    proj_tensors = [t for t in tensors if getattr(t, "component", "unknown") == "projector"]
+
+    if modality == "vision":
+        v = spec.vision
+        v_layers = sorted({t.layer for t in vision_tensors if t.layer is not None and getattr(t, "vision_stage", None) != "global"}) or list(range(v.num_layers if v else spec.num_layers))
+        layers = v_layers
+    else:
+        layers = sorted({t.layer for t in text_tensors if t.layer is not None}) or list(range(spec.num_layers))
+        v = getattr(spec, "vision", None)
+        v_layers = sorted({t.layer for t in vision_tensors if t.layer is not None and getattr(t, "vision_stage", None) != "global"}) or (list(range(v.num_layers)) if v else [])
+
+    g = ArchGraph(
+        model_id=model_id,
+        model_type=spec.model_type,
+        architecture=spec.architecture,
+        modality=modality,
+        metadata_source="safetensors" if available else "config_only",
+        metadata_note=note or getattr(spec, "metadata_note", None),
+        total_params=spec.total_params,
+        layers=layers,
+        vision_layers=v_layers,
+    )
     g.verified_params = sum(t.numel for t in tensors if t.category != "quant_scale")
-    g.tied_note = ("lm_head absent from checkpoint (tied embeddings) — verified total excludes it"
-                   if available and not any("lm_head" in t.name for t in tensors) else None)
+    if modality != "vision":
+        g.tied_note = (
+            "lm_head absent from checkpoint (tied embeddings) — verified total excludes it"
+            if available and not any("lm_head" in t.name for t in tensors)
+            else None
+        )
     unknowns = sorted({t.name for t in tensors if t.module == "unknown"})
     g.unknowns = unknowns[:50]
 
-    def N(id, label, kind, level=1, parent=None, layer=None, ts=None, conf="verified", ev="", in_dim=None, out_dim=None, collapsed=None):
+    def N(
+        id,
+        label,
+        kind,
+        level=1,
+        parent=None,
+        layer=None,
+        component="text",
+        ts=None,
+        conf="verified",
+        ev="",
+        in_dim=None,
+        out_dim=None,
+        collapsed=None,
+        est=None,
+    ):
         ts = ts or []
-        g.nodes.append(GraphNode(id=id, label=label, kind=kind, level=level, parent=parent, layer=layer,
-                                 params=_params(ts), dtype=ts[0].dtype if ts else None,
-                                 in_dim=in_dim, out_dim=out_dim, confidence=conf, evidence=ev,
-                                 tensors=[_tref(t) for t in ts[:20]], collapsed_count=collapsed))
+        p = _params(ts)
+        g.nodes.append(
+            GraphNode(
+                id=id,
+                label=label,
+                kind=kind,
+                level=level,
+                parent=parent,
+                layer=layer,
+                component=component,
+                params=p,
+                verified_params=p if (available and ts) else None,
+                estimated_params=est,
+                dtype=ts[0].dtype if ts else None,
+                in_dim=in_dim,
+                out_dim=out_dim,
+                confidence=conf,
+                evidence=ev,
+                tensors=[_tref(t) for t in ts[:20]],
+                collapsed_count=collapsed,
+            )
+        )
+
     def E(src, dst, kind="data", conf="verified"):
         g.edges.append(GraphEdge(src=src, dst=dst, kind=kind, confidence=conf))
 
+    def _build_vision_section() -> str | None:
+        v_spec = getattr(spec, "vision", None)
+        if not v_spec:
+            return None
+        v_embed_ts = [t for t in vision_tensors if t.category == "vision_embed"]
+        N(
+            "vision_embed",
+            "Patchify & Vision Embeddings",
+            "embedding",
+            component="vision",
+            ts=v_embed_ts,
+            ev="vision patch/pos embeddings" if v_embed_ts else "config only",
+            in_dim=v_spec.num_channels,
+            out_dim=v_spec.hidden_size,
+            conf="verified" if v_embed_ts else "config",
+        )
+        prev_node = "vision_embed"
+
+        v_pre_ts = [t for t in vision_tensors if t.module == "vision_pre_norm"]
+        if v_spec.pre_norm or v_pre_ts:
+            N("vision_pre_norm", "Vision Pre-Norm", "norm", component="vision", ts=v_pre_ts, conf="verified" if v_pre_ts else "config")
+            E(prev_node, "vision_pre_norm")
+            prev_node = "vision_pre_norm"
+
+        N(
+            "vision_blocks",
+            f"Vision encoder layers ×{len(v_layers)}",
+            "block",
+            component="vision",
+            conf="verified" if available else "config",
+            collapsed=len(v_layers),
+            ev="bidirectional vision transformer blocks",
+        )
+        E(prev_node, "vision_blocks")
+        prev_node = "vision_blocks"
+
+        v_rep = rep_layer if (rep_layer is not None and rep_layer in v_layers) else (v_layers[0] if v_layers else 0)
+        vbp = f"vision_block:{v_rep}"
+        N(
+            vbp,
+            f"Vision Layer {v_rep} (representative)",
+            "block",
+            level=2,
+            parent="vision_blocks",
+            layer=v_rep,
+            component="vision",
+            conf="verified" if available else "partial",
+            ev="tensors present" if available else "no tensor evidence",
+        )
+        E(vbp, "vision_blocks")
+
+        v_rep_ts = [t for t in vision_tensors if t.layer == v_rep and getattr(t, "vision_stage", None) != "global"]
+        if available and v_rep_ts:
+            vpre = f"{vbp}:"
+            vn1 = [t for t in v_rep_ts if t.module == "vision_norm1"]
+            vn2 = [t for t in v_rep_ts if t.module == "vision_norm2"]
+            N(vpre + "norm1", "Vision Norm 1", "norm", level=2, parent=vbp, layer=v_rep, component="vision", ts=vn1, conf="verified" if vn1 else "inferred")
+            N(vpre + "norm2", "Vision Norm 2", "norm", level=2, parent=vbp, layer=v_rep, component="vision", ts=vn2, conf="verified" if vn2 else "inferred")
+
+            vqkv = [t for t in v_rep_ts if t.module == "vision_qkv_fused"]
+            vq = [t for t in v_rep_ts if t.module in ("vision_q_proj", "vision_k_proj", "vision_v_proj")]
+            vo = [t for t in v_rep_ts if t.module == "vision_o_proj"]
+            if vqkv:
+                N(vpre + "attn_qkv", "Fused Vision QKV", "attention", level=2, parent=vbp, layer=v_rep, component="vision", ts=vqkv, in_dim=v_spec.hidden_size)
+                N(vpre + "attn_o", "Vision O projection", "attention", level=2, parent=vbp, layer=v_rep, component="vision", ts=vo, in_dim=v_spec.hidden_size, out_dim=v_spec.hidden_size)
+                E(vpre + "norm1", vpre + "attn_qkv")
+                E(vpre + "attn_qkv", vpre + "attn_o")
+            elif vq:
+                N(vpre + "attn_qkv", "Vision Q/K/V projections", "attention", level=2, parent=vbp, layer=v_rep, component="vision", ts=vq, in_dim=v_spec.hidden_size)
+                N(vpre + "attn_o", "Vision O projection", "attention", level=2, parent=vbp, layer=v_rep, component="vision", ts=vo, in_dim=v_spec.hidden_size, out_dim=v_spec.hidden_size)
+                E(vpre + "norm1", vpre + "attn_qkv")
+                E(vpre + "attn_qkv", vpre + "attn_o")
+            else:
+                N(vpre + "attn", "Vision Attention (no tensor evidence)", "attention", level=2, parent=vbp, layer=v_rep, component="vision", conf="unknown")
+                E(vpre + "norm1", vpre + "attn")
+
+            if v_spec.positional == "rope_2d":
+                N(vpre + "rope_2d", "2D RoPE", "op", level=2, parent=vbp, layer=v_rep, component="vision", conf="inferred", ev="positional=rope_2d")
+            N(vpre + "softmax", "Bidirectional attention (no causal mask)", "op", level=2, parent=vbp, layer=v_rep, component="vision", conf="inferred", ev="is_causal=false")
+
+            v_mlp = [t for t in v_rep_ts if t.category == "vision_mlp"]
+            if v_mlp:
+                N(
+                    vpre + "mlp",
+                    "Vision SwiGLU MLP" if v_spec.mlp_type == "swiglu" else "Vision MLP (fc1/fc2)",
+                    "mlp",
+                    level=2,
+                    parent=vbp,
+                    layer=v_rep,
+                    component="vision",
+                    ts=v_mlp,
+                    in_dim=v_spec.hidden_size,
+                    out_dim=_dim(v_mlp),
+                )
+                E(vpre + "norm2", vpre + "mlp")
+            else:
+                N(vpre + "mlp", "Vision MLP (no tensor evidence)", "mlp", level=2, parent=vbp, layer=v_rep, component="vision", conf="unknown")
+                E(vpre + "norm2", vpre + "mlp")
+
+            v_ls = [t for t in v_rep_ts if t.module in ("vision_ls1", "vision_ls2")]
+            if v_ls:
+                N(vpre + "layerscale", "LayerScale (λ1/λ2)", "norm", level=2, parent=vbp, layer=v_rep, component="vision", ts=v_ls)
+
+            v_unk = [t for t in v_rep_ts if t.module == "unknown"]
+            if v_unk:
+                N(vpre + "unknown", f"Unmapped vision tensors ×{len(v_unk)}", "unknown", level=2, parent=vbp, layer=v_rep, component="vision", ts=v_unk, conf="unknown")
+
+        v_post_ts = [t for t in vision_tensors if t.module == "vision_post_norm"]
+        if v_spec.post_norm or v_post_ts:
+            N("vision_post_norm", "Vision Post-Norm", "norm", component="vision", ts=v_post_ts, conf="verified" if v_post_ts else "config")
+            E(prev_node, "vision_post_norm")
+            prev_node = "vision_post_norm"
+
+        v_head_ts = [t for t in vision_tensors if t.category == "vision_head"]
+        if modality == "vision" and (v_spec.head_type != "none" or v_head_ts):
+            N(
+                "vision_head",
+                f"Vision head ({v_spec.head_type})",
+                "head",
+                component="vision",
+                ts=v_head_ts,
+                in_dim=v_spec.hidden_size,
+                out_dim=v_spec.num_labels or v_spec.projection_dim or v_spec.hidden_size,
+                conf="verified" if v_head_ts else "config",
+            )
+            E(prev_node, "vision_head")
+            prev_node = "vision_head"
+
+        return prev_node
+
+    if modality == "vision":
+        _build_vision_section()
+        if not available:
+            g.confidence = "partial"
+            g.metadata_note = (g.metadata_note or "safetensors unavailable") + " — config-only graph; block internals unavailable"
+        else:
+            g.confidence = "verified"
+        problems = g.validate_graph()
+        if problems:
+            g.metadata_note = (g.metadata_note or "") + f" | validation: {problems}"
+        return g
+
+    vision_exit = None
+    if modality == "vlm":
+        vision_exit = _build_vision_section()
+        proj = getattr(spec, "projector", None)
+        N(
+            "projector",
+            f"Projector ({proj.kind})" if proj else "Multimodal Projector",
+            "projector",
+            component="projector",
+            ts=proj_tensors,
+            in_dim=proj.in_dim if proj else None,
+            out_dim=proj.out_dim if proj else spec.hidden_size,
+            conf="verified" if proj_tensors else "config",
+            est=proj.estimated_params if proj else None,
+        )
+        if vision_exit:
+            E(vision_exit, "projector")
+
     emb = _group(tensors, None, "embedding")
-    N("embed", "Token embeddings", "embedding", ts=emb, ev="embed_tokens.weight" if emb else "config only",
+    N("embed", "Token embeddings", "embedding", component="text", ts=emb, ev="embed_tokens.weight" if emb else "config only",
       in_dim=spec.vocab_size, out_dim=spec.hidden_size, conf="verified" if emb else "config")
-    N("blocks", f"Transformer layers ×{len(layers)}", "block",
+    N("blocks", f"Transformer layers ×{len(layers)}", "block", component="text",
       conf="verified" if available else "config", collapsed=len(layers),
       ev="repeated block — expand one layer below")
-    # Representative block = first layer with tensors (usually 0)
+
     rep = rep_layer if rep_layer is not None else (layers[0] if layers else 0)
     if rep_layer is None and is_moe:
-        moe_layers = sorted({t.layer for t in tensors if t.layer is not None and t.category in ("moe_router", "moe_expert")})
+        moe_layers = sorted({t.layer for t in text_tensors if t.layer is not None and t.category in ("moe_router", "moe_expert")})
         if moe_layers:
             rep = moe_layers[0]
     bp = f"block:{rep}"
-    N(bp, f"Layer {rep} (representative)", "block", level=2, parent="blocks", layer=rep,
+    N(bp, f"Layer {rep} (representative)", "block", level=2, parent="blocks", layer=rep, component="text",
       conf="verified" if available else "partial", ev="tensors present" if available else "no tensor evidence")
-    E("embed", "blocks"); E("blocks", "final_norm"); E(bp, "blocks")
+
+    if modality == "vlm":
+        fusion = getattr(spec, "fusion", None)
+        if fusion and fusion.strategy == "cross_attention":
+            E("embed", "blocks")
+            E("projector", "blocks", kind="data", conf="inferred")
+        else:
+            N("mm_fusion", "Multimodal token fusion", "op", component="projector", conf="inferred", ev="scatter vision tokens into text stream")
+            E("projector", "mm_fusion")
+            E("embed", "mm_fusion")
+            E("mm_fusion", "blocks")
+    else:
+        E("embed", "blocks")
+
+    E("blocks", "final_norm"); E(bp, "blocks")
     fin = _group(tensors, None, "final_norm")
-    N("final_norm", "Final normalization", "norm", ts=fin, conf="verified" if fin else "config")
+    N("final_norm", "Final normalization", "norm", component="text", ts=fin, conf="verified" if fin else "config")
     head = _group(tensors, None, "lm_head")
-    N("lm_head", "LM head", "head", ts=head, in_dim=spec.hidden_size, out_dim=spec.vocab_size,
+    N("lm_head", "LM head", "head", component="head", ts=head, in_dim=spec.hidden_size, out_dim=spec.vocab_size,
       conf="verified" if head else "inferred", ev="tied embeddings" if (available and not head) else "")
 
     pre = f"{bp}:"
     # Block internals (only if tensor evidence exists for this layer)
-    if available and any(t.layer == rep for t in tensors):
-        n1, n2 = _group(tensors, rep, "input_norm"), _group(tensors, rep, "post_attn_norm")
-        N(pre + "norm1", "RMSNorm/LayerNorm 1", "norm", level=2, parent=bp, layer=rep, ts=n1, conf="verified" if n1 else "inferred")
-        N(pre + "norm2", "RMSNorm/LayerNorm 2", "norm", level=2, parent=bp, layer=rep, ts=n2, conf="verified" if n2 else "inferred")
-        q = _group(tensors, rep, "attention"); qa = _group(tensors, rep, "attention_q_a") + _group(tensors, rep, "attention_q_b")
-        kva = _group(tensors, rep, "attention_kv_a"); kvb = _group(tensors, rep, "attention_kv_b")
-        op = _group(tensors, rep, "attention_o"); fused = _group(tensors, rep, "attention_qkv_fused")
-        qk_norm = _group(tensors, rep, "attention_qk_norm")
-        if spec.attention.kind == "MLA" or qa:
-            N(pre+"attn_qa", "Q latent ↓ (q_a)", "attention", level=2, parent=bp, layer=rep, ts=qa, in_dim=spec.hidden_size)
-            N(pre+"attn_kva", "KV latent ↓ (kv_a, MQA)", "attention", level=2, parent=bp, layer=rep, ts=kva)
-            N(pre+"attn_qb", "Q ↑ (q_b)", "attention", level=2, parent=bp, layer=rep, ts=qa)
-            N(pre+"attn_kvb", "KV ↑ (kv_b)", "attention", level=2, parent=bp, layer=rep, ts=kvb)
-            N(pre+"attn_o", "O projection", "attention", level=2, parent=bp, layer=rep, ts=op)
-            for s, d in [(pre+"norm1", pre+"attn_qa"), (pre+"norm1", pre+"attn_kva"), (pre+"attn_qb", pre+"attn_o"), (pre+"attn_kvb", pre+"attn_o")]:
+    if available and any(t.layer == rep for t in text_tensors):
+        n1, n2 = _group(text_tensors, rep, "input_norm"), _group(text_tensors, rep, "post_attn_norm")
+        N(pre + "norm1", "RMSNorm/LayerNorm 1", "norm", level=2, parent=bp, layer=rep, component="text", ts=n1, conf="verified" if n1 else "inferred")
+        N(pre + "norm2", "RMSNorm/LayerNorm 2", "norm", level=2, parent=bp, layer=rep, component="text", ts=n2, conf="verified" if n2 else "inferred")
+
+        pre_ffn_n = _group(text_tensors, rep, "pre_ffn_norm")
+        post_ffn_n = _group(text_tensors, rep, "post_ffn_norm")
+        if pre_ffn_n:
+            N(pre + "pre_ffn_norm", "Pre-FFN Norm", "norm", level=2, parent=bp, layer=rep, component="text", ts=pre_ffn_n, conf="verified")
+        if post_ffn_n:
+            N(pre + "post_ffn_norm", "Post-FFN Norm", "norm", level=2, parent=bp, layer=rep, component="text", ts=post_ffn_n, conf="verified")
+
+        q_all = _group(text_tensors, rep, "attention")
+        q_only = [t for t in q_all if ".o_proj." not in t.name]
+        qa = _group(text_tensors, rep, "attention_q_a")
+        qb = _group(text_tensors, rep, "attention_q_b")
+        kva = _group(text_tensors, rep, "attention_kv_a")
+        kvb = _group(text_tensors, rep, "attention_kv_b")
+        op = _group(text_tensors, rep, "attention_o") + [t for t in q_all if ".o_proj." in t.name]
+        fused = _group(text_tensors, rep, "attention_qkv_fused")
+        qk_norm = _group(text_tensors, rep, "attention_qk_norm")
+
+        if spec.attention.kind == "MLA" or qa or qb:
+            m = spec.attention.mla
+            qb_out = (spec.attention.num_heads * (m.qk_nope_head_dim + m.qk_rope_head_dim)) if m else _dim(qb)
+            kvb_out = (spec.attention.num_heads * (m.qk_nope_head_dim + m.v_head_dim)) if m else _dim(kvb)
+            o_in = (spec.attention.num_heads * m.v_head_dim) if m else spec.hidden_size
+            N(pre + "attn_qa", "Q latent ↓ (q_a)", "attention", level=2, parent=bp, layer=rep, component="text", ts=qa, in_dim=spec.hidden_size, out_dim=m.q_lora_rank if m else _dim(qa))
+            N(pre + "attn_kva", "KV latent ↓ (kv_a, MQA)", "attention", level=2, parent=bp, layer=rep, component="text", ts=kva, in_dim=spec.hidden_size, out_dim=(m.kv_lora_rank + m.qk_rope_head_dim) if m else _dim(kva))
+            N(pre + "attn_qb", "Q ↑ (q_b)", "attention", level=2, parent=bp, layer=rep, component="text", ts=qb, in_dim=(m.q_lora_rank if (m and m.q_lora_rank) else spec.hidden_size), out_dim=qb_out)
+            N(pre + "attn_kvb", "KV ↑ (kv_b)", "attention", level=2, parent=bp, layer=rep, component="text", ts=kvb, in_dim=m.kv_lora_rank if m else None, out_dim=kvb_out)
+            N(pre + "attn_o", "O projection", "attention", level=2, parent=bp, layer=rep, component="text", ts=op, in_dim=o_in, out_dim=spec.hidden_size)
+            for s, d in [
+                (pre + "norm1", pre + "attn_qa"),
+                (pre + "norm1", pre + "attn_kva"),
+                (pre + "attn_qa", pre + "attn_qb"),
+                (pre + "attn_kva", pre + "attn_kvb"),
+                (pre + "attn_qb", pre + "attn_o"),
+                (pre + "attn_kvb", pre + "attn_o"),
+            ]:
                 E(s, d)
         elif fused:
-            N(pre+"attn_qkv", "Fused QKV projection", "attention", level=2, parent=bp, layer=rep, ts=fused)
-            N(pre+"attn_o", "O projection", "attention", level=2, parent=bp, layer=rep, ts=op)
-            E(pre+"norm1", pre+"attn_qkv"); E(pre+"attn_qkv", pre+"attn_o")
-        elif q:
-            # per-projection nodes
-            for mod, label in [("attention", "Q/K/V projections")]:
-                N(pre+"attn_qkv", label, "attention", level=2, parent=bp, layer=rep, ts=q,
-                  in_dim=spec.hidden_size, out_dim=_dim(q))
-            N(pre+"attn_o", "O projection", "attention", level=2, parent=bp, layer=rep, ts=op)
-            E(pre+"norm1", pre+"attn_qkv"); E(pre+"attn_qkv", pre+"attn_o")
+            N(pre + "attn_qkv", "Fused QKV projection", "attention", level=2, parent=bp, layer=rep, component="text", ts=fused, in_dim=spec.hidden_size, out_dim=_dim(fused))
+            N(pre + "attn_o", "O projection", "attention", level=2, parent=bp, layer=rep, component="text", ts=op, in_dim=spec.attention.num_heads * spec.attention.head_dim, out_dim=spec.hidden_size)
+            E(pre + "norm1", pre + "attn_qkv"); E(pre + "attn_qkv", pre + "attn_o")
+        elif q_only:
+            N(pre + "attn_qkv", "Q/K/V projections", "attention", level=2, parent=bp, layer=rep, component="text", ts=q_only, in_dim=spec.hidden_size, out_dim=_dim(q_only))
+            N(pre + "attn_o", "O projection", "attention", level=2, parent=bp, layer=rep, component="text", ts=op, in_dim=spec.attention.num_heads * spec.attention.head_dim, out_dim=spec.hidden_size)
+            E(pre + "norm1", pre + "attn_qkv"); E(pre + "attn_qkv", pre + "attn_o")
         else:
-            N(pre+"attn", "Attention (no tensor evidence)", "attention", level=2, parent=bp, layer=rep, conf="unknown")
-            E(pre+"norm1", pre+"attn")
-        # RoPE / Softmax ops (verified by architecture rules, no weight tensor)
+            cross_ts = [t for t in text_tensors if t.layer == rep and t.category == "cross_attention"]
+            if cross_ts:
+                N(pre + "cross_attn", "Gated Cross-Attention", "cross_attention", level=2, parent=bp, layer=rep, component="text", ts=cross_ts, in_dim=spec.hidden_size, out_dim=spec.hidden_size)
+                E(pre + "norm1", pre + "cross_attn")
+            else:
+                N(pre + "attn", "Attention (no tensor evidence)", "attention", level=2, parent=bp, layer=rep, component="text", conf="unknown")
+                E(pre + "norm1", pre + "attn")
+
         if spec.positional == "rope":
-            N(pre+"rope", "RoPE", "op", level=2, parent=bp, layer=rep, conf="inferred", ev="positional=rope in config")
-        N(pre+"softmax", "Softmax attention", "op", level=2, parent=bp, layer=rep, conf="inferred", ev="standard attention rule")
+            N(pre + "rope", "RoPE", "op", level=2, parent=bp, layer=rep, component="text", conf="inferred", ev="positional=rope in config")
+        N(pre + "softmax", "Softmax attention", "op", level=2, parent=bp, layer=rep, component="text", conf="inferred", ev="standard attention rule")
         if qk_norm:
-            N(pre+"qk_norm", "Q/K norm", "norm", level=2, parent=bp, layer=rep, ts=qk_norm)
-        # residual edges
-        E(bp, pre+"norm1", kind="residual", conf="inferred")
+            N(pre + "qk_norm", "Q/K norm", "norm", level=2, parent=bp, layer=rep, component="text", ts=qk_norm)
+        E(bp, pre + "norm1", kind="residual", conf="inferred")
+
         # MLP / MoE
-        mlp = _group(tensors, rep, "mlp"); gate_up = _group(tensors, rep, "mlp_gate_up_fused")
-        router = _group(tensors, rep, "router"); shared = _group(tensors, rep, "shared_expert")
-        experts = [t for t in tensors if t.layer == rep and t.module == "moe_expert"]
-        if is_moe and (router or experts):
-            N(pre+"router", "MoE router (top-k)", "moe", level=2, parent=bp, layer=rep, ts=router, conf="verified" if router else "inferred")
-            N(pre+"experts", f"Routed experts ×{spec.moe.num_experts if spec.moe else len({t.expert for t in experts})}", "moe",
-              level=2, parent=bp, layer=rep, ts=experts[:20], conf="verified" if experts else "inferred",
+        mlp = _group(text_tensors, rep, "mlp")
+        gate_up = _group(text_tensors, rep, "mlp_gate_up_fused")
+        router = _group(text_tensors, rep, "router")
+        shared = _group(text_tensors, rep, "shared_expert")
+        experts = [t for t in text_tensors if t.layer == rep and t.category == "moe_expert"]
+        if is_moe and _is_moe_layer(spec, rep) and (router or experts):
+            N(pre + "router", "MoE router (top-k)", "moe", level=2, parent=bp, layer=rep, component="text", ts=router, conf="verified" if router else "inferred")
+            N(pre + "experts", f"Routed experts ×{spec.moe.num_experts if spec.moe else len({t.expert for t in experts})}", "moe",
+              level=2, parent=bp, layer=rep, component="text", ts=experts[:20], conf="verified" if experts else "inferred",
               ev=f"{len({t.expert for t in experts})} expert tensors in layer {rep} (showing first 20)")
             if shared:
-                N(pre+"shared", "Shared experts", "moe", level=2, parent=bp, layer=rep, ts=shared, conf="verified")
-            E(pre+"norm2", pre+"router"); E(pre+"router", pre+"experts")
+                N(pre + "shared", "Shared experts", "moe", level=2, parent=bp, layer=rep, component="text", ts=shared, conf="verified")
+            E(pre + "norm2", pre + "router"); E(pre + "router", pre + "experts")
             if shared:
-                E(pre+"norm2", pre+"shared")
+                E(pre + "norm2", pre + "shared")
         elif mlp or gate_up:
-            N(pre+"mlp", "SwiGLU MLP (gate/up/down)" if len({t.module for t in mlp}) else "Fused MLP", "mlp",
-              level=2, parent=bp, layer=rep, ts=mlp + gate_up, conf="verified",
+            N(pre + "mlp", "SwiGLU MLP (gate/up/down)" if mlp else "Fused MLP", "mlp",
+              level=2, parent=bp, layer=rep, component="text", ts=mlp + gate_up, conf="verified",
               in_dim=spec.hidden_size, out_dim=_dim(mlp + gate_up))
-            N(pre+"silu", "SiLU gating", "op", level=2, parent=bp, layer=rep, conf="inferred", ev=f"activation={spec.activation}")
-            E(pre+"norm2", pre+"mlp"); E(pre+"mlp", pre+"silu")
+            N(pre + "silu", f"{spec.activation} activation", "op", level=2, parent=bp, layer=rep, component="text", conf="inferred", ev=f"activation={spec.activation}")
+            E(pre + "norm2", pre + "mlp"); E(pre + "mlp", pre + "silu")
         else:
-            N(pre+"mlp", "Feed-forward (no tensor evidence)", "mlp", level=2, parent=bp, layer=rep, conf="unknown")
-            E(pre+"norm2", pre+"mlp")
-        # unknown tensors preserved as a node
-        unk = [t for t in tensors if t.layer == rep and t.module == "unknown"]
+            N(pre + "mlp", "Feed-forward (no tensor evidence)", "mlp", level=2, parent=bp, layer=rep, component="text", conf="unknown")
+            E(pre + "norm2", pre + "mlp")
+
+        unk = [t for t in text_tensors if t.layer == rep and t.module == "unknown"]
         if unk:
-            N(pre+"unknown", f"Unmapped tensors ×{len(unk)}", "unknown", level=2, parent=bp, layer=rep, ts=unk, conf="unknown")
+            N(pre + "unknown", f"Unmapped tensors ×{len(unk)}", "unknown", level=2, parent=bp, layer=rep, component="text", ts=unk, conf="unknown")
         g.confidence = "verified" if available else "partial"
     else:
         g.confidence = "partial"
         if not available:
-            g.metadata_note = (note or "safetensors unavailable") + " — config-only graph; block internals unavailable"
+            g.metadata_note = (g.metadata_note or "safetensors unavailable") + " — config-only graph; block internals unavailable"
+
     problems = g.validate_graph()
     if problems:
         g.metadata_note = (g.metadata_note or "") + f" | validation: {problems}"

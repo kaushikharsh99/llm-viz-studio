@@ -13,11 +13,14 @@ class TensorRef(BaseModel):
 class GraphNode(BaseModel):
     id: str
     label: str
-    kind: str  # embedding|norm|attention|mlp|moe|block|head|op|unknown
+    kind: str  # embedding|norm|attention|mlp|moe|block|head|op|projector|cross_attention|unknown
     level: int = 1  # 1 overview, 2 block, 3 tensor
     parent: str | None = None
     layer: int | None = None
+    component: str = "text"  # vision|projector|text|head|unknown
     params: int = 0
+    verified_params: int | None = None
+    estimated_params: int | None = None
     dtype: str | None = None
     in_dim: int | None = None
     out_dim: int | None = None
@@ -36,6 +39,7 @@ class ArchGraph(BaseModel):
     model_id: str
     model_type: str
     architecture: str
+    modality: str = "llm"  # llm|vision|vlm
     confidence: str = "verified"
     metadata_source: str = "safetensors"  # safetensors|config_only
     metadata_note: str | None = None
@@ -45,6 +49,7 @@ class ArchGraph(BaseModel):
     nodes: list[GraphNode] = []
     edges: list[GraphEdge] = []
     layers: list[int] = []
+    vision_layers: list[int] = []
     unknowns: list[str] = []
 
     def validate_graph(self) -> list[str]:
