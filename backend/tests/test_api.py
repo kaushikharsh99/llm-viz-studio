@@ -21,6 +21,39 @@ def test_invalid_id():
     r = client.get("/api/v1/models/architecture", params={"model": "../../etc/passwd"}); assert r.status_code == 422
     r = client.get("/api/v1/models/architecture", params={"model": "notamodel"}); assert r.status_code == 422
 
+def test_qwen4_moe_projector_dimensions():
+    spec = parse_config({
+        "architectures": ["Qwen4MoeForConditionalGeneration"],
+        "model_type": "qwen4_moe",
+        "vision_config": {
+            "model_type": "qwen4_moe_vision",
+            "depth": 27,
+            "hidden_size": 1152,
+            "intermediate_size": 4304,
+            "num_heads": 16,
+            "patch_size": 16,
+            "temporal_patch_size": 2,
+            "spatial_merge_size": 2,
+            "out_hidden_size": 2048,
+        },
+        "text_config": {
+            "model_type": "qwen4_moe_text",
+            "hidden_size": 2048,
+            "num_hidden_layers": 40,
+            "num_attention_heads": 16,
+            "num_key_value_heads": 2,
+            "num_experts": 256,
+            "num_experts_per_tok": 8,
+            "moe_intermediate_size": 512,
+            "vocab_size": 248320,
+        },
+    }, name="Qwen/Qwen4-35B-A3B")
+    assert spec.modality == "vlm"
+    assert spec.projector is not None
+    assert spec.projector.kind == "qwen_spatial_merger"
+    assert spec.projector.in_dim == 4608
+    assert spec.projector.out_dim == 2048
+
 def test_fixture_dense_and_moe_render():
     for name in ["qwen3_06b.json", "qwen3_moe.json", "llama3_8b.json"]:
         cfg = json.loads((FIX / name).read_text())
