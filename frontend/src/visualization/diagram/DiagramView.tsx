@@ -14,6 +14,13 @@ import { buildSemanticTree } from '../../engine/semantic/tree'
 import { computeDiagramLayout } from '../../engine/semantic/layout'
 import { renderSemanticDiagram } from '../../engine/semantic/render'
 import { visibleTensorNodes, type DiagramCamera } from '../../engine/semantic/tensorScene'
+import {
+  DEFAULT_FLOW_PROMPT,
+  buildFlowTimeline,
+  buildVisionPatches,
+  tokenizePrompt,
+  type ImagePreset,
+} from '../../engine/semantic/flowSimulation'
 import type {
   WorkspaceState,
   DetailPreset,
@@ -23,6 +30,7 @@ import type {
 } from '../../engine/semantic/types'
 import {
   ArrowLeftIcon,
+  CameraIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronUpIcon,
@@ -32,20 +40,19 @@ import {
   FitIcon,
   FocusIcon,
   InspectorIcon,
+  PauseIcon,
+  PlayIcon,
   ResetIcon,
   SearchIcon,
   ShareIcon,
+  StepBackIcon,
+  StepForwardIcon,
 } from '../../shared/ui/Icons'
 
 const InferenceWalkthrough = lazy(() => import('../inference/InferenceWalkthrough'))
+const Scene3DCanvas = lazy(() => import('./Scene3DCanvas'))
 
 const DEFAULT_CAMERA: DiagramCamera = { yaw: -32, pitch: -23 }
-const ROTATION_KEYS = new Map([
-  ['ArrowLeft', [-8, 0]],
-  ['ArrowRight', [8, 0]],
-  ['ArrowUp', [0, -8]],
-  ['ArrowDown', [0, 8]],
-])
 
 const DETAIL_MODE_META: Record<DetailPreset, { label: string; summary: string }> = {
   1: {
@@ -65,13 +72,6 @@ const DETAIL_MODE_META: Record<DetailPreset, { label: string; summary: string }>
 interface SearchTreeEntry {
   node: SemanticNode
   ancestors: string[]
-}
-
-function rotateCamera(camera: DiagramCamera, yaw: number, pitch: number): DiagramCamera {
-  return {
-    yaw: ((camera.yaw + yaw) % 360 + 360) % 360,
-    pitch: Math.max(-55, Math.min(55, camera.pitch + pitch)),
-  }
 }
 
 function cleanCompareModelId(raw: string): string | null {
@@ -234,10 +234,18 @@ export default function DiagramView({ model }: { model: string }) {
   const [showInference, setShowInference] = useState(false)
   const [inferenceInitialTab, setInferenceInitialTab] = useState<'tour' | 'live'>('tour')
   const [spatial, setSpatial] = useState(() => new URLSearchParams(window.location.search).get('view') === '3d')
-  const [camera, setCamera] = useState(DEFAULT_CAMERA)
   const [showInspector, setShowInspector] = useState(true)
   const [showExportMenu, setShowExportMenu] = useState(false)
   const exportRef = useRef<HTMLDivElement>(null)
+
+  // 3D WebGL Flow Simulation State
+  const [flowPrompt, setFlowPrompt] = useState(DEFAULT_FLOW_PROMPT)
+  const [imagePreset, setImagePreset] = useState<ImagePreset>('224')
+  const [activeStageIndex, setActiveStageIndex] = useState(0)
+  const [isFlowPlaying, setIsFlowPlaying] = useState(false)
+  const [followCamera, setFollowCamera] = useState(true)
+  const [playbackSpeed, setPlaybackSpeed] = useState<0.5 | 1 | 2>(1)
+  const [reset3dTrigger, setReset3dTrigger] = useState(0)
 
   const [scale, setScale] = useState(1)
   const [tx, setTx] = useState(0)
@@ -255,11 +263,8 @@ export default function DiagramView({ model }: { model: string }) {
     y: number
     tx: number
     ty: number
-    camera: DiagramCamera | null
     moved: boolean
   } | null>(null)
-  const orbitRafRef = useRef<number | null>(null)
-  const pendingCameraRef = useRef<DiagramCamera | null>(null)
   const skipClick = useRef(false)
   const stage = useRef<HTMLDivElement>(null)
   const keyboardNode = useRef<string | null>(null)
@@ -317,15 +322,6 @@ export default function DiagramView({ model }: { model: string }) {
     return () => {
       document.removeEventListener('mousedown', onMouseDown)
       document.removeEventListener('keydown', onKeyDown)
-    }
-  }, [])
-
-  // Clean up any pending rAF on unmount
-  useEffect(() => {
-    return () => {
-      if (orbitRafRef.current !== null) {
-        cancelAnimationFrame(orbitRafRef.current)
-      }
     }
   }, [])
 
@@ -479,17 +475,67 @@ export default function DiagramView({ model }: { model: string }) {
     return computeDiagramLayout(semanticTree, spec, workspaceState)
   }, [semanticTree, spec, workspaceState])
 
-  // Render SVG string — NEVER depends on scale, tx, or ty!
-  const effectiveCamera = spatial ? camera : undefined
+  // Render 2D SVG string — NEVER depends on scale, tx, or ty, and skipped when 3D WebGL scene is active
   const svgString = useMemo(() => {
-    if (!layout || !spec) return ''
+    if (!layout || !spec || spatial) return ''
     return renderSemanticDiagram(layout, spec, workspaceState, {
       interactive: true,
-      camera: effectiveCamera,
       selectedNodeId,
       focusedNodeId,
     })
-  }, [layout, spec, workspaceState, selectedNodeId, focusedNodeId, spatial, effectiveCamera])
+  }, [layout, spec, workspaceState, selectedNodeId, focusedNodeId, spatial])
+
+  // 3D Interactive Token & Vision Flow Simulation
+  const flowTokens = useMemo(() => {
+    if (!spec || spec.modality === 'vision') return []
+    return tokenizePrompt(flowPrompt, spec)
+  }, [spec, flowPrompt])
+
+  const visionGrid = useMemo(() => {
+    if (!spec || spec.modality === 'llm') return null
+    return buildVisionPatches(spec, imagePreset)
+  }, [spec, imagePreset])
+
+  const flowTimeline = useMemo(() => {
+    if (!spec || !spatial) return []
+    return buildFlowTimeline(spec, semanticTree, layout, {
+      prompt: flowPrompt,
+      preset,
+      selectedLayer,
+      selectedVisionLayer,
+      imagePreset,
+    })
+  }, [spec, spatial, semanticTree, layout, flowPrompt, preset, selectedLayer, selectedVisionLayer, imagePreset])
+
+  useEffect(() => {
+    if (flowTimeline.length === 0) {
+      setActiveStageIndex(0)
+      return
+    }
+    setActiveStageIndex(prev => Math.min(prev, flowTimeline.length - 1))
+  }, [flowTimeline.length])
+
+  useEffect(() => {
+    if (!spatial || !isFlowPlaying || flowTimeline.length <= 1) return
+    const intervalMs = Math.max(500, Math.round(2400 / playbackSpeed))
+    const id = window.setInterval(() => {
+      setActiveStageIndex(prev => (prev + 1) % flowTimeline.length)
+    }, intervalMs)
+    return () => window.clearInterval(id)
+  }, [spatial, isFlowPlaying, playbackSpeed, flowTimeline.length])
+
+  const selectFlowStage = useCallback(
+    (index: number) => {
+      const clamped = Math.max(0, Math.min(flowTimeline.length - 1, index))
+      setActiveStageIndex(clamped)
+      const st = flowTimeline[clamped]
+      if (st?.targetNodeIds?.length && layout) {
+        const match = st.targetNodeIds.find(id => layout.allNodes.has(id))
+        if (match) setSelectedNodeId(match)
+      }
+    },
+    [flowTimeline, layout]
+  )
 
   useEffect(() => {
     if (!keyboardNode.current) return
@@ -620,7 +666,7 @@ export default function DiagramView({ model }: { model: string }) {
 
   useEffect(() => {
     const el = stage.current
-    if (!el) return
+    if (!el || spatial) return
     const fn = (e: WheelEvent) => {
       e.preventDefault()
       let delta = e.deltaY
@@ -634,7 +680,7 @@ export default function DiagramView({ model }: { model: string }) {
     }
     el.addEventListener('wheel', fn, { passive: false })
     return () => el.removeEventListener('wheel', fn)
-  }, [zoomAt, loading, err])
+  }, [zoomAt, loading, err, spatial])
 
   const zoomFromCenter = (factor: number) => {
     const el = stage.current
@@ -642,17 +688,16 @@ export default function DiagramView({ model }: { model: string }) {
   }
 
   const onDown = (e: React.PointerEvent) => {
+    if (spatial) return
     if (e.button !== 0 || !e.isPrimary || (e.target as Element).closest('button')) return
     skipClick.current = false
-    const shouldOrbit = spatial && !e.shiftKey
-    if (!shouldOrbit && (e.target as Element).closest('[data-node-id]')) return
+    if ((e.target as Element).closest('[data-node-id]')) return
     drag.current = {
       pointerId: e.pointerId,
       x: e.clientX,
       y: e.clientY,
       tx: txRef.current,
       ty: tyRef.current,
-      camera: shouldOrbit ? camera : null,
       moved: false,
     }
   }
@@ -669,32 +714,12 @@ export default function DiagramView({ model }: { model: string }) {
       skipClick.current = true
     }
 
-    if (start.camera) {
-      pendingCameraRef.current = rotateCamera(start.camera, dx * 0.28, dy * 0.28)
-      if (orbitRafRef.current === null) {
-        orbitRafRef.current = requestAnimationFrame(() => {
-          orbitRafRef.current = null
-          if (pendingCameraRef.current) {
-            setCamera(pendingCameraRef.current)
-          }
-        })
-      }
-    } else {
-      setTx(start.tx + dx)
-      setTy(start.ty + dy)
-    }
+    setTx(start.tx + dx)
+    setTy(start.ty + dy)
   }
 
   const endDrag = (e: React.PointerEvent) => {
     if (drag.current?.pointerId === e.pointerId) {
-      if (orbitRafRef.current !== null) {
-        cancelAnimationFrame(orbitRafRef.current)
-        orbitRafRef.current = null
-        if (pendingCameraRef.current) {
-          setCamera(pendingCameraRef.current)
-          pendingCameraRef.current = null
-        }
-      }
       drag.current = null
     }
   }
@@ -865,7 +890,7 @@ export default function DiagramView({ model }: { model: string }) {
     if (!layout || !spec) return
     const exportSvg = renderSemanticDiagram(layout, spec, workspaceState, {
       interactive: false,
-      camera: spatial ? camera : undefined,
+      camera: spatial ? DEFAULT_CAMERA : undefined,
     })
     const safeName = model.replace('/', '_')
     const suffix = spatial ? 'workspace-3d' : 'workspace'
@@ -1302,27 +1327,39 @@ export default function DiagramView({ model }: { model: string }) {
           >
             <ShareIcon size={13} /> {shareToast && !shareToast.isError ? 'Copied!' : 'Share'}
           </button>
-          <button type="button" className="toolbar-btn" onClick={fit} title="Fit to Screen">
+          <button
+            type="button"
+            className="toolbar-btn"
+            onClick={() => {
+              if (spatial) setReset3dTrigger(n => n + 1)
+              else fit()
+            }}
+            title={spatial ? 'Reset 3D Camera' : 'Fit to Screen'}
+          >
             <FitIcon size={13} /> Fit
           </button>
-          <button
-            type="button"
-            className="toolbar-btn"
-            onClick={() => zoomFromCenter(1.2)}
-            title="Zoom In"
-            aria-label="Zoom In"
-          >
-            +
-          </button>
-          <button
-            type="button"
-            className="toolbar-btn"
-            onClick={() => zoomFromCenter(1 / 1.2)}
-            title="Zoom Out"
-            aria-label="Zoom Out"
-          >
-            -
-          </button>
+          {!spatial && (
+            <>
+              <button
+                type="button"
+                className="toolbar-btn"
+                onClick={() => zoomFromCenter(1.2)}
+                title="Zoom In"
+                aria-label="Zoom In"
+              >
+                +
+              </button>
+              <button
+                type="button"
+                className="toolbar-btn"
+                onClick={() => zoomFromCenter(1 / 1.2)}
+                title="Zoom Out"
+                aria-label="Zoom Out"
+              >
+                -
+              </button>
+            </>
+          )}
 
           {/* Export Menu Dropdown */}
           <div className="export-dropdown-wrap" ref={exportRef}>
@@ -1460,13 +1497,179 @@ export default function DiagramView({ model }: { model: string }) {
         </div>
       )}
 
+      {/* 3D Flow Simulation Control Bar */}
+      {spatial && layout && spec && flowTimeline.length > 0 && (() => {
+        const currentStage = flowTimeline[Math.max(0, Math.min(flowTimeline.length - 1, activeStageIndex))]
+        return (
+          <section className="flow-sim-bar" aria-label="3D Flow Simulation Controls">
+            <div className="flow-sim-top-row">
+              {spec.modality !== 'vision' && (
+                <div className="flow-sim-prompt-wrap">
+                  <label htmlFor="flow-sim-prompt-input">Prompt:</label>
+                  <input
+                    id="flow-sim-prompt-input"
+                    aria-label="Simulation prompt"
+                    type="text"
+                    className="flow-sim-prompt-input"
+                    value={flowPrompt}
+                    onChange={e => setFlowPrompt(e.target.value)}
+                    placeholder="Enter prompt tokens..."
+                  />
+                </div>
+              )}
+
+              {spec.modality !== 'llm' && (
+                <div className="layer-picker">
+                  <label htmlFor="flow-sim-image-preset">Image:</label>
+                  <select
+                    id="flow-sim-image-preset"
+                    aria-label="Image preset"
+                    className="flow-sim-patch-select"
+                    value={imagePreset}
+                    onChange={e => setImagePreset(e.target.value as ImagePreset)}
+                  >
+                    <option value="224">224×224</option>
+                    <option value="384">384×384</option>
+                    <option value="dynamic">Dynamic</option>
+                  </select>
+                </div>
+              )}
+
+              <div className="flow-sim-transport" role="group" aria-label="Flow playback controls">
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  aria-label={isFlowPlaying ? 'Pause simulation' : 'Play simulation'}
+                  onClick={() => setIsFlowPlaying(p => !p)}
+                >
+                  {isFlowPlaying ? (
+                    <>
+                      <PauseIcon size={12} /> Pause
+                    </>
+                  ) : (
+                    <>
+                      <PlayIcon size={12} /> Play
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  aria-label="Step Back"
+                  disabled={activeStageIndex <= 0}
+                  onClick={() => {
+                    setIsFlowPlaying(false)
+                    selectFlowStage(activeStageIndex - 1)
+                  }}
+                >
+                  <StepBackIcon size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  aria-label="Step Next"
+                  disabled={activeStageIndex >= flowTimeline.length - 1}
+                  onClick={() => {
+                    setIsFlowPlaying(false)
+                    selectFlowStage(activeStageIndex + 1)
+                  }}
+                >
+                  <StepForwardIcon size={12} />
+                </button>
+                <button
+                  type="button"
+                  className="toolbar-btn"
+                  aria-label="Reset Simulation"
+                  onClick={() => {
+                    setIsFlowPlaying(false)
+                    setActiveStageIndex(0)
+                    setReset3dTrigger(n => n + 1)
+                  }}
+                >
+                  <ResetIcon size={12} /> Reset
+                </button>
+              </div>
+
+              <div className="flow-sim-speed-group" role="group" aria-label="Playback speed">
+                {([0.5, 1, 2] as const).map(spd => (
+                  <button
+                    key={spd}
+                    type="button"
+                    className={`flow-sim-speed-btn ${playbackSpeed === spd ? 'is-active' : ''}`}
+                    onClick={() => setPlaybackSpeed(spd)}
+                  >
+                    {spd}×
+                  </button>
+                ))}
+              </div>
+
+              <button
+                type="button"
+                className={`toolbar-btn ${followCamera ? 'is-active' : ''}`}
+                aria-pressed={followCamera}
+                onClick={() => setFollowCamera(f => !f)}
+                title="Smoothly follow active stage with camera"
+              >
+                <CameraIcon size={13} /> Follow Camera
+              </button>
+            </div>
+
+            <div className="flow-sim-scrubber" role="tablist" aria-label="Forward pass stages">
+              {flowTimeline.map((st, idx) => (
+                <button
+                  key={st.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={idx === activeStageIndex}
+                  className={`flow-sim-chip ${idx === activeStageIndex ? 'is-active' : ''}`}
+                  onClick={() => {
+                    setIsFlowPlaying(false)
+                    selectFlowStage(idx)
+                  }}
+                  title={`${st.title} — ${st.subtitle}`}
+                >
+                  {idx + 1}. {st.title}
+                </button>
+              ))}
+            </div>
+
+            {currentStage && (
+              <div className="flow-sim-stage-meta">
+                <span className="flow-sim-stage-title">{currentStage.title}</span>
+                <code className="flow-sim-stage-shape">{currentStage.tensorShape}</code>
+                <span className="flow-sim-stage-formula">{currentStage.formula}</span>
+                {currentStage.attentionMatrix && (
+                  <span className="flow-sim-extra-pill">
+                    Mask: {currentStage.attentionMatrix.mask} ({currentStage.attentionMatrix.size}×{currentStage.attentionMatrix.size})
+                  </span>
+                )}
+                {currentStage.moeRouting && (
+                  <span className="flow-sim-extra-pill">
+                    Top-{currentStage.moeRouting.expertsPerTok} Experts: [{currentStage.moeRouting.activeExperts.join(', ')}]
+                  </span>
+                )}
+                {currentStage.topPredictions && currentStage.topPredictions.length > 0 && (
+                  <div className="flow-sim-preds" aria-label="Top predictions">
+                    {currentStage.topPredictions.slice(0, 4).map(pred => (
+                      <span key={pred.label} className="flow-sim-pred-item">
+                        <span>{pred.label}</span>
+                        <span className="flow-sim-pred-pct">{(pred.prob * 100).toFixed(1)}%</span>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+          </section>
+        )
+      })()}
+
       {/* Main Stage & Canvas */}
       <div className="diagram-canvas-row">
         <div
           className={`stage interactive-stage${spatial ? ' is-spatial' : ''}`}
           role={spatial ? 'region' : undefined}
           aria-label={spatial ? '3D architecture canvas' : undefined}
-          aria-describedby={spatial ? 'diagram-orbit-instructions' : undefined}
           tabIndex={spatial ? 0 : undefined}
           ref={stage}
           onPointerDown={onDown}
@@ -1475,15 +1678,12 @@ export default function DiagramView({ model }: { model: string }) {
           onPointerCancel={endDrag}
           onLostPointerCapture={endDrag}
           onClick={e => {
+            if (spatial) return
             if (!skipClick.current || e.detail === 0) activateNode(e.target)
             skipClick.current = false
           }}
           onKeyDown={e => {
-            const rotation = spatial && e.target === e.currentTarget ? ROTATION_KEYS.get(e.key) : undefined
-            if (rotation) {
-              e.preventDefault()
-              setCamera(previous => rotateCamera(previous, rotation[0], rotation[1]))
-            }
+            if (spatial) return
             if ((e.key === 'Enter' || e.key === ' ') && (e.target as Element).hasAttribute('data-node-id')) {
               e.preventDefault()
               keyboardNode.current = (e.target as SVGElement).dataset.nodeId ?? null
@@ -1491,40 +1691,47 @@ export default function DiagramView({ model }: { model: string }) {
             }
           }}
         >
-          <div
-            className="svg-viewport-wrapper"
-            style={{
-              transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
-              transformOrigin: 'top left',
-            }}
-            dangerouslySetInnerHTML={{ __html: svgString }}
-          />
-          {spatial && (
-            <div className="tensor-scene-caption">
-              <strong>{spec.name}</strong>
-              <span>
-                {focusedNodeId
-                  ? 'Component detail'
-                  : isPureVision
-                    ? `${fmtNum(visionLayersCount)} vision layers (bidirectional)`
-                    : isVlm
-                      ? `${fmtNum(visionLayersCount)} vision + ${fmtNum(textLayersCount)} text layers`
-                      : `${fmtNum(spec.num_layers)} decoder layers`}
-              </span>
-              <ul className="tensor-scene-key" aria-label="Tensor colors">
-                <li><i className="tensor-key-weights" />Weights</li>
-                <li><i className="tensor-key-activations" />Activations</li>
-                <li><i className="tensor-key-operations" />Operations</li>
-              </ul>
+          {spatial && layout && spec ? (
+            <div className="scene3d-host">
+              <Suspense
+                fallback={
+                  <div className="loading" role="status">
+                    <div className="spinner" />
+                    <p>Loading 3D WebGL tensor scene…</p>
+                  </div>
+                }
+              >
+                <Scene3DCanvas
+                  layout={layout}
+                  spec={spec}
+                  preset={preset}
+                  selectedLayer={selectedLayer}
+                  selectedVisionLayer={selectedVisionLayer}
+                  selectedNodeId={selectedNodeId}
+                  onSelectNode={id => {
+                    setSelectedNodeId(id)
+                    if (id) setShowInspector(true)
+                  }}
+                  flowTimeline={flowTimeline}
+                  flowTokens={flowTokens}
+                  visionGrid={visionGrid}
+                  activeStageIndex={activeStageIndex}
+                  isPlaying={isFlowPlaying}
+                  followCamera={followCamera}
+                  playbackSpeed={playbackSpeed}
+                  resetTrigger={reset3dTrigger}
+                />
+              </Suspense>
             </div>
-          )}
-          {spatial && (
-            <div className="diagram-orbit-controls">
-              <span id="diagram-orbit-instructions" title="Shift-drag to pan">Drag or use arrow keys to rotate</span>
-              <button type="button" className="toolbar-btn" onClick={() => setCamera(DEFAULT_CAMERA)}>
-                Reset angle
-              </button>
-            </div>
+          ) : (
+            <div
+              className="svg-viewport-wrapper"
+              style={{
+                transform: `translate(${tx}px, ${ty}px) scale(${scale})`,
+                transformOrigin: 'top left',
+              }}
+              dangerouslySetInnerHTML={{ __html: svgString }}
+            />
           )}
         </div>
 

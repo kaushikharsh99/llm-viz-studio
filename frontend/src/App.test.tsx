@@ -1,8 +1,37 @@
-import { describe, it, expect, beforeEach } from 'vitest'
+import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { createRoot } from 'react-dom/client'
 import { act, StrictMode } from 'react'
 import App, { cleanModelId, EXAMPLES } from './App'
 import { clearApiCache } from './shared/api/api'
+
+declare const process: { cwd(): string }
+const loadNodeMod = (id: string): Promise<any> => import(/* @vite-ignore */ id)
+
+vi.mock('./visualization/diagram/Scene3DCanvas', () => ({
+  default: (props: any) => (
+    <div
+      data-testid="scene-3d-canvas"
+      data-preset={String(props.preset)}
+      data-stage-index={String(props.activeStageIndex)}
+      data-playing={String(props.isPlaying)}
+      data-follow-camera={String(props.followCamera)}
+      data-speed={String(props.playbackSpeed)}
+      data-reset-trigger={String(props.resetTrigger ?? 0)}
+      data-tokens={props.flowTokens?.map((t: any) => t.text).join('|') ?? ''}
+    >
+      <span data-testid="scene-3d-stage-title">
+        {props.flowTimeline?.[props.activeStageIndex]?.title ?? ''}
+      </span>
+      <button
+        type="button"
+        data-testid="scene-3d-select-attn"
+        onClick={() => props.onSelectNode('layer_0_attention')}
+      >
+        Select Attention 3D
+      </button>
+    </div>
+  ),
+}))
 
 function setNativeInputValue(input: HTMLInputElement, value: string) {
   const proto = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')
@@ -222,55 +251,79 @@ describe('unified interactive diagram viewer test', () => {
       '[aria-label="Diagram view"] button'
     )).find(button => button.textContent === name)!
 
-    expect(attention().querySelector('.tensor-face')).toBeNull()
-    await act(async () => viewButton('3D').click())
-    expect(viewButton('3D').getAttribute('aria-pressed')).toBe('true')
-    expect(attention().querySelector('.tensor-face')).not.toBeNull()
-    expect(attention().getAttribute('aria-expanded')).toBe('true')
+    expect(attention()).not.toBeNull()
 
-    const canvas = container.querySelector('[aria-label="3D architecture canvas"]')!
-    const facePoints = () => attention().querySelector('.tensor-face')?.getAttribute('points') ?? ''
-    const initialFace = facePoints()
-    expect(attention().querySelector('.tensor-cell')).not.toBeNull()
-    const turnRight = (steps: number) => act(async () => {
-      for (let step = 0; step < steps; step++) {
-        canvas.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))
-      }
+    // Switch to 3D: lazy-loads Scene3DCanvas and renders 3D Flow Simulation Control Bar
+    await act(async () => viewButton('3D').click())
+    await act(async () => {
+      await new Promise(r => setTimeout(r, 25))
     })
-    await turnRight(15)
-    expect(facePoints()).not.toBe(initialFace)
-    expect(container.querySelectorAll('.orbit-label-chip').length).toBeGreaterThan(0)
-    await turnRight(11)
-    const label = container.querySelector('.orbit-label-chip text')
-    expect(label?.closest('.tensor-labels')?.hasAttribute('transform')).toBe(false)
-    await turnRight(19)
-    const coordinates = (points: string) => points.split(/[ ,]/).map(Number)
-    coordinates(initialFace).forEach((value, index) => {
-      expect(coordinates(facePoints())[index]).toBeCloseTo(value)
-    })
-    await turnRight(1)
+    expect(viewButton('3D').getAttribute('aria-pressed')).toBe('true')
+    const scene3d = () => container.querySelector<HTMLElement>('[data-testid="scene-3d-canvas"]')!
+    expect(scene3d()).not.toBeNull()
+    expect(scene3d().getAttribute('data-preset')).toBe('3')
+    expect(scene3d().getAttribute('data-tokens')).toContain('The|capital|of|France|is')
+
+    // Guided Tour works in 3D mode (starts with 'Start walkthrough' when no node selected)
     const button = (name: string) => Array.from(container.querySelectorAll('button'))
       .find(element => element.textContent?.trim() === name)!
-    await act(async () => button('Reset angle').click())
-    expect(facePoints()).toBe(initialFace)
     await act(async () => button('Start walkthrough').click())
     expect(container.querySelector('.tensor-step-count')?.textContent).toMatch(/^1 of /)
     expect(container.querySelector('.contextual-inspector-panel h3')?.textContent).toMatch(/Tokenized/)
     await act(async () => button('Next').click())
     expect(container.querySelector('.tensor-step-count')?.textContent).toMatch(/^2 of /)
 
-    await act(async () => attention().dispatchEvent(new KeyboardEvent('keydown', {
-      key: 'Enter',
-      bubbles: true,
-    })))
+    // Flow Simulation Bar controls: prompt edit, speed, Play/Pause, Step Next, Follow Camera, Reset
+    const simBar = container.querySelector('.flow-sim-bar')!
+    expect(simBar).not.toBeNull()
+    const promptInput = container.querySelector<HTMLInputElement>('input[aria-label="Simulation prompt"]')!
+    await act(async () => {
+      setNativeInputValue(promptInput, 'Hello neural network')
+    })
+    expect(scene3d().getAttribute('data-tokens')).toContain('Hello|neural|network')
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Step Next"]')!.click()
+    })
+    expect(scene3d().getAttribute('data-stage-index')).toBe('1')
+    expect(container.querySelector('.flow-sim-stage-meta')?.textContent).toBeTruthy()
+
+    const speed2x = Array.from(container.querySelectorAll<HTMLButtonElement>('.flow-sim-speed-btn'))
+      .find(b => b.textContent === '2×')!
+    await act(async () => speed2x.click())
+    expect(scene3d().getAttribute('data-speed')).toBe('2')
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Play simulation"]')!.click()
+    })
+    expect(scene3d().getAttribute('data-playing')).toBe('true')
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Pause simulation"]')!.click()
+    })
+    expect(scene3d().getAttribute('data-playing')).toBe('false')
+
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('button[aria-label="Reset Simulation"]')!.click()
+    })
+    expect(scene3d().getAttribute('data-stage-index')).toBe('0')
+    expect(Number(scene3d().getAttribute('data-reset-trigger'))).toBeGreaterThan(0)
+
+    // Clicking a node in Scene3DCanvas syncs with Inspector
+    await act(async () => {
+      container.querySelector<HTMLButtonElement>('[data-testid="scene-3d-select-attn"]')!.click()
+    })
+    expect(container.querySelector('.contextual-inspector-panel h3')?.textContent).toMatch(/attention/i)
+
+    // Switch back to 2D and toggle attention via keyboard Enter
+    await act(async () => viewButton('2D').click())
+    expect(container.querySelector('[data-testid="scene-3d-canvas"]')).toBeNull()
+    await act(async () => {
+      attention().focus()
+      attention().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+    })
     expect(attention().getAttribute('aria-expanded')).toBe('false')
     expect(attention().getAttribute('aria-pressed')).toBe('true')
     expect(document.activeElement).toBe(attention())
-
-    await act(async () => viewButton('2D').click())
-    expect(attention().querySelector('.tensor-face')).toBeNull()
-    expect(attention().getAttribute('aria-expanded')).toBe('false')
-    expect(attention().getAttribute('aria-pressed')).toBe('true')
 
     await act(async () => {
       root.unmount()
@@ -526,3 +579,42 @@ describe('unified interactive diagram viewer test', () => {
     ;(window as any).location = originalLocation
   })
 })
+
+describe('UI hygiene: zero Unicode emojis across frontend and backend sources', () => {
+  it('contains no disallowed Unicode emojis, pictographs, or dingbats in frontend/src or backend/app', async () => {
+    const { readdirSync, readFileSync, statSync } = await loadNodeMod('node:fs')
+    const { resolve, join } = await loadNodeMod('node:path')
+    const collectSourceFiles = (dir: string, out: string[] = []): string[] => {
+      for (const name of readdirSync(dir) as string[]) {
+        if (name === 'node_modules' || name === 'dist' || name === '__pycache__') continue
+        const full = join(dir, name)
+        if (statSync(full).isDirectory()) {
+          collectSourceFiles(full, out)
+        } else if (/\.(ts|tsx|py|css|html)$/.test(name)) {
+          out.push(full)
+        }
+      }
+      return out
+    }
+
+    const frontendSrc = resolve(process.cwd(), 'src')
+    const backendApp = resolve(process.cwd(), '..', 'backend', 'app')
+    const files = [...collectSourceFiles(frontendSrc), ...collectSourceFiles(backendApp)]
+    expect(files.length).toBeGreaterThan(20)
+
+    const emojiRe = /[\u{1F300}-\u{1FAFF}\u2600-\u27BF\u24C2-\u24FF\u25C8]/u
+    const violations: string[] = []
+    for (const file of files) {
+      const lines: string[] = readFileSync(file, 'utf8').split('\n')
+      lines.forEach((line: string, idx: number) => {
+        // Ignore the test regex definition itself in App.test.tsx
+        if (file.endsWith('App.test.tsx') && line.includes('const emojiRe')) return
+        if (emojiRe.test(line)) {
+          violations.push(`${file}:${idx + 1}: ${line.trim()}`)
+        }
+      })
+    }
+    expect(violations).toEqual([])
+  })
+})
+
