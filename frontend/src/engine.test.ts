@@ -7,6 +7,7 @@ import { fetchShardHeader, fetchInventory, clearTensorCache, indexTensors } from
 import { fetchArchSpec, fetchModelInventory, clearApiCache, HuggingFaceApiError, generateDiagramSvg } from './shared/api/api'
 import { annotate } from './graph/mapping'
 import type { TensorInfo } from './graph/types'
+import qwen4Config from '../../tests/fixtures/qwen4_config.json'
 
 // Sample Qwen fixture
 const qwenFixture = {
@@ -814,32 +815,7 @@ describe('TypeScript engine validation', () => {
   })
 
   it('parses Qwen4-MoE vision and verifies its spatial merger tensor shapes', () => {
-    const qwen4 = parseConfig({
-      architectures: ['Qwen4MoeForConditionalGeneration'],
-      model_type: 'qwen4_moe',
-      vision_config: {
-        model_type: 'qwen4_moe_vision',
-        depth: 27,
-        hidden_size: 1152,
-        intermediate_size: 4304,
-        num_heads: 16,
-        patch_size: 16,
-        temporal_patch_size: 2,
-        spatial_merge_size: 2,
-        out_hidden_size: 2048,
-      },
-      text_config: {
-        model_type: 'qwen4_moe_text',
-        hidden_size: 2048,
-        num_hidden_layers: 40,
-        num_attention_heads: 16,
-        num_key_value_heads: 2,
-        num_experts: 256,
-        num_experts_per_tok: 8,
-        moe_intermediate_size: 512,
-        vocab_size: 248320,
-      },
-    }, 'Qwen/Qwen4-35B-A3B')
+    const qwen4 = parseConfig(qwen4Config, 'Qwen/Qwen4-35B-A3B')
 
     expect(qwen4.modality).toBe('vlm')
     expect(qwen4.projector?.kind).toBe('qwen_spatial_merger')
