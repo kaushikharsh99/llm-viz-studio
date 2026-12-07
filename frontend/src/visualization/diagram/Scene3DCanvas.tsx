@@ -98,6 +98,7 @@ interface Content {
   threads: Thread[]
   tileCursor: THREE.Mesh | null
   caption: { key: string; group: THREE.Group; reg: ResourceRegistry } | null
+  sections: Array<{ label: THREE.Group; mats: THREE.MeshBasicMaterial[]; lineMat: THREE.LineBasicMaterial; h: number }>
 }
 
 interface Engine {
@@ -277,10 +278,24 @@ function buildContent(atlas: AtlasLayout, preset: DetailPreset): Content {
   if (tiles && idsStrip) {
     const pts: THREE.Vector3[] = []
     const n = Math.max(1, tiles.cx)
+    const spans = tiles.tileSpans ?? Array.from({ length: n }, () => 1)
+    const totalCols = Math.max(1, spans.reduce((a, v) => a + v, 0))
+    let col = 0
     for (let i = 0; i < n; i++) {
+      const span = spans[i] ?? 1
       const x0 = tiles.x - tiles.dx / 2 + ((i + 0.5) / n) * tiles.dx
-      const x1 = idsStrip.x - idsStrip.dx / 2 + ((i + 0.5) / n) * idsStrip.dx
-      pts.push(new THREE.Vector3(x0, tiles.y - tiles.dy / 2, 0.1), new THREE.Vector3(x1, idsStrip.y + idsStrip.dy / 2, 0.1))
+      const yTop = tiles.y - tiles.dy / 2
+      const yBot = idsStrip.y + idsStrip.dy / 2
+      if (span > 1) {
+        const xa = idsStrip.x - idsStrip.dx / 2 + (col / totalCols) * idsStrip.dx
+        const xb = idsStrip.x - idsStrip.dx / 2 + ((col + span) / totalCols) * idsStrip.dx
+        pts.push(new THREE.Vector3(x0, yTop, 0.1), new THREE.Vector3(xa, yBot, 0.1))
+        pts.push(new THREE.Vector3(x0, yTop, 0.1), new THREE.Vector3(xb, yBot, 0.1))
+      } else {
+        const x1 = idsStrip.x - idsStrip.dx / 2 + ((col + 0.5) / totalCols) * idsStrip.dx
+        pts.push(new THREE.Vector3(x0, yTop, 0.1), new THREE.Vector3(x1, yBot, 0.1))
+      }
+      col += span
     }
     const lg = reg.trackGeo(new THREE.BufferGeometry().setFromPoints(pts))
     const lm = reg.trackMat(new THREE.LineBasicMaterial({ color: '#64748b', transparent: true, opacity: 0.7 }))
@@ -295,7 +310,42 @@ function buildContent(atlas: AtlasLayout, preset: DetailPreset): Content {
     root.add(tileCursor)
   }
 
-  return { atlas, reg, root, blocks, pickables, arrows, texts, streams, threads, tileCursor, caption: null }
+  const sections: Content['sections'] = []
+  for (const sec of atlas.sections) {
+    const pts = [
+      new THREE.Vector3(sec.x, sec.top, sec.z),
+      new THREE.Vector3(sec.x, sec.bottom, sec.z),
+      new THREE.Vector3(sec.x - 2.4, sec.top, sec.z),
+      new THREE.Vector3(sec.x, sec.top, sec.z),
+      new THREE.Vector3(sec.x - 2.4, sec.bottom, sec.z),
+      new THREE.Vector3(sec.x, sec.bottom, sec.z),
+    ]
+    const lg = reg.trackGeo(new THREE.BufferGeometry().setFromPoints(pts))
+    const lineMat = reg.trackMat(new THREE.LineBasicMaterial({ color: sec.color, transparent: true, opacity: 0.0, depthWrite: false }))
+    root.add(new THREE.LineSegments(lg, lineMat))
+    const label = new THREE.Group()
+    const title = createTextPlane(reg, sec.title, { height: 1, color: '#ffffff', bg: sec.color, weight: 750, align: 'left' })
+    const sub = createTextPlane(reg, sec.subtitle, { height: 0.72, color: '#334155', bg: 'rgba(255,255,255,0.92)', weight: 600, align: 'left' })
+    const mats: THREE.MeshBasicMaterial[] = []
+    if (title) {
+      title.position.set(0, 0.45, 0)
+      title.renderOrder = 15
+      label.add(title)
+      mats.push(title.material as THREE.MeshBasicMaterial)
+    }
+    if (sub) {
+      sub.position.set(0, -0.5, 0)
+      sub.renderOrder = 15
+      label.add(sub)
+      mats.push(sub.material as THREE.MeshBasicMaterial)
+    }
+    for (const mm of mats) mm.depthTest = false
+    label.position.set(sec.x + 1.2, (sec.top + sec.bottom) / 2, sec.z)
+    root.add(label)
+    sections.push({ label, mats, lineMat, h: sec.top - sec.bottom })
+  }
+
+  return { atlas, reg, root, blocks, pickables, arrows, texts, streams, threads, tileCursor, caption: null, sections }
 }
 
 function ensureHalo(c: Content, rt: BlockRuntime): THREE.Mesh {
@@ -535,8 +585,8 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
       if (res.front && blk.render === 'tensor') {
         const col = Math.min(blk.cx - 1, Math.floor(res.u * blk.cx))
         const row = Math.min(blk.cy - 1, Math.floor(res.v * blk.cy))
-        const toks = live.current.tokens
-        const tok = (i: number) => (blk.stream === 'text' && toks[i] ? `"${toks[i].text}"` : `#${i}`)
+        const colLabels = eng.content?.atlas.columnLabels ?? []
+        const tok = (i: number) => (blk.stream === 'text' && colLabels[i] != null ? `"${colLabels[i]}"` : `#${i}`)
         if (blk.mask != null && blk.cx === blk.cy && blk.tokenAxis === 'y') {
           cell = `query ${tok(row)} -> key ${tok(col)}`
         } else if (blk.tokenAxis === 'x') {
@@ -639,9 +689,12 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
         }
         const flow = stage ? c.atlas.flows.get(stage.id) : undefined
         const spotlight = Boolean(flow) && (L.stageIdx > 0 || L.isPlaying || Boolean(L.selectedNodeId))
-        const period = 3.6 / Math.max(0.25, L.playbackSpeed || 1)
-        const raw = ((now - stageT0) / 1000 / period) % 1.18
-        const s = Math.min(0.9999, raw)
+        const speed = Math.max(0.25, L.playbackSpeed || 1)
+        const elapsedStage = (now - stageT0) / 1000
+        // While playing, each step's sweep finishes before the toolbar advances (2.4 s / speed); paused, it loops.
+        const s = L.isPlaying
+          ? Math.min(0.9999, elapsedStage / (2.0 / speed))
+          : Math.min(0.9999, (elapsedStage / (3.6 / speed)) % 1.18)
 
         const dst = new Set<string>()
         const src = new Set<string>()
@@ -787,8 +840,8 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
               const pa = tokenBand(A, t, 'A')
               if (drawThreads && pa) addThread(pa, tmpB, q)
               if (B?.mat) {
-                const tok = L.tokens[t]
-                const pos = tok ? Math.min(0.9999, (tok.tokenId % B.blk.cx) / B.blk.cx) : 0.5
+                const tokId = c.atlas.columnTokenIds[t]
+                const pos = tokId != null ? Math.min(0.9999, (Math.abs(tokId) % B.blk.cx) / B.blk.cx) : 0.5
                 bandOn(B, 0, pos, 'B')
                 if (drawThreads) addThread(frontPoint(B.blk, pos, 0.5, new THREE.Vector3()), tmpB, (q + 0.5) % 1)
               }
@@ -886,7 +939,18 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
           const active = Boolean(stage && (stage.id === 'tokenizer' || stage.id === 'embed_tokens' || stage.id === 'input_tokens'))
           if (tiles && active) {
             const n = Math.max(1, tiles.cx)
-            const t = Math.min(n - 1, Math.floor(s * n))
+            const spans = tiles.tileSpans ?? Array.from({ length: n }, () => 1)
+            const totalCols = Math.max(1, spans.reduce((a, v) => a + v, 0))
+            const colNow = Math.floor(s * totalCols)
+            let acc = 0
+            let t = 0
+            for (let i = 0; i < n; i++) {
+              acc += spans[i] ?? 1
+              if (colNow < acc) {
+                t = i
+                break
+              }
+            }
             c.tileCursor.position.x = tiles.x - tiles.dx / 2 + (t + 0.5) * (tiles.dx / n)
             cm.opacity = 0.35
           } else cm.opacity = 0
@@ -914,6 +978,25 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
           const on = !tx.t.stages || !stage || tx.t.stages.includes(stage.id)
           tx.mesh.visible = px > 5
           tx.mat.opacity = Math.min(1, (px - 5) / 6) * (spotlight && !on ? 0.35 : 1)
+        }
+        // Overview brackets: screen-constant labels that appear once in-scene text becomes unreadable.
+        const placed: Array<[number, number]> = []
+        const ordered = [...c.sections].sort((a, b) => b.h - a.h)
+        for (const sec of ordered) {
+          const dist = camera.position.distanceTo(sec.label.position)
+          const headerPx = (1.9 * pxPerWorld) / Math.max(1, camera.position.distanceTo(controls.target))
+          const zoomedOut = Math.min(1, Math.max(0, (8 - headerPx) / 3))
+          const op = zoomedOut * (spotlight ? 0.55 : 1)
+          sec.lineMat.opacity = 0.1 + 0.7 * zoomedOut
+          for (const mm of sec.mats) mm.opacity = op
+          tmpA.copy(sec.label.position).project(camera)
+          const sx = tmpA.x * eng.width * 0.5
+          const sy = tmpA.y * eng.height * 0.5
+          const clash = placed.some(([px, py]) => Math.abs(px - sx) < 240 && Math.abs(py - sy) < 38)
+          sec.label.visible = op > 0.02 && !clash
+          if (sec.label.visible) placed.push([sx, sy])
+          sec.label.quaternion.copy(camera.quaternion)
+          sec.label.scale.setScalar((17 * dist) / pxPerWorld)
         }
         for (const rt of c.blocks.values()) {
           if (!rt.label) continue
@@ -1067,9 +1150,10 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
             grid: visionGrid ?? null,
             layer: selectedLayer,
             visionLayer: selectedVisionLayer,
+            seqLen: atlas.columnLabels.length,
           })
         : null,
-    [activeStage, spec, tokens, visionGrid, selectedLayer, selectedVisionLayer],
+    [activeStage, spec, tokens, visionGrid, selectedLayer, selectedVisionLayer, atlas],
   )
 
   if (webglUnavailable) {
@@ -1199,7 +1283,20 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
               </div>
             )}
           </div>
-          <div className="sg-foot">Play or step with the controls above. Hover a tensor to see what feeds a cell; click it to jump to that step.</div>
+          <div className="sg-foot">
+            <div className="sg-keys">
+              {(['weight', 'act', 'agg', 'vision', 'adapter'] as AtlasRole[]).map(r => (
+                <span key={r}>
+                  <i style={{ background: ATLAS_COLORS[r].base }} />
+                  {ATLAS_COLORS[r].label}
+                </span>
+              ))}
+              <span>
+                <i className="sg-orange" /> every 256 cells
+              </span>
+            </div>
+            Play or step with the controls above. Hover a tensor to see what feeds a cell; click it to jump to that step. Cell dots are illustrative values.
+          </div>
         </aside>
       )}
       {activeStage && !guideOpen && (
@@ -1208,7 +1305,7 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
         </button>
       )}
 
-      <div className="scene3d-legend sg-legend" aria-label="Color legend">
+      {!(activeStage && guideOpen) && <div className="scene3d-legend sg-legend" aria-label="Color legend">
         {(['weight', 'act', 'agg', 'vision', 'adapter'] as AtlasRole[]).map(r => (
           <span key={r}>
             <i style={{ background: ATLAS_COLORS[r].base }} />
@@ -1219,7 +1316,7 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
           <i className="sg-orange" /> every 256 cells
         </span>
         <span className="sg-legend-note">cell dots: illustrative values</span>
-      </div>
+      </div>}
 
       {contextLost && (
         <div
@@ -1297,6 +1394,10 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
         .sg-bar div i { display: block; height: 100%; border-radius: 5px; }
         .sg-bar em { font: normal 600 11px ui-monospace, Menlo, monospace; color: #475569; text-align: right; }
         .sg-foot { padding: 9px 14px; border-top: 1px solid #eef2f6; font-size: 11.5px; color: #64748b; background: #f8fafc; line-height: 1.4; }
+        .sg-keys { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 6px; font-size: 10.5px; font-weight: 600; color: #334155; }
+        .sg-keys span { display: inline-flex; align-items: center; gap: 4px; }
+        .sg-keys i { width: 9px; height: 9px; border-radius: 2px; display: inline-block; }
+        .sg-keys .sg-orange { width: 12px; height: 3px; border-radius: 1px; background: #ff9a42; }
         .sg-show { position: absolute; top: 12px; left: 12px; z-index: 10; border: 1px solid #cbd5e1; background: rgba(255,255,255,0.96); border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 700; color: #0f172a; cursor: pointer; box-shadow: 0 6px 16px rgba(15,23,42,0.08); max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         .sg-legend { position: absolute; right: 12px; bottom: 12px; z-index: 8; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 12px; max-width: 560px; padding: 7px 12px; border-radius: 10px; background: rgba(255,255,255,0.93); border: 1px solid #dbe2ea; box-shadow: 0 4px 12px rgba(15,23,42,0.06); font-size: 11px; font-weight: 600; color: #334155; pointer-events: none; }
         .sg-legend span { display: inline-flex; align-items: center; gap: 5px; }

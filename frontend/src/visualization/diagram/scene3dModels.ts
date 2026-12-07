@@ -109,6 +109,8 @@ export interface AtlasBlock {
   gridRows?: number
   gridCols?: number
   ghost?: boolean
+  /** For the token tile row: how many sequence columns each tile covers. */
+  tileSpans?: number[]
 }
 
 export type FlowKind = 'matmul' | 'map' | 'add' | 'attn' | 'context' | 'lookup' | 'focus'
@@ -161,7 +163,22 @@ export interface AtlasStream {
   stages: string[]
 }
 
+export interface AtlasSection {
+  id: string
+  title: string
+  subtitle: string
+  x: number
+  top: number
+  bottom: number
+  z: number
+  color: string
+}
+
 export interface AtlasLayout {
+  /** Label / token id for every text-sequence column (image tokens included for VLMs). */
+  columnLabels: string[]
+  columnTokenIds: number[]
+  sections: AtlasSection[]
   blocks: AtlasBlock[]
   blockById: Map<string, AtlasBlock>
   flows: Map<string, AtlasFlow>
@@ -243,6 +260,7 @@ interface BlockArgs {
   gridRows?: number
   gridCols?: number
   ghost?: boolean
+  tileSpans?: number[]
 }
 
 class AtlasBuilder {
@@ -252,7 +270,12 @@ class AtlasBuilder {
   arrows: AtlasArrow[] = []
   texts: AtlasText[] = []
   streams: AtlasStream[] = []
+  sectionDefs: Array<{ id: string; title: string; subtitle: string; ids: string[]; color: string }> = []
   private seed = 1
+
+  section(id: string, title: string, subtitle: string, ids: string[], color = '#334155'): void {
+    if (ids.length) this.sectionDefs.push({ id, title, subtitle, ids, color })
+  }
 
   mk(a: BlockArgs): AtlasBlock {
     const d = a.d ?? SHEET
@@ -293,6 +316,7 @@ class AtlasBuilder {
       gridRows: a.gridRows,
       gridCols: a.gridCols,
       ghost: a.ghost,
+      tileSpans: a.tileSpans,
     }
     this.blocks.push(blk)
     this.blockById.set(blk.id, blk)
@@ -395,7 +419,7 @@ function visionStageKey(name: string): string {
   return map[name] ?? `vision_${name}`
 }
 
-function textLayerCfg(spec: ArchSpec, T: number, layer: number, opts: AtlasOptions): LayerCfg {
+function textLayerCfg(spec: ArchSpec, T: number, layer: number, opts: AtlasOptions, prefixLen = 0): LayerCfg {
   const attn = spec.attention ?? null
   const H = spec.hidden_size
   const nh = Math.max(1, attn?.num_heads ?? 1)
@@ -410,7 +434,7 @@ function textLayerCfg(spec: ArchSpec, T: number, layer: number, opts: AtlasOptio
   let maskParam = 0
   if (spec.modality === 'vlm' && spec.fusion?.image_token_bidirectional) {
     mask = MASK.prefix
-    maskParam = Math.max(1, Math.floor(T / 2))
+    maskParam = Math.max(1, prefixLen || Math.floor(T / 2))
   } else if (attn?.sliding_window) {
     const lt = spec.layer_types?.[layer]
     if (!lt || lt === 'sliding_attention') {
@@ -497,6 +521,7 @@ interface ColumnState {
   b: AtlasBuilder
   WT: number
   tokenLabels: string[]
+  stream: 'text' | 'vision'
 }
 
 function sectionHeader(b: AtlasBuilder, id: string, title: string, subtitle: string | null, x: number, y: number, stages: string[]): void {
@@ -726,7 +751,7 @@ function buildDetailedLayer(
           id: `${hp}tag`,
           text: `Head ${h}`,
           x: vecR - WT + ox,
-          y: yA + oy + 1.3,
+          y: yA + oy + 1.4 + h * 1.35,
           z: oz + 0.5,
           size: 1.0,
           weight: 750,
@@ -743,8 +768,8 @@ function buildDetailedLayer(
         b.text({
           id: `${hp}tag`,
           text: `Head 0 of ${cfg.nh}`,
-          x: wR - fH,
-          y: yA + 1.6,
+          x: vecR - WT,
+          y: yA + 1.4,
           z: oz + 0.5,
           size: 1.05,
           weight: 700,
@@ -1351,6 +1376,13 @@ function buildLayerStack(
     }
   }
   if (globalStage) b.flow(globalStage, 'focus', [], condensedIds)
+  const word = st.stream === 'vision' ? 'Vision layer' : 'Layer'
+  const words = st.stream === 'vision' ? 'vision layers' : 'layers'
+  const before = condensedIds.filter(id => (b.blockById.get(id)?.layer ?? 0) < selected)
+  const after = condensedIds.filter(id => (b.blockById.get(id)?.layer ?? 0) > selected)
+  if (before.length) b.section(`${st.stream}_stack_before`, `${word}s 0-${selected - 1}`, `${selected} ${words}, same structure`, before)
+  b.section(`${st.stream}_opened`, `${word} ${selected} of ${numLayers}${detailed ? ' (opened)' : ''}`, detailed ? 'norm, attention, MLP in detail' : 'attention + MLP', opened, '#0369a1')
+  if (after.length) b.section(`${st.stream}_stack_after`, `${word}s ${selected + 1}-${numLayers - 1}`, `${numLayers - selected - 1} more ${words}, same structure, own weights`, after)
   return { bottom: y, residOut: res, openedIds: opened }
 }
 
@@ -1358,12 +1390,31 @@ function buildLayerStack(
  * Embedding / output sections
  * ---------------------------------------------------------------------------------------------- */
 
-function buildTextInput(st: ColumnState, spec: ArchSpec, tokens: Array<{ text: string; tokenId: number }>, T: number, top: number) {
+function buildTextInput(
+  st: ColumnState,
+  spec: ArchSpec,
+  tokens: Array<{ text: string; tokenId: number }>,
+  spans: number[],
+  T: number,
+  top: number,
+  imageTokens: number,
+) {
   const { b, WT } = st
   const H = spec.hidden_size
   const V = spec.vocab_size ?? 32000
   const fH = featLen(H)
-  sectionHeader(b, 'emb_hdr', 'Input and embedding', `"${tokens.map(t => t.text).join('')}" -> ${T} tokens -> ${T} vectors of ${fmtNum(H)} numbers`, WT / 2 + 4, top + 0.4, ['input_tokens', 'embed_tokens'])
+  const textOnly = tokens.slice(imageTokens > 0 ? 1 : 0)
+  sectionHeader(
+    b,
+    'emb_hdr',
+    'Input and embedding',
+    imageTokens > 0
+      ? `${imageTokens} image tokens + "${textOnly.map(t => t.text).join('')}" (${textOnly.length} text tokens) -> ${T} vectors of ${fmtNum(H)}`
+      : `"${tokens.map(t => t.text).join('')}" -> ${T} tokens -> ${T} vectors of ${fmtNum(H)} numbers`,
+    WT / 2 + 4,
+    top + 0.4,
+    ['input_tokens', 'embed_tokens'],
+  )
   const tiles = b.mk({
     id: 'tokens_row',
     name: 'Input tokens',
@@ -1371,14 +1422,15 @@ function buildTextInput(st: ColumnState, spec: ArchSpec, tokens: Array<{ text: s
     role: 'io',
     render: 'tokens',
     xc: 0,
-    w: T * 3.4,
+    w: tokens.length * 3.4,
     top: top - 3.2,
     h: 3.4 * (264 / 220),
     d: 0.5,
-    cells: [T, 1, 1],
-    shape: `[${T}] text pieces`,
+    cells: [tokens.length, 1, 1],
+    shape: imageTokens > 0 ? `[${imageTokens} image + ${textOnly.length} text]` : `[${T}] text pieces`,
     stream: 'text',
     tokens,
+    tileSpans: spans,
     label: null,
   })
   const ids = b.mk({
@@ -1835,6 +1887,9 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
 
   const hasVision = Boolean(spec.vision) && (spec.modality === 'vision' || spec.modality === 'vlm')
   let projOut: AtlasBlock | null = null
+  let imageTokens = 0
+  let columnLabels: string[] = tokens.map(t => t.text)
+  let columnTokenIds: number[] = tokens.map(t => t.tokenId)
 
   if (hasVision && spec.vision) {
     const grid: VisionPatchGrid =
@@ -1854,36 +1909,55 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
         temporalPatchSize: spec.vision.temporal_patch_size,
       }
     const Tv = Math.max(1, grid.numPatches + (grid.hasCls ? 1 : 0) + (grid.numRegisters || 0))
-    const st: ColumnState = { b, WT: seqLen(Tv), tokenLabels: [] }
+    const st: ColumnState = { b, WT: seqLen(Tv), tokenLabels: [], stream: 'vision' }
+    const vinStart = b.blocks.length
     const vin = buildVisionInput(st, spec, grid, Tv, 0)
+    b.section('vision_input', 'Image -> patches', `${grid.rows}x${grid.cols} patches -> ${Tv} x ${fmtNum(spec.vision.hidden_size)}`, b.blocks.slice(vinStart).map(x => x.id), '#6337b3')
     heroIds.push('image', 'w_patch', 'v_resid0')
     const baseCfg = visionLayerCfg(spec, Tv, opts)!
     const nL = Math.max(1, spec.vision.num_layers)
     const sel = Math.max(0, Math.min(nL - 1, opts.selectedVisionLayer))
     const stack = buildLayerStack(st, nL, sel, vin.bottom - GAP_Y, vin.res0, detailed, () => baseCfg, 'vision_global_encoder')
     if (spec.modality === 'vision') heroIds.push(...stack.openedIds.slice(0, 18))
+    const voutStart = b.blocks.length
     const vout = buildVisionOutput(st, spec, Tv, stack.bottom - 1, stack.residOut, opts.visionPredictions ?? [])
+    b.section('vision_output', 'Vision output', spec.modality === 'vision' ? 'post-norm + classifier' : 'post-norm features', b.blocks.slice(voutStart).filter(x => x.render === 'tensor').map(x => x.id), '#6337b3')
+    if (spec.modality === 'vlm' && spec.projector && spec.fusion?.strategy !== 'cross_attention') {
+      imageTokens = Math.max(1, grid.mergedTokens || 1)
+    }
     if (spec.modality === 'vlm' && spec.projector) {
+      const pjStart = b.blocks.length
       const pj = buildProjector(st, spec, grid, Tv, vout.bottom - GAP_Y, vout.post)
+      b.section('projector', 'Projector', 'image features -> text space', b.blocks.slice(pjStart).map(x => x.id), '#a22e66')
       projOut = pj.out
     }
   }
 
   if (spec.modality !== 'vision') {
-    const T = tokens.length
-    const st: ColumnState = { b, WT: seqLen(T), tokenLabels: tokens.map(t => t.text) }
+    const T = imageTokens + tokens.length
+    const tiles = imageTokens > 0 ? [{ text: `<image> x${imageTokens}`, tokenId: spec.fusion?.image_token_index ?? 0 }, ...tokens] : tokens
+    const spans = imageTokens > 0 ? [imageTokens, ...tokens.map(() => 1)] : tokens.map(() => 1)
+    if (imageTokens > 0) {
+      columnLabels = [...Array.from({ length: imageTokens }, (_, i) => `image ${i}`), ...tokens.map(t => t.text)]
+      columnTokenIds = [...Array.from({ length: imageTokens }, () => spec.fusion?.image_token_index ?? 0), ...tokens.map(t => t.tokenId)]
+    }
+    const st: ColumnState = { b, WT: seqLen(T), tokenLabels: columnLabels, stream: 'text' }
     const startBlock = b.blocks.length
     const startArrow = b.arrows.length
     const startText = b.texts.length
     const startStream = b.streams.length
-    const tin = buildTextInput(st, spec, tokens, T, 0)
+    const tinStart = b.blocks.length
+    const tin = buildTextInput(st, spec, tiles, spans, T, 0, imageTokens)
+    b.section('text_input', 'Input + embedding', `${T} tokens -> ${T} x ${fmtNum(spec.hidden_size)}`, b.blocks.slice(tinStart).map(x => x.id), '#17714f')
     heroIds.push('tokens_row', 'token_ids', 'w_embed', 'resid0')
     const nL = Math.max(1, spec.num_layers)
     const sel = Math.max(0, Math.min(nL - 1, opts.selectedLayer))
-    const cfgFor = (l: number) => textLayerCfg(spec, T, l, opts)
+    const cfgFor = (l: number) => textLayerCfg(spec, T, l, opts, imageTokens)
     const stack = buildLayerStack(st, nL, sel, tin.bottom - GAP_Y, tin.res0, detailed, cfgFor, null)
     if (spec.modality !== 'vlm') heroIds.push(...stack.openedIds.slice(0, 18))
+    const toutStart = b.blocks.length
     buildTextOutput(st, spec, T, stack.bottom - 1, stack.residOut, opts.predictions ?? [])
+    b.section('text_output', 'Output head', `next-token scores over ${fmtNum(spec.vocab_size ?? 0)} words`, b.blocks.slice(toutStart).filter(x => x.render === 'tensor').map(x => x.id), '#9a5a0b')
 
     if (hasVision && projOut) {
       // Place the text column to the right of the vision column, starting where the projector ends.
@@ -1926,7 +2000,26 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
   }
   for (const t of b.texts) bounds.expandByPoint(new THREE.Vector3(t.x + t.text.length * t.size * 0.42, t.y, t.z))
 
+  const sections: AtlasSection[] = []
+  for (const def of b.sectionDefs) {
+    let top = -Infinity
+    let bottom = Infinity
+    let maxX = -Infinity
+    for (const id of def.ids) {
+      const blk = b.blockById.get(id)
+      if (!blk) continue
+      top = Math.max(top, blk.y + blk.dy / 2)
+      bottom = Math.min(bottom, blk.y - blk.dy / 2)
+      if (blk.render === 'tensor') maxX = Math.max(maxX, blk.x + blk.dx / 2)
+    }
+    if (!Number.isFinite(top) || !Number.isFinite(maxX)) continue
+    sections.push({ id: def.id, title: def.title, subtitle: def.subtitle, x: maxX + 30, top, bottom, z: 0, color: def.color })
+  }
+
   return {
+    columnLabels,
+    columnTokenIds,
+    sections,
     blocks: b.blocks,
     blockById: b.blockById,
     flows: b.flows,

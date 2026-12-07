@@ -16,6 +16,13 @@ interface NarrationCtx {
   grid: VisionPatchGrid | null
   layer: number
   visionLayer: number
+  /** Full decoder sequence length (VLMs include image tokens). */
+  seqLen?: number
+}
+
+function keyword(tokens: string[]): string {
+  const best = [...tokens].map(t => t.trim()).filter(Boolean).sort((a, b) => b.length - a.length)[0]
+  return best ? `"${best}"` : 'an earlier token'
 }
 
 const n = (v: number | null | undefined) => (typeof v === 'number' && Number.isFinite(v) ? v.toLocaleString('en-US') : '?')
@@ -28,6 +35,8 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
   const { spec } = ctx
   const H = spec.hidden_size
   const T = Math.max(1, ctx.tokens.length)
+  const S = Math.max(T, ctx.seqLen ?? T)
+  const imgTok = S - T
   const attn = spec.attention ?? null
   const nh = attn?.num_heads ?? 0
   const nkv = attn?.num_kv_heads ?? nh
@@ -71,7 +80,9 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
         headline: `Look up a ${n(H)}-number vector for every token`,
         body: [
           `The embedding table W_E has one learned row of ${n(H)} numbers for each of the ${n(V)} vocabulary entries. For each token, the model simply copies the row at its ID.`,
-          `Result: a ${T} x ${n(H)} matrix, one column per token. This is the start of the residual stream, the main "conveyor belt" that every later layer reads from and adds to.`,
+          imgTok > 0
+            ? `Result: a ${S} x ${n(H)} matrix: ${imgTok} columns are image tokens from the projector, ${T} are text tokens. This is the start of the residual stream, the "conveyor belt" every later layer reads from and adds to.`
+            : `Result: a ${T} x ${n(H)} matrix, one column per token. This is the start of the residual stream, the main "conveyor belt" that every later layer reads from and adds to.`,
           spec.positional === 'rope'
             ? 'Position is not added here; this model encodes position later by rotating queries and keys (RoPE).'
             : spec.positional === 'learned'
@@ -225,7 +236,7 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
         headline: 'Blend the values',
         body: [
           'Each token builds its output as a weighted average of the value vectors of the tokens it attends to, using its row of the softmax matrix as the weights.',
-          'This is how information from "France" can flow into the position that must predict the next word.',
+          `This is how information from an earlier word such as ${keyword(ctx.tokens)} can flow into the last position, the one that must predict the next word.`,
         ],
         legend: [
           { role: 'agg', text: 'Highlighted softmax row = weights for the current token.' },
