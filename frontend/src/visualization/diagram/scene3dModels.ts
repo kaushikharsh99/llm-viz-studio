@@ -310,19 +310,19 @@ void main() {
 
   // Camera distance fade matching bbycroft/llm-viz LOD attenuation
   float dist = distance(cameraPosition, vWorldPos);
-  float distT = clamp((dist - 14.0) / 64.0, 0.0, 1.0);
+  float distT = clamp((dist - 18.0) / 82.0, 0.0, 1.0);
 
   // Clean 3-face architectural shading (top brightest, front crisp, side sculptural)
-  float faceShade = absN.y * 1.08 + absN.z * 0.97 + absN.x * 0.87;
-  vec3 baseCol = mix(uDarkColor, uBaseColor, clamp(vUv.y * 0.35 + 0.55, 0.0, 1.0)) * faceShade;
+  float faceShade = absN.y * 1.10 + absN.z * 0.98 + absN.x * 0.85;
+  vec3 baseCol = mix(uDarkColor, uBaseColor, clamp(vUv.y * 0.28 + 0.62, 0.0, 1.0)) * faceShade;
 
   // Per-cell checkerboard parity softened smoothly with camera distance
   ivec2 cellInt = ivec2(floor(cellCoord));
   if (((cellInt.x + cellInt.y) & 1) == 0) {
-    baseCol *= mix(0.91, 1.0, distT);
+    baseCol *= mix(0.89, 1.0, distT);
   }
 
-  // Per-cell deterministic signed scalar circular dots (bbycroft blockRender.ts style, r = 0.31)
+  // Per-cell deterministic signed scalar circular dots (bbycroft blockRender.ts style, r = 0.32)
   vec2 cellIdx = vec2(cellInt);
   vec2 cellUv = fract(cellCoord);
   float h = fract(sin(dot(cellIdx + vec2(uSeed, uSeed * 0.71), vec2(127.1, 311.7))) * 43758.5453);
@@ -330,23 +330,24 @@ void main() {
 
   // Smooth activation wave modulation along active token/patch row
   float normRow = 1.0 - vUv.y;
-  float waveBand = uWaveRow >= 0.0 ? exp(-pow((normRow - uWaveRow) * 5.8, 2.0)) : 0.0;
-  float activeBoost = uIsActive * (0.22 + 0.78 * waveBand);
-  float modScalar = clamp(scalarVal + activeBoost * (0.42 * sin(cellIdx.x * 0.55 + uTime * 3.0)), -1.0, 1.0);
+  float waveBand = uWaveRow >= 0.0 ? exp(-pow((normRow - uWaveRow) * 6.0, 2.0)) : 0.0;
+  float activeBoost = uIsActive * (0.25 + 0.75 * waveBand);
+  float modScalar = clamp(scalarVal + activeBoost * (0.45 * sin(cellIdx.x * 0.55 + uTime * 3.2)), -1.0, 1.0);
 
-  // Screen-space derivative LOD fade for 1-cell grid and circular scalar dots
-  float lod1 = uShowFineGrid * (1.0 - smoothstep(0.32, 0.96, maxFw)) * (1.0 - distT * 0.55);
+  // Screen-space derivative LOD fade for 1-cell grid, subtle cell recess bevel, and circular scalar dots
+  float lod1 = uShowFineGrid * (1.0 - smoothstep(0.42, 1.15, maxFw)) * (1.0 - distT * 0.48);
   vec2 dDot = cellUv - 0.5;
   float dotDist = length(dDot);
-  float dotAa = max(0.03, maxFw * 0.55);
-  float dotMask = 1.0 - smoothstep(0.31 - dotAa, 0.31 + dotAa, dotDist);
-  vec3 cellBed = mix(baseCol, vec3(0.42, 0.46, 0.52), 0.18 * lod1);
-  vec3 zeroCol = mix(baseCol, vec3(0.50, 0.54, 0.60), 0.28);
+  float dotAa = max(0.03, maxFw * 0.5);
+  float dotMask = 1.0 - smoothstep(0.32 - dotAa, 0.32 + dotAa, dotDist);
+  float cellEdgeShade = smoothstep(0.0, 0.14, min(min(cellUv.x, 1.0 - cellUv.x), min(cellUv.y, 1.0 - cellUv.y)));
+  vec3 cellBed = mix(baseCol * (0.93 + 0.07 * cellEdgeShade), vec3(0.40, 0.44, 0.50), 0.16 * lod1);
+  vec3 zeroCol = mix(baseCol, vec3(0.48, 0.52, 0.58), 0.26);
   float valWeight = clamp(abs(modScalar), 0.0, 1.0);
   vec3 scalarTint = modScalar >= 0.0
     ? mix(zeroCol, uPosColor, valWeight)
     : mix(zeroCol, uNegColor, valWeight);
-  vec3 col = mix(cellBed, scalarTint, dotMask * lod1 * 0.90);
+  vec3 col = mix(cellBed, scalarTint, dotMask * lod1 * 0.92);
 
   // Active row luminous band across cell strip
   if (uIsActive > 0.5 && uWaveRow >= 0.0) {
@@ -471,7 +472,7 @@ export function createTensorShaderMaterial(
       uMaskMode: { value: opts?.maskMode ?? 0.0 },
       uWindowFrac: { value: opts?.windowFraction ?? 0.38 },
       uPrefixFrac: { value: opts?.prefixFraction ?? 0.35 },
-      uShowFineGrid: { value: (opts?.preset ?? 2) >= 2 ? 1.0 : 0.45 },
+      uShowFineGrid: { value: (opts?.preset ?? 2) >= 2 ? 1.0 : 0.75 },
       uTime: { value: 0.0 },
       uHoverUv: { value: new THREE.Vector2(-1, -1) },
       uHoverActive: { value: 0.0 },

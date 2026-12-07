@@ -85,7 +85,91 @@ interface FloatingLabelEntry {
   worldPos: THREE.Vector3
   title: string
   dimBadge: string | null
+  roleColor: string
   priority: number
+}
+
+interface StageWalkthroughGuide {
+  summary: string
+  flowPills: Array<{ text: string; bg: string; fg: string }>
+}
+
+function describeFlowStageGuide(stage: FlowStage): StageWalkthroughGuide {
+  const kind = stage.animationKind
+  const pill = (text: string, role: 'act' | 'w' | 'agg' | 'vis' | 'adp') => {
+    if (role === 'w') return { text, bg: '#e0e7ff', fg: '#3730a3' }
+    if (role === 'act') return { text, bg: '#d1fae5', fg: '#065f46' }
+    if (role === 'agg') return { text, bg: '#fef3c7', fg: '#92400e' }
+    if (role === 'vis') return { text, bg: '#ede9fe', fg: '#5b21b6' }
+    return { text, bg: '#fce7f3', fg: '#9d174d' }
+  }
+  switch (kind) {
+    case 'tokens':
+      return {
+        summary: 'Splits your prompt into integer token IDs. Each column in the model corresponds to one token position.',
+        flowPills: [pill('Text', 'act'), pill('Tokenizer', 'agg'), pill('Token IDs [S]', 'act')],
+      }
+    case 'embed':
+      return {
+        summary: 'Looks up each token ID as a row in the learned Embedding matrix, turning integers into dense float vectors.',
+        flowPills: [pill('Token IDs', 'act'), pill('W_embed [V x H]', 'w'), pill('Residual [S, H]', 'act')],
+      }
+    case 'patchify':
+      return {
+        summary: 'Slices the RGB image into non-overlapping patches and projects each patch into a vision embedding vector.',
+        flowPills: [pill('RGB Image', 'vis'), pill('Conv Patchify', 'w'), pill('Patch Tokens', 'vis')],
+      }
+    case 'norm':
+      return {
+        summary: 'Normalizes each token vector to stable variance and rescales by learned gamma weights before the next layer.',
+        flowPills: [pill('Residual [S, H]', 'act'), pill('RMS / LayerNorm', 'agg'), pill('Normalized [S, H]', 'act')],
+      }
+    case 'qkv':
+      return {
+        summary: 'Multiplies each token by learned Q, K, and V weight matrices across parallel attention heads.',
+        flowPills: [pill('X [S, H]', 'act'), pill('W_Q / W_K / W_V', 'w'), pill('Heads [H, S, d]', 'act')],
+      }
+    case 'rope':
+      return {
+        summary: 'Rotates pairs of Q and K dimensions by position-dependent angles so attention encodes relative distance.',
+        flowPills: [pill('Q, K', 'act'), pill('RoPE Phase', 'vis'), pill('Rotated Q, K', 'act')],
+      }
+    case 'softmax':
+      return {
+        summary: 'Computes Q dot K similarity scores, applies the attention mask, normalizes rows to probabilities, and mixes V.',
+        flowPills: [pill('Q dot K^T', 'agg'), pill('Mask + Softmax', 'agg'), pill('Weighted V', 'act')],
+      }
+    case 'swiglu':
+      return {
+        summary: 'Expands each token independently into a wider hidden space, applies a smooth nonlinear gate, and projects back.',
+        flowPills: [pill('X [S, H]', 'act'), pill('Gate / Up MLP', 'w'), pill('Down Proj [S, H]', 'act')],
+      }
+    case 'moe':
+      return {
+        summary: 'A router scores every expert per token and sends each token only through its top-k active expert FFNs.',
+        flowPills: [pill('Router Gate', 'agg'), pill('Top-k Experts', 'w'), pill('Weighted Sum', 'act')],
+      }
+    case 'merger':
+      return {
+        summary: 'Compresses spatial groups of vision patch tokens and projects them into the text decoder hidden dimension.',
+        flowPills: [pill('Vision Tokens', 'vis'), pill('Spatial Merger', 'adp'), pill('Text Space', 'act')],
+      }
+    case 'residual':
+      return {
+        summary: 'Adds the layer update directly back onto the bypass residual stream so gradients and features flow cleanly.',
+        flowPills: [pill('Bypass Stream', 'act'), pill('+ Layer Delta', 'agg'), pill('Updated Residual', 'act')],
+      }
+    case 'logits':
+      return {
+        summary: 'Projects the final hidden vector across the entire vocabulary to produce next-token probabilities.',
+        flowPills: [pill('Final Hidden', 'act'), pill('LM Head [V x H]', 'w'), pill('Next Token Prob', 'act')],
+      }
+    default:
+      return {
+        summary: stage.subtitle || 'Transforms the active tensor representation along the forward pass.',
+        flowPills: [pill('Input Tensor', 'act'), pill('Layer Op', 'w'), pill('Output Tensor', 'act')],
+      }
+  }
 }
 
 interface AnimatedConduit {
@@ -592,20 +676,20 @@ export function Scene3DCanvas({
       box.getCenter(center)
       box.getSize(boxSize)
 
-      const radius = Math.max(2.8, boxSize.length() * 0.46)
+      const radius = Math.max(2.6, boxSize.length() * 0.44)
       const dist = opts?.zoomClose
-        ? Math.max(7.2, Math.min(18, radius * 1.55))
-        : Math.max(9.0, Math.min(22, radius * 1.72))
-      // Readable, balanced 3/4 isometric angle showing front, top, and side faces + conduits
-      const offset = new THREE.Vector3(dist * 0.68, dist * 0.44, dist * 0.86)
+        ? Math.max(7.0, Math.min(17.5, radius * 1.48))
+        : Math.max(8.8, Math.min(21, radius * 1.65))
+      // Crisp front-3/4 elevated angle showing front matrix faces, top faces, and Z-stacked heads
+      const offset = new THREE.Vector3(dist * 0.42, dist * 0.36, dist * 0.92)
       // Pan camera look-at slightly left and down in view space so hero cluster sits
-      // clear of both the top-left stage HUD card and bottom-left role legend pill.
+      // clear of both the top-left walkthrough guide card and bottom-left role legend pill.
       const viewForward = offset.clone().negate().normalize()
       const viewRight = new THREE.Vector3().crossVectors(viewForward, new THREE.Vector3(0, 1, 0)).normalize()
       const viewUp = new THREE.Vector3().crossVectors(viewRight, viewForward).normalize()
       const hudClearShift = viewRight
-        .multiplyScalar(-dist * 0.14)
-        .add(viewUp.multiplyScalar(-dist * 0.05))
+        .multiplyScalar(-dist * 0.16)
+        .add(viewUp.multiplyScalar(-dist * 0.04))
       const lookCenter = center.clone().add(hudClearShift)
       const goalPos = lookCenter.clone().add(offset)
       if (opts?.immediate) {
@@ -1103,11 +1187,13 @@ export function Scene3DCanvas({
       }
 
       if (isKeyKind || node.id === selectedNodeId) {
+        const rolePalette = ROLE_PALETTES[classifyExtendedRole(node)]
         floatingLabels.push({
           nodeId: node.id,
-          worldPos: pos.clone().add(new THREE.Vector3(dims.width * 0.52, 0.25, 0)),
+          worldPos: pos.clone().add(new THREE.Vector3(0, dims.height * 0.5 + 0.62, 0)),
           title: node.label.replace(/\s*\([a-z0-9_]+\)$/i, ''),
           dimBadge: buildFloatingDimBadge(node, spec, preset, selectedLayer, selectedVisionLayer),
+          roleColor: rolePalette.base,
           priority: node.id === selectedNodeId ? 10 : isKeyKind ? 3 : 1,
         })
       }
@@ -1312,13 +1398,13 @@ export function Scene3DCanvas({
     const aspect = Math.max(0.5, initW / initH)
     const tanHalfV = Math.tan(fovRad * 0.5)
     const tanHalfH = tanHalfV * aspect
-    const fitV = (size.y * 0.55) / Math.max(0.15, tanHalfV)
-    const fitH = (size.x * 0.58) / Math.max(0.15, tanHalfH)
-    const fitDist = Math.max(24, Math.max(fitV, fitH) * 1.18 + size.z * 0.55)
-    const camDir = new THREE.Vector3(0.46, 0.26, 0.85).normalize()
+    const fitV = (size.y * 0.54) / Math.max(0.15, tanHalfV)
+    const fitH = (size.x * 0.56) / Math.max(0.15, tanHalfH)
+    const fitDist = Math.max(23, Math.max(fitV, fitH) * 1.16 + size.z * 0.52)
+    const camDir = new THREE.Vector3(0.34, 0.30, 0.89).normalize()
     const viewForward = camDir.clone().negate()
     const viewRight = new THREE.Vector3().crossVectors(viewForward, new THREE.Vector3(0, 1, 0)).normalize()
-    const defaultTarget = center.clone().add(viewRight.multiplyScalar(-fitDist * 0.05))
+    const defaultTarget = center.clone().add(viewRight.multiplyScalar(-fitDist * 0.06))
     const defaultPos = defaultTarget.clone().add(camDir.multiplyScalar(fitDist))
     camera.position.copy(defaultPos)
     controls.target.copy(defaultTarget)
@@ -1512,6 +1598,10 @@ export function Scene3DCanvas({
       for (const entry of floatingLabels) {
         const chip = document.createElement('div')
         chip.className = 'scene3d-hud-chip'
+        const dot = document.createElement('span')
+        dot.className = 'scene3d-hud-dot'
+        dot.style.background = entry.roleColor
+        chip.appendChild(dot)
         const titleSpan = document.createElement('span')
         titleSpan.className = 'scene3d-hud-title'
         titleSpan.textContent = entry.title
@@ -1690,7 +1780,7 @@ export function Scene3DCanvas({
             continue
           }
 
-          const box = { x1: sx - 4, y1: sy - 14, x2: sx + 150, y2: sy + 16 }
+          const box = { x1: sx - 82, y1: sy - 28, x2: sx + 82, y2: sy + 4 }
           const overlaps = placedRects.some(
             r => !(box.x2 < r.x1 || box.x1 > r.x2 || box.y2 < r.y1 || box.y1 > r.y2),
           )
@@ -1702,7 +1792,7 @@ export function Scene3DCanvas({
           placedRects.push(box)
           shownCount += 1
           chip.style.display = 'inline-flex'
-          chip.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0)`
+          chip.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`
           chip.classList.toggle('is-active', stageTargetSet.has(entry.nodeId))
           chip.classList.toggle('is-selected', entry.nodeId === curSelected)
         }
@@ -1796,67 +1886,106 @@ export function Scene3DCanvas({
         }}
       />
 
-      {/* Active Flow Stage Telemetry HUD (Light Frosted Glass) */}
-      {activeStage && (
-        <div
-          ref={stageHudRef}
-          className="scene3d-stage-hud"
-          style={{
-            position: 'absolute',
-            top: 12,
-            left: 12,
-            maxWidth: 410,
-            padding: '10px 14px',
-            borderRadius: 10,
-            background: 'rgba(255, 255, 255, 0.94)',
-            border: '1px solid #cbd5e1',
-            boxShadow: '0 8px 20px rgba(15, 23, 42, 0.08)',
-            backdropFilter: 'blur(8px)',
-            color: '#0f172a',
-            pointerEvents: 'none',
-            fontSize: 12,
-            zIndex: 10,
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            <span
+      {/* Active Flow Stage 3D Guided Walkthrough Card (Light Frosted Glass) */}
+      {activeStage && (() => {
+        const guide = describeFlowStageGuide(activeStage)
+        const totalStages = Math.max(1, flowTimeline.length)
+        const stepPct = Math.round(((activeStageIndex + 1) / totalStages) * 100)
+        return (
+          <div
+            ref={stageHudRef}
+            className="scene3d-stage-hud"
+            style={{
+              position: 'absolute',
+              top: 12,
+              left: 12,
+              maxWidth: 360,
+              padding: '11px 14px',
+              borderRadius: 10,
+              background: 'rgba(255, 255, 255, 0.95)',
+              border: '1px solid #cbd5e1',
+              boxShadow: '0 8px 22px rgba(15, 23, 42, 0.08)',
+              backdropFilter: 'blur(8px)',
+              color: '#0f172a',
+              pointerEvents: 'none',
+              fontSize: 12,
+              zIndex: 10,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
+                <span
+                  style={{
+                    padding: '2px 7px',
+                    borderRadius: 4,
+                    fontSize: 10,
+                    fontWeight: 700,
+                    letterSpacing: '0.04em',
+                    textTransform: 'uppercase',
+                    background: '#e0f2fe',
+                    color: '#0369a1',
+                    flexShrink: 0,
+                  }}
+                >
+                  {activeStage.role}
+                </span>
+                <strong style={{ fontSize: 13, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {activeStage.title}
+                </strong>
+              </div>
+              <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 10.5, color: '#64748b', fontWeight: 600, flexShrink: 0 }}>
+                {activeStageIndex + 1}/{totalStages}
+              </span>
+            </div>
+            <div style={{ height: 3, borderRadius: 2, background: '#e2e8f0', overflow: 'hidden', marginBottom: 8 }}>
+              <div style={{ width: `${stepPct}%`, height: '100%', background: '#0284c7', transition: 'width 0.2s ease' }} />
+            </div>
+            <div style={{ color: '#334155', lineHeight: 1.42, marginBottom: 7, fontSize: 11.5 }}>
+              {guide.summary}
+            </div>
+            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginBottom: 7 }}>
+              {guide.flowPills.map((p, idx) => (
+                <span key={p.text} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <span
+                    style={{
+                      padding: '2px 6px',
+                      borderRadius: 4,
+                      fontSize: 10,
+                      fontWeight: 700,
+                      background: p.bg,
+                      color: p.fg,
+                    }}
+                  >
+                    {p.text}
+                  </span>
+                  {idx < guide.flowPills.length - 1 && (
+                    <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>{'->'}</span>
+                  )}
+                </span>
+              ))}
+            </div>
+            <div
               style={{
-                padding: '2px 7px',
-                borderRadius: 4,
-                fontSize: 10,
-                fontWeight: 700,
-                letterSpacing: '0.04em',
-                textTransform: 'uppercase',
-                background: '#e0f2fe',
-                color: '#0369a1',
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontSize: 10.5,
+                color: '#047857',
+                marginBottom: 2,
               }}
             >
-              {activeStage.role}
-            </span>
-            <strong style={{ fontSize: 13, color: '#0f172a' }}>{activeStage.title}</strong>
+              {activeStage.formula}
+            </div>
+            <div
+              style={{
+                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+                fontSize: 10.5,
+                color: '#475569',
+              }}
+            >
+              Shape: {activeStage.tensorShape}
+            </div>
           </div>
-          <div style={{ color: '#475569', marginBottom: 4 }}>{activeStage.subtitle}</div>
-          <div
-            style={{
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              fontSize: 11,
-              color: '#047857',
-              marginBottom: 2,
-            }}
-          >
-            {activeStage.formula}
-          </div>
-          <div
-            style={{
-              fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-              fontSize: 11,
-              color: '#334155',
-            }}
-          >
-            Shape: {activeStage.tensorShape}
-          </div>
-        </div>
-      )}
+        )
+      })()}
 
       {/* Compact Light Studio Role Legend */}
       <div
@@ -2002,17 +2131,23 @@ export function Scene3DCanvas({
           display: inline-flex;
           align-items: center;
           gap: 6px;
-          padding: 3px 8px;
-          border-radius: 5px;
-          background: rgba(255, 255, 255, 0.94);
+          padding: 3px 9px;
+          border-radius: 6px;
+          background: rgba(255, 255, 255, 0.95);
           border: 1px solid #cbd5e1;
-          box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
+          box-shadow: 0 3px 8px rgba(15, 23, 42, 0.09);
           color: #0f172a;
           font-size: 11px;
           font-weight: 600;
           white-space: nowrap;
           backdrop-filter: blur(4px);
           transition: border-color 0.15s ease, background 0.15s ease;
+        }
+        .scene3d-hud-dot {
+          width: 7px;
+          height: 7px;
+          border-radius: 2px;
+          flex-shrink: 0;
         }
         .scene3d-hud-chip.is-active {
           border-color: #0284c7;
