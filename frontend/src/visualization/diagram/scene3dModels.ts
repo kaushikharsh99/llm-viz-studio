@@ -31,76 +31,76 @@ export interface RolePalette {
 
 export const ROLE_PALETTES: Record<ExtendedRole, RolePalette> = {
   weights: {
-    base: '#6366f1',
+    base: '#5b6ee1',
     highlight: '#4f46e5',
-    dark: '#4338ca',
+    dark: '#4353c4',
     emissive: '#4338ca',
-    edge: '#1e293b',
-    posScalar: '#7dd3fc',
-    negScalar: '#fb923c',
+    edge: '#334155',
+    posScalar: '#c7d2fe',
+    negScalar: '#1e293b',
   },
   activation: {
-    base: '#22c55e',
-    highlight: '#10b981',
-    dark: '#16a34a',
-    emissive: '#15803d',
-    edge: '#1e293b',
-    posScalar: '#bbf7d0',
-    negScalar: '#facc15',
+    base: '#2bb68c',
+    highlight: '#059669',
+    dark: '#1f9270',
+    emissive: '#047857',
+    edge: '#334155',
+    posScalar: '#d1fae5',
+    negScalar: '#1e293b',
   },
   aggregate: {
-    base: '#f59e0b',
+    base: '#e5a44d',
     highlight: '#d97706',
-    dark: '#d97706',
+    dark: '#c7822a',
     emissive: '#b45309',
-    edge: '#1e293b',
-    posScalar: '#fef08a',
-    negScalar: '#ea580c',
+    edge: '#334155',
+    posScalar: '#fef3c7',
+    negScalar: '#7c2d12',
   },
   vision: {
-    base: '#a855f7',
+    base: '#8b63d9',
     highlight: '#7c3aed',
-    dark: '#7e22ce',
+    dark: '#6d45bd',
     emissive: '#6d28d9',
-    edge: '#1e293b',
-    posScalar: '#e9d5ff',
-    negScalar: '#f472b6',
+    edge: '#334155',
+    posScalar: '#ede9fe',
+    negScalar: '#3b0764',
   },
   adapter: {
-    base: '#ec4899',
+    base: '#d95692',
     highlight: '#be185d',
-    dark: '#db2777',
+    dark: '#b83c75',
     emissive: '#9d174d',
-    edge: '#1e293b',
-    posScalar: '#fbcfe8',
-    negScalar: '#fb923c',
+    edge: '#334155',
+    posScalar: '#fce7f3',
+    negScalar: '#500724',
   },
   input: {
     base: '#3b82f6',
     highlight: '#1d4ed8',
     dark: '#2563eb',
     emissive: '#1e40af',
-    edge: '#1e293b',
-    posScalar: '#bae6fd',
-    negScalar: '#fde047',
+    edge: '#334155',
+    posScalar: '#dbeafe',
+    negScalar: '#1e3a8a',
   },
   tokenizer: {
-    base: '#06b6d4',
+    base: '#0891b2',
     highlight: '#0e7490',
-    dark: '#0891b2',
-    emissive: '#0e7490',
-    edge: '#1e293b',
-    posScalar: '#a5f3fc',
-    negScalar: '#fb923c',
+    dark: '#0e7490',
+    emissive: '#155e75',
+    edge: '#334155',
+    posScalar: '#cffafe',
+    negScalar: '#164e63',
   },
   output: {
     base: '#10b981',
     highlight: '#047857',
     dark: '#059669',
     emissive: '#047857',
-    edge: '#1e293b',
-    posScalar: '#a7f3d0',
-    negScalar: '#f97316',
+    edge: '#334155',
+    posScalar: '#d1fae5',
+    negScalar: '#064e3b',
   },
 }
 
@@ -216,6 +216,10 @@ export interface SceneModelAnimHandle {
   updateVisionGrid?: (grid: VisionGridDisplay) => void
   setHoverCell?: (row: number, col: number) => void
   clearHoverCell?: () => void
+  setTensorHoverUv?: (u: number, v: number) => void
+  clearTensorHoverUv?: () => void
+  setDependencyBand?: (axis: 0 | 1, normPos: number, intensity: number) => void
+  clearDependencyBand?: () => void
 }
 
 function makeCanvas(w: number, h: number): HTMLCanvasElement | null {
@@ -272,8 +276,13 @@ uniform float uIsActive;
 uniform float uIsSelected;
 uniform float uDimMix;
 uniform float uMaskMode;
+uniform float uWindowFrac;
+uniform float uPrefixFrac;
 uniform float uShowFineGrid;
 uniform float uTime;
+uniform vec2 uHoverUv;
+uniform float uHoverActive;
+uniform vec3 uDepBand;
 
 out vec4 fragColor;
 
@@ -301,19 +310,19 @@ void main() {
 
   // Camera distance fade matching bbycroft/llm-viz LOD attenuation
   float dist = distance(cameraPosition, vWorldPos);
-  float distT = clamp((dist - 16.0) / 68.0, 0.0, 1.0);
+  float distT = clamp((dist - 14.0) / 64.0, 0.0, 1.0);
 
-  // Directional architectural lighting across top, front, and side faces (in linear color)
-  float faceShade = absN.y * 1.12 + absN.z * 0.96 + absN.x * 0.88;
-  vec3 baseCol = mix(uDarkColor, uBaseColor, clamp(vUv.y * 0.55 + 0.42, 0.0, 1.0)) * faceShade;
+  // Clean 3-face architectural shading (top brightest, front crisp, side sculptural)
+  float faceShade = absN.y * 1.08 + absN.z * 0.97 + absN.x * 0.87;
+  vec3 baseCol = mix(uDarkColor, uBaseColor, clamp(vUv.y * 0.35 + 0.55, 0.0, 1.0)) * faceShade;
 
   // Per-cell checkerboard parity softened smoothly with camera distance
   ivec2 cellInt = ivec2(floor(cellCoord));
   if (((cellInt.x + cellInt.y) & 1) == 0) {
-    baseCol *= mix(0.88, 1.0, distT);
+    baseCol *= mix(0.91, 1.0, distT);
   }
 
-  // Per-cell deterministic signed scalar cylindrical dots (r = 0.34, r^2 = 0.1156)
+  // Per-cell deterministic signed scalar circular dots (bbycroft blockRender.ts style, r = 0.31)
   vec2 cellIdx = vec2(cellInt);
   vec2 cellUv = fract(cellCoord);
   float h = fract(sin(dot(cellIdx + vec2(uSeed, uSeed * 0.71), vec2(127.1, 311.7))) * 43758.5453);
@@ -321,76 +330,104 @@ void main() {
 
   // Smooth activation wave modulation along active token/patch row
   float normRow = 1.0 - vUv.y;
-  float waveBand = exp(-pow((normRow - uWaveRow) * 5.2, 2.0));
-  float activeBoost = uIsActive * (0.28 + 0.72 * waveBand);
-  float modScalar = clamp(scalarVal + activeBoost * (0.45 * sin(cellIdx.x * 0.55 + uTime * 3.0)), -1.0, 1.0);
+  float waveBand = uWaveRow >= 0.0 ? exp(-pow((normRow - uWaveRow) * 5.8, 2.0)) : 0.0;
+  float activeBoost = uIsActive * (0.22 + 0.78 * waveBand);
+  float modScalar = clamp(scalarVal + activeBoost * (0.42 * sin(cellIdx.x * 0.55 + uTime * 3.0)), -1.0, 1.0);
 
   // Screen-space derivative LOD fade for 1-cell grid and circular scalar dots
-  float lod1 = uShowFineGrid * (1.0 - smoothstep(0.38, 1.05, maxFw)) * (1.0 - distT * 0.65);
+  float lod1 = uShowFineGrid * (1.0 - smoothstep(0.32, 0.96, maxFw)) * (1.0 - distT * 0.55);
   vec2 dDot = cellUv - 0.5;
-  float dotMask = 1.0 - smoothstep(0.095, 0.135, dot(dDot, dDot));
-  vec3 zeroCol = mix(baseCol, vec3(0.45, 0.50, 0.58), 0.25);
+  float dotDist = length(dDot);
+  float dotAa = max(0.03, maxFw * 0.55);
+  float dotMask = 1.0 - smoothstep(0.31 - dotAa, 0.31 + dotAa, dotDist);
+  vec3 cellBed = mix(baseCol, vec3(0.42, 0.46, 0.52), 0.18 * lod1);
+  vec3 zeroCol = mix(baseCol, vec3(0.50, 0.54, 0.60), 0.28);
   float valWeight = clamp(abs(modScalar), 0.0, 1.0);
   vec3 scalarTint = modScalar >= 0.0
     ? mix(zeroCol, uPosColor, valWeight)
     : mix(zeroCol, uNegColor, valWeight);
-  vec3 col = mix(baseCol, scalarTint, dotMask * lod1 * 0.88);
+  vec3 col = mix(cellBed, scalarTint, dotMask * lod1 * 0.90);
 
   // Active row luminous band across cell strip
-  if (uIsActive > 0.5) {
-    col = mix(col, uPosColor, waveBand * 0.28);
+  if (uIsActive > 0.5 && uWaveRow >= 0.0) {
+    col = mix(col, uPosColor, waveBand * 0.30);
   }
 
-  // Causal / Sliding-Window lower-triangular architectural hatch on attention score slabs
+  // Dot-product / cell-dependency band highlight (axis 0 = row, axis 1 = col)
+  if (uDepBand.z > 0.01 && uDepBand.y >= 0.0) {
+    float bandCoord = uDepBand.x < 0.5 ? normRow : vUv.x;
+    float bandDist = abs(bandCoord - uDepBand.y);
+    float bandMask = 1.0 - smoothstep(0.025, 0.075, bandDist);
+    col = mix(col, vec3(0.98, 0.92, 0.62), bandMask * uDepBand.z * 0.42);
+  }
+
+  // Interactive cell-hover crosshair + hovered cell highlight (bbycroft Interaction.ts style)
+  if (uHoverActive > 0.5 && uHoverUv.x >= 0.0 && uHoverUv.y >= 0.0) {
+    vec2 hoverCell = floor(uHoverUv * faceCells);
+    vec2 dCell = abs(cellIdx - hoverCell);
+    float inRow = 1.0 - step(0.5, dCell.y);
+    float inCol = 1.0 - step(0.5, dCell.x);
+    float isHoveredCell = inRow * inCol;
+    float isAxis = max(inRow, inCol) * (1.0 - isHoveredCell);
+    col = mix(col, vec3(0.95, 0.98, 1.0), isAxis * 0.26);
+    col = mix(col, vec3(1.0, 0.86, 0.25), isHoveredCell * 0.68);
+  }
+
+  // Accurate all-modality attention masks (0=bidir, 1=causal, 2=sliding, 3=windowed_vision, 4=prefix_bidir, 5=cross)
   if (uMaskMode > 0.5 && (absN.y > 0.5 || absN.z > 0.5)) {
     float cNorm = vUv.x;
     float rNorm = 1.0 - vUv.y;
     bool isMasked = false;
     if (uMaskMode < 1.5) {
-      isMasked = cNorm > rNorm + 0.02;
+      isMasked = cNorm > rNorm + 0.015;
     } else if (uMaskMode < 2.5) {
-      isMasked = (cNorm > rNorm + 0.02) || (rNorm - cNorm > 0.36);
+      isMasked = (cNorm > rNorm + 0.015) || ((rNorm - cNorm) > uWindowFrac);
+    } else if (uMaskMode < 3.5) {
+      isMasked = floor(rNorm * 3.0) != floor(cNorm * 3.0);
+    } else if (uMaskMode < 4.5) {
+      bool inPrefix = (rNorm < uPrefixFrac) && (cNorm < uPrefixFrac);
+      isMasked = !inPrefix && (cNorm > rNorm + 0.015);
     }
     if (isMasked) {
-      float hatch = step(0.55, fract((cellCoord.x + cellCoord.y) * 0.45));
-      col = mix(vec3(0.76, 0.81, 0.89), vec3(0.58, 0.65, 0.76), hatch);
+      float hatch = step(0.58, fract((cellCoord.x + cellCoord.y) * 0.45));
+      col = mix(vec3(0.80, 0.84, 0.90), vec3(0.66, 0.72, 0.80), hatch);
     }
   }
 
-  // Zoom-adaptive multi-scale 1 / 16 / 256 grid dividers (bbycroft/llm-viz blockRender.ts)
+  // Zoom-adaptive multi-scale 1 / 16 / 256 / 4096 grid dividers (bbycroft/llm-viz blockRender.ts)
   vec2 block16 = cellCoord / 16.0;
   vec2 pxPer16 = 1.0 / max(fwidth(block16), vec2(0.0001));
   float strength16 = min(pxPer16.x, pxPer16.y);
-  vec3 col16 = vec3(0.025, 0.04, 0.08);
-  vec3 col256 = vec3(0.95, 0.16, 0.01); // vivid #f97316 orange in linear space
+  vec3 col16 = vec3(0.92, 0.95, 1.0);
+  vec3 col256 = vec3(0.94, 0.21, 0.015); // vivid #f97316 orange in linear space
   if (strength16 < 2.0) {
     block16 /= 16.0;
     pxPer16 = 1.0 / max(fwidth(block16), vec2(0.0001));
     strength16 = min(pxPer16.x, pxPer16.y);
-    col16 = col256;
-    col256 = vec3(0.65, 0.08, 0.01);
+    col16 = vec3(0.94, 0.97, 1.0);
+    col256 = vec3(0.94, 0.21, 0.015);
   }
   float vis16 = smoothstep(2.0, 10.0, strength16);
-  float line1 = gridLine(cellCoord, fw, 1.0, 0.95) * lod1;
-  float line16 = gridLine(block16, 1.0 / max(pxPer16, vec2(0.0001)), 1.0, 1.35) * vis16;
-  float line256 = gridLine(block16, 1.0 / max(pxPer16, vec2(0.0001)), 16.0, 2.0);
+  float line1 = gridLine(cellCoord, fw, 1.0, 0.85) * lod1;
+  float line16 = gridLine(block16, 1.0 / max(pxPer16, vec2(0.0001)), 1.0, 1.25) * vis16;
+  float line256 = gridLine(block16, 1.0 / max(pxPer16, vec2(0.0001)), 16.0, 1.9);
 
-  col = mix(col, vec3(0.92, 0.96, 1.0), line1 * 0.48);
-  col = mix(col, col16, line16 * 0.68);
-  col = mix(col, col256, line256 * 0.96);
+  col = mix(col, vec3(0.94, 0.97, 1.0), line1 * 0.42);
+  col = mix(col, col16, line16 * 0.62);
+  col = mix(col, col256, line256 * 0.95);
 
-  // Crisp dark architectural outer rim border per face (#1e293b)
+  // Crisp 1px architectural outer border hairline per face
   vec2 borderPx = min(vUv, 1.0 - vUv) * faceCells / fw;
-  float rim = 1.0 - smoothstep(0.85, 1.85, min(borderPx.x, borderPx.y));
+  float rim = 1.0 - smoothstep(0.75, 1.65, min(borderPx.x, borderPx.y));
   vec3 rimColor = uIsSelected > 0.5
-    ? vec3(0.75, 0.22, 0.01)
-    : (uIsActive > 0.5 ? vec3(0.01, 0.25, 0.58) : vec3(0.02, 0.03, 0.06));
-  col = mix(col, rimColor, rim * (uIsSelected > 0.5 || uIsActive > 0.5 ? 0.96 : 0.82));
+    ? vec3(0.84, 0.22, 0.02)
+    : (uIsActive > 0.5 ? vec3(0.01, 0.26, 0.62) : vec3(0.05, 0.07, 0.12));
+  col = mix(col, rimColor, rim * (uIsSelected > 0.5 || uIsActive > 0.5 ? 0.95 : 0.72));
 
-  // Encode linear RGB -> sRGB for luminous light-studio readability matching MeshStandardMaterial
+  // Encode linear RGB -> sRGB for luminous light-studio readability
   col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
 
-  // Opaque light-studio spotlight dimming toward #f8fafc (zero alpha depth-sorting glitches)
+  // Opaque light-studio spotlight dimming toward #f8fafc
   vec3 studioBg = vec3(0.973, 0.980, 0.988);
   col = mix(col, studioBg, clamp(uDimMix, 0.0, 0.72));
 
@@ -410,6 +447,8 @@ export function createTensorShaderMaterial(
     seed?: number
     preset?: DetailPreset
     maskMode?: number
+    windowFraction?: number
+    prefixFraction?: number
   },
 ): THREE.ShaderMaterial {
   const mat = new THREE.ShaderMaterial({
@@ -425,16 +464,52 @@ export function createTensorShaderMaterial(
       uNegColor: { value: new THREE.Color(palette.negScalar) },
       uGridDims: { value: new THREE.Vector3(gridDims[0], gridDims[1], gridDims[2]) },
       uSeed: { value: opts?.seed ?? 1.0 },
-      uWaveRow: { value: 0.25 },
+      uWaveRow: { value: -1.0 },
       uIsActive: { value: 0.0 },
       uIsSelected: { value: 0.0 },
       uDimMix: { value: 0.0 },
       uMaskMode: { value: opts?.maskMode ?? 0.0 },
-      uShowFineGrid: { value: (opts?.preset ?? 2) >= 2 ? 1.0 : 0.35 },
+      uWindowFrac: { value: opts?.windowFraction ?? 0.38 },
+      uPrefixFrac: { value: opts?.prefixFraction ?? 0.35 },
+      uShowFineGrid: { value: (opts?.preset ?? 2) >= 2 ? 1.0 : 0.45 },
       uTime: { value: 0.0 },
+      uHoverUv: { value: new THREE.Vector2(-1, -1) },
+      uHoverActive: { value: 0.0 },
+      uDepBand: { value: new THREE.Vector3(0, -1, 0) },
     },
   })
   return reg.trackMat(mat)
+}
+
+function attachShaderInteraction(
+  shaderMaterials: THREE.ShaderMaterial[],
+): Pick<
+  SceneModelAnimHandle,
+  'setTensorHoverUv' | 'clearTensorHoverUv' | 'setDependencyBand' | 'clearDependencyBand'
+> {
+  return {
+    setTensorHoverUv: (u: number, v: number) => {
+      for (const sm of shaderMaterials) {
+        if (sm.uniforms.uHoverUv) (sm.uniforms.uHoverUv.value as THREE.Vector2).set(u, v)
+        if (sm.uniforms.uHoverActive) sm.uniforms.uHoverActive.value = 1.0
+      }
+    },
+    clearTensorHoverUv: () => {
+      for (const sm of shaderMaterials) {
+        if (sm.uniforms.uHoverActive) sm.uniforms.uHoverActive.value = 0.0
+      }
+    },
+    setDependencyBand: (axis: 0 | 1, normPos: number, intensity: number) => {
+      for (const sm of shaderMaterials) {
+        if (sm.uniforms.uDepBand) (sm.uniforms.uDepBand.value as THREE.Vector3).set(axis, normPos, intensity)
+      }
+    },
+    clearDependencyBand: () => {
+      for (const sm of shaderMaterials) {
+        if (sm.uniforms.uDepBand) (sm.uniforms.uDepBand.value as THREE.Vector3).set(0, -1, 0)
+      }
+    },
+  }
 }
 
 function createTextTileTexture(
@@ -770,35 +845,30 @@ export function buildEmbeddingLutBedModel(
   const palette = ROLE_PALETTES.weights
   const vCells = mapDimToShaderCells(vocabSize ?? 64000, 256, 512)
   const hCells = mapDimToShaderCells(hiddenSize ?? 1024, 64, 384)
-  const sliceCount = 3
-  const sliceH = (height * 0.68) / sliceCount
-  const bedGeo = reg.trackGeo(new THREE.BoxGeometry(width, sliceH * 0.86, depth))
+  const bedGeo = reg.trackGeo(new THREE.BoxGeometry(width, height * 0.64, depth))
+  const bedMat = createTensorShaderMaterial(reg, palette, [vCells, 64, hCells], {
+    seed: 11.7,
+    preset,
+  })
+  shaderMaterials.push(bedMat)
+  const bedMesh = new THREE.Mesh(bedGeo, bedMat)
+  bedMesh.position.y = -height * 0.12
+  attachInteractive(bedMesh, nodeId, node)
+  group.add(bedMesh)
+  interactiveMeshes.push(bedMesh)
+  addWireframeEdges(reg, bedMesh, bedGeo, '#334155', 0.34, dimmableMaterials)
 
-  for (let s = 0; s < sliceCount; s++) {
-    const bedMat = createTensorShaderMaterial(reg, palette, [vCells, 64, hCells], {
-      seed: 11.7 + s * 3.1,
-      preset,
-    })
-    shaderMaterials.push(bedMat)
-    const bedMesh = new THREE.Mesh(bedGeo, bedMat)
-    bedMesh.position.y = -height * 0.34 + (s + 0.5) * sliceH
-    attachInteractive(bedMesh, nodeId, node)
-    group.add(bedMesh)
-    interactiveMeshes.push(bedMesh)
-    addWireframeEdges(reg, bedMesh, bedGeo, '#1e293b', 0.78, dimmableMaterials)
-  }
-
-  // Orthogonal [S, H] Embedded Activation Output Slab seated beside the LUT bed
-  const outActGeo = reg.trackGeo(new THREE.BoxGeometry(width * 0.58, height * 0.36, depth * 0.65))
+  // Orthogonal [S, H] Embedded Activation Output Slab seated cleanly above the LUT bed
+  const outActGeo = reg.trackGeo(new THREE.BoxGeometry(width * 0.56, height * 0.34, depth * 0.66))
   const outActMat = createTensorShaderMaterial(reg, ROLE_PALETTES.activation, [hCells, Math.max(8, tokens.length * 2), 16], {
     seed: 21.4,
     preset,
   })
   shaderMaterials.push(outActMat)
   const outActMesh = new THREE.Mesh(outActGeo, outActMat)
-  outActMesh.position.set(0, height * 0.56, depth * 0.16)
+  outActMesh.position.set(0, height * 0.52, depth * 0.12)
   attachInteractive(outActMesh, nodeId, node)
-  addWireframeEdges(reg, outActMesh, outActGeo, '#1e293b', 0.78, dimmableMaterials)
+  addWireframeEdges(reg, outActMesh, outActGeo, '#334155', 0.34, dimmableMaterials)
   group.add(outActMesh)
   interactiveMeshes.push(outActMesh)
 
@@ -891,6 +961,7 @@ export function buildEmbeddingLutBedModel(
     highlightMaterials,
     shaderMaterials,
     dimmableMaterials,
+    ...attachShaderInteraction(shaderMaterials),
     updateEmbedRows: placeRows,
     update: (elapsed, _speed, isActive, animKind) => {
       const activeMode = isActive || animKind === 'embed'
@@ -1239,6 +1310,7 @@ export function buildAttentionHeadFanoutModel(
   preset: DetailPreset,
   headDim = 64,
   seqLen = 8,
+  isFusedQkv = false,
 ): SceneModelAnimHandle {
   const group = new THREE.Group()
   const interactiveMeshes: THREE.Object3D[] = []
@@ -1246,16 +1318,16 @@ export function buildAttentionHeadFanoutModel(
   const shaderMaterials: THREE.ShaderMaterial[] = []
   const dimmableMaterials: Array<{ mat: THREE.Material; baseOpacity: number }> = []
 
-  const qSlices = Math.min(8, Math.max(1, numHeads))
+  const qSlices = isFusedQkv ? 3 : Math.min(6, Math.max(1, numHeads))
   const kvSlices = Math.max(1, Math.round((qSlices * Math.min(numHeads, numKvHeads)) / Math.max(1, numHeads)))
-  const slices = isKvProj ? kvSlices : qSlices
+  const slices = isKvProj && !isFusedQkv ? kvSlices : qSlices
 
   const palette = ROLE_PALETTES.weights
   const dCells = mapDimToShaderCells(headDim, 32, 128)
   const sCells = Math.max(8, Math.min(64, seqLen * 2))
-  const sliceDepth = Math.max(0.28, (depth / slices) * 0.68)
+  const sliceDepth = Math.max(0.24, (depth / slices) * 0.62)
   const sliceGeo = reg.trackGeo(new THREE.BoxGeometry(width, height, sliceDepth))
-  const zSpan = Math.max(depth * 0.85, slices * sliceDepth * 1.35)
+  const zSpan = Math.max(depth * 0.88, slices * sliceDepth * 1.42)
 
   for (let i = 0; i < slices; i++) {
     const mat = createTensorShaderMaterial(reg, palette, [dCells, sCells, 8], {
@@ -1269,11 +1341,11 @@ export function buildAttentionHeadFanoutModel(
     attachInteractive(mesh, nodeId, node)
     group.add(mesh)
     interactiveMeshes.push(mesh)
-    addWireframeEdges(reg, mesh, sliceGeo, '#1e293b', 0.74, dimmableMaterials)
+    addWireframeEdges(reg, mesh, sliceGeo, '#334155', 0.34, dimmableMaterials)
   }
 
-  // Orthogonal [H, S, d_head] Activation Output Plane paired beside projection weight slices
-  const actSliceGeo = reg.trackGeo(new THREE.BoxGeometry(width * 0.42, height * 0.72, sliceDepth * 0.8))
+  // Tight Orthogonal [H, S, d_head] Activation Output Plane paired beside projection weight slices
+  const actSliceGeo = reg.trackGeo(new THREE.BoxGeometry(width * 0.38, height * 0.86, sliceDepth * 0.82))
   const actPalette = ROLE_PALETTES.activation
   for (let i = 0; i < slices; i++) {
     const aMat = createTensorShaderMaterial(reg, actPalette, [dCells, sCells, 4], {
@@ -1283,9 +1355,9 @@ export function buildAttentionHeadFanoutModel(
     shaderMaterials.push(aMat)
     const aMesh = new THREE.Mesh(actSliceGeo, aMat)
     const z = slices === 1 ? 0 : -zSpan / 2 + (i / (slices - 1)) * zSpan
-    aMesh.position.set(width * 0.78, 0, z)
+    aMesh.position.set(width * 0.72, 0, z)
     attachInteractive(aMesh, nodeId, node)
-    addWireframeEdges(reg, aMesh, actSliceGeo, '#1e293b', 0.7, dimmableMaterials)
+    addWireframeEdges(reg, aMesh, actSliceGeo, '#334155', 0.32, dimmableMaterials)
     group.add(aMesh)
     interactiveMeshes.push(aMesh)
   }
@@ -1347,6 +1419,7 @@ export function buildAttentionHeadFanoutModel(
     highlightMaterials,
     shaderMaterials,
     dimmableMaterials,
+    ...attachShaderInteraction(shaderMaterials),
     update: (elapsed, _speed, isActive, animKind) => {
       const activeMode = isActive || animKind === 'qkv'
       fanBeams.forEach((bMesh, bIdx) => {
@@ -1359,8 +1432,17 @@ export function buildAttentionHeadFanoutModel(
   }
 }
 
+function maskModeToUniform(mode: MaskMode | AttentionMatrixDisplay['mask']): number {
+  if (mode === 'causal') return 1.0
+  if (mode === 'sliding_window') return 2.0
+  if (mode === 'windowed_vision' || mode === 'windowed') return 3.0
+  if (mode === 'prefix_bidirectional') return 4.0
+  if (mode === 'cross_attention') return 5.0
+  return 0.0
+}
+
 /**
- * 7. Live 3D Q·K^T Softmax Heightfield Grid with Shader Mask Base + Query-Row Sweep + Sub-Cell Provenance
+ * 7. Live 3D Q·K^T Softmax Heightfield Grid with Multi-Head Z-Stack + Shader Mask Base + Query-Row Sweep + Sub-Cell Provenance
  */
 export function buildSoftmaxTerrainModel(
   reg: ResourceRegistry,
@@ -1376,6 +1458,8 @@ export function buildSoftmaxTerrainModel(
     colLabels?: string[]
     headDim?: number
     slidingWindow?: number | null
+    numHeads?: number
+    isRawScores?: boolean
   },
 ): SceneModelAnimHandle {
   const group = new THREE.Group()
@@ -1384,13 +1468,14 @@ export function buildSoftmaxTerrainModel(
   const shaderMaterials: THREE.ShaderMaterial[] = []
   const dimmableMaterials: Array<{ mat: THREE.Material; baseOpacity: number }> = []
 
+  const isRawScores = Boolean(opts?.isRawScores)
   const gridSize = Math.max(4, Math.min(10, initialMatrix?.size ?? 8))
-  const plateW = Math.max(width, 4.8)
-  const plateD = Math.max(depth, 4.8)
+  const plateW = Math.max(width, 4.4)
+  const plateD = Math.max(depth, 4.4)
   const cellW = (plateW * 0.88) / gridSize
   const cellD = (plateD * 0.88) / gridSize
-  const baseY = -height * 0.35
-  const maxBarH = Math.max(2.2, height * 0.85)
+  const baseY = -height * 0.28
+  const maxBarH = isRawScores ? Math.max(0.55, height * 0.24) : Math.max(1.8, height * 0.72)
 
   const defaultLabels = Array.from({ length: gridSize }, (_, idx) => `t${idx}`)
   const resolvedMask = initialMatrix?.mask ?? maskMode
@@ -1413,13 +1498,18 @@ export function buildSoftmaxTerrainModel(
   }
   group.userData.softmaxTerrain = terrainMeta
 
-  const maskNum = resolvedMask === 'causal' ? 1.0 : resolvedMask === 'sliding_window' ? 2.0 : 0.0
-  const baseGeo = reg.trackGeo(new THREE.BoxGeometry(plateW, 0.32, plateD))
-  const baseMat = createTensorShaderMaterial(reg, ROLE_PALETTES.aggregate, [gridSize * 4, 8, gridSize * 4], {
-    seed: 55.3,
-    preset: 3,
-    maskMode: maskNum,
-  })
+  const maskNum = maskModeToUniform(resolvedMask)
+  const baseGeo = reg.trackGeo(new THREE.BoxGeometry(plateW, 0.28, plateD))
+  const baseMat = createTensorShaderMaterial(
+    reg,
+    isRawScores ? ROLE_PALETTES.activation : ROLE_PALETTES.aggregate,
+    [gridSize * 4, 8, gridSize * 4],
+    {
+      seed: isRawScores ? 51.9 : 55.3,
+      preset: 3,
+      maskMode: maskNum,
+    },
+  )
   shaderMaterials.push(baseMat)
   const baseMesh = new THREE.Mesh(baseGeo, baseMat)
   baseMesh.position.set(0, baseY, 0)
@@ -1427,7 +1517,28 @@ export function buildSoftmaxTerrainModel(
   baseMesh.userData.softmaxTerrain = terrainMeta
   group.add(baseMesh)
   interactiveMeshes.push(baseMesh)
-  addWireframeEdges(reg, baseMesh, baseGeo, '#1e293b', 0.78, dimmableMaterials)
+  addWireframeEdges(reg, baseMesh, baseGeo, '#334155', 0.42, dimmableMaterials)
+
+  // Multi-head Z-stacked echo planes behind Head 0 (bbycroft parallel head stack)
+  const echoHeads = Math.min(3, Math.max(0, (opts?.numHeads ?? 4) - 1))
+  if (echoHeads > 0) {
+    const echoGeo = reg.trackGeo(new THREE.BoxGeometry(plateW * 0.94, 0.16, plateD * 0.94))
+    for (let h = 1; h <= echoHeads; h++) {
+      const eMat = reg.trackMat(
+        new THREE.MeshStandardMaterial({
+          color: isRawScores ? '#99f6e4' : '#fde68a',
+          transparent: true,
+          opacity: Math.max(0.22, 0.46 - h * 0.08),
+          roughness: 0.55,
+        }),
+      )
+      dimmableMaterials.push({ mat: eMat, baseOpacity: eMat.opacity })
+      const eMesh = new THREE.Mesh(echoGeo, eMat)
+      eMesh.position.set(0, baseY - h * 0.34, -h * 0.62)
+      addWireframeEdges(reg, eMesh, echoGeo, '#64748b', 0.36, dimmableMaterials)
+      group.add(eMesh)
+    }
+  }
 
   const unitBarGeo = reg.trackGeo(new THREE.BoxGeometry(cellW * 0.84, 1, cellD * 0.84))
 
@@ -1553,7 +1664,7 @@ export function buildSoftmaxTerrainModel(
     terrainMeta.matrix = matrix
     if (matrix?.mask) {
       terrainMeta.maskMode = matrix.mask
-      baseMat.uniforms.uMaskMode.value = matrix.mask === 'causal' ? 1.0 : matrix.mask === 'sliding_window' ? 2.0 : 0.0
+      baseMat.uniforms.uMaskMode.value = maskModeToUniform(matrix.mask)
     }
     if (matrix?.rowLabels?.length) terrainMeta.rowLabels = matrix.rowLabels
     if (matrix?.colLabels?.length) terrainMeta.colLabels = matrix.colLabels
@@ -1640,6 +1751,7 @@ export function buildSoftmaxTerrainModel(
     highlightMaterials,
     shaderMaterials,
     dimmableMaterials,
+    ...attachShaderInteraction(shaderMaterials),
     updateSoftmax: (matrix, pulseRow) => applyMatrix(matrix, pulseRow),
     setHoverCell: (row, col) => {
       hoveredCell = { r: row, c: col }
@@ -2364,66 +2476,50 @@ export function buildTensorSlabModel(
   const rows = dimsInfo?.rows ?? mapDimToShaderCells(typeof node?.in_dim === 'number' ? node.in_dim : 512, 32, 256)
   const dCells = dimsInfo?.depthCells ?? 32
 
-  const slices = preset >= 2 ? 3 : 2
-  const sliceH = height / slices
-  const geo = reg.trackGeo(new THREE.BoxGeometry(width, sliceH * 0.88, depth))
+  // Single continuous precision-machined 3D matrix slab (bbycroft.net/llm style)
+  const geo = reg.trackGeo(new THREE.BoxGeometry(width, height, depth))
+  const mainMat = createTensorShaderMaterial(reg, palette, [cols, Math.max(8, rows), dCells], {
+    seed: dimsInfo?.seed ?? 13.7,
+    preset,
+  })
+  shaderMaterials.push(mainMat)
+  const mainMesh = new THREE.Mesh(geo, mainMat)
+  attachInteractive(mainMesh, nodeId, node)
+  group.add(mainMesh)
+  interactiveMeshes.push(mainMesh)
+  addWireframeEdges(reg, mainMesh, geo, '#334155', 0.34, dimmableMaterials)
 
-  for (let s = 0; s < slices; s++) {
-    const mat = createTensorShaderMaterial(reg, palette, [cols, Math.max(8, Math.round(rows / slices)), dCells], {
-      seed: (dimsInfo?.seed ?? 13.7) + s * 4.3,
-      preset,
-    })
-    shaderMaterials.push(mat)
-    const mesh = new THREE.Mesh(geo, mat)
-    mesh.position.y = -height * 0.5 + (s + 0.5) * sliceH
-    attachInteractive(mesh, nodeId, node)
-    group.add(mesh)
-    interactiveMeshes.push(mesh)
-    addWireframeEdges(reg, mesh, geo, '#1e293b', 0.78, dimmableMaterials)
-  }
-
-  // Orthogonal Matrix-Multiply Activation Triad Slab for Weight Projections in Modules/Deep
+  // Tight Orthogonal Matrix-Multiply Activation Triad (X · W -> Y) for Weight Projections in Modules/Deep
+  let actMatRef: THREE.ShaderMaterial | null = null
   const isLinearWeight =
     preset >= 2 &&
     (kind.endsWith('_proj') || kind === 'fc1' || kind === 'fc2' || kind === 'gate_up_fused' || kind === 'lm_head')
   if (isLinearWeight) {
-    const actGeo = reg.trackGeo(new THREE.BoxGeometry(width * 0.45, height * 0.86, depth * 0.58))
+    const actW = width * 0.38
+    const actGeo = reg.trackGeo(new THREE.BoxGeometry(actW, height * 0.90, depth * 0.62))
     const actMat = createTensorShaderMaterial(reg, ROLE_PALETTES.activation, [cols, 16, 16], {
       seed: (dimsInfo?.seed ?? 13.7) + 47.9,
       preset,
     })
+    actMatRef = actMat
     shaderMaterials.push(actMat)
     const actSlab = new THREE.Mesh(actGeo, actMat)
-    actSlab.position.set(width * 0.82, 0, -depth * 0.14)
+    actSlab.position.set(width * 0.5 + 0.34 + actW * 0.5, 0, -depth * 0.12)
     attachInteractive(actSlab, nodeId, node)
-    addWireframeEdges(reg, actSlab, actGeo, '#1e293b', 0.72, dimmableMaterials)
+    addWireframeEdges(reg, actSlab, actGeo, '#334155', 0.32, dimmableMaterials)
     group.add(actSlab)
     interactiveMeshes.push(actSlab)
 
-    // Short orthogonal bus connector bar joining Weight -> Output Activation slab
-    const busGeo = reg.trackGeo(new THREE.BoxGeometry(width * 0.24, 0.14, 0.14))
-    const busMat = reg.trackMat(new THREE.MeshBasicMaterial({ color: '#0284c7' }))
+    // Sleek orthogonal dot-product connector hairline joining Weight -> Output Activation slab
+    const busGeo = reg.trackGeo(new THREE.BoxGeometry(0.36, 0.08, 0.08))
+    const busMat = reg.trackMat(new THREE.MeshBasicMaterial({ color: '#0284c7', transparent: true, opacity: 0.85 }))
+    dimmableMaterials.push({ mat: busMat, baseOpacity: 0.85 })
     const bus = new THREE.Mesh(busGeo, busMat)
-    bus.position.set(width * 0.54, 0, -depth * 0.06)
+    bus.position.set(width * 0.5 + 0.17, 0, -depth * 0.06)
     group.add(bus)
   }
 
-  // Structural side trim rails
-  const railGeo = reg.trackGeo(new THREE.BoxGeometry(0.12, height * 1.02, depth * 1.02))
-  const railMat = reg.trackMat(
-    new THREE.MeshStandardMaterial({
-      color: '#475569',
-      metalness: 0.35,
-      roughness: 0.35,
-    }),
-  )
-  for (const side of [-1, 1]) {
-    const trim = new THREE.Mesh(railGeo, railMat)
-    trim.position.x = side * (width * 0.5 + 0.06)
-    group.add(trim)
-  }
-
-  // Illuminated 3D SiLU activation curve tube on gate_proj / ffn / act_op blocks
+  // Illuminated 3D SiLU/GELU activation curve delicately offset in front of gate/act blocks
   let siluMesh: THREE.Mesh | null = null
   if (kind === 'gate_proj' || kind === 'gate_up_fused' || kind === 'act_op' || kind === 'ffn') {
     const siluPts: THREE.Vector3[] = []
@@ -2431,10 +2527,10 @@ export function buildTensorSlabModel(
       const u = (i / 20) * 6 - 3
       const sig = 1 / (1 + Math.exp(-u))
       const yVal = u * sig
-      siluPts.push(new THREE.Vector3((u / 3) * width * 0.38, (yVal / 3) * height * 0.45, depth * 0.56))
+      siluPts.push(new THREE.Vector3((u / 3) * width * 0.36, (yVal / 3) * height * 0.42, depth * 0.55))
     }
     const siluCurve = new THREE.CatmullRomCurve3(siluPts)
-    const siluGeo = reg.trackGeo(new THREE.TubeGeometry(siluCurve, 24, 0.065, 8, false))
+    const siluGeo = reg.trackGeo(new THREE.TubeGeometry(siluCurve, 24, 0.052, 8, false))
     const siluMat = reg.trackMat(
       new THREE.MeshStandardMaterial({
         color: '#f59e0b',
@@ -2446,14 +2542,14 @@ export function buildTensorSlabModel(
     group.add(siluMesh)
   }
 
-  const waveGeo = reg.trackGeo(new THREE.BoxGeometry(0.22, height * 1.08, depth * 1.08))
+  const waveGeo = reg.trackGeo(new THREE.BoxGeometry(0.16, height * 1.06, depth * 1.06))
   const waveMat = reg.trackMat(
     new THREE.MeshStandardMaterial({
       color: '#0284c7',
       emissive: '#0ea5e9',
       emissiveIntensity: 0.75,
       transparent: true,
-      opacity: 0.42,
+      opacity: 0.36,
     }),
   )
   const waveMesh = new THREE.Mesh(waveGeo, waveMat)
@@ -2468,6 +2564,7 @@ export function buildTensorSlabModel(
     highlightMaterials,
     shaderMaterials,
     dimmableMaterials,
+    ...attachShaderInteraction(shaderMaterials),
     update: (elapsed, _speed, isActive, animKind) => {
       const isSwigluKind =
         animKind === 'swiglu' &&
@@ -2475,7 +2572,12 @@ export function buildTensorSlabModel(
       const showWave = isActive || isSwigluKind
       waveMesh.visible = showWave
       if (showWave) {
-        waveMesh.position.x = Math.sin(elapsed * 2.5) * (width * 0.44)
+        const sweepT = 0.5 + 0.5 * Math.sin(elapsed * 2.2)
+        waveMesh.position.x = (sweepT - 0.5) * (width * 0.88)
+        if (actMatRef && mainMat.uniforms.uDepBand && actMatRef.uniforms.uDepBand) {
+          ;(mainMat.uniforms.uDepBand.value as THREE.Vector3).set(1, sweepT, 0.85)
+          ;(actMatRef.uniforms.uDepBand.value as THREE.Vector3).set(0, sweepT, 0.85)
+        }
       }
       if (siluMesh) {
         const sMat = siluMesh.material as THREE.MeshStandardMaterial
@@ -2514,6 +2616,109 @@ export function buildGhostLayerStackModel(
     mesh.position.set(0, 0, -i * (depth * 0.9 + 1.6))
     group.add(mesh)
     addWireframeEdges(reg, mesh, geo, '#64748b', 0.42)
+  }
+  return group
+}
+
+/**
+ * Builds a crisp rounded-elbow orthogonal 3D architectural bus conduit through a polyline of waypoints.
+ */
+export function buildOrthogonalConduitTube(
+  reg: ResourceRegistry,
+  points: THREE.Vector3[],
+  colorHex: string,
+  radius = 0.068,
+  opacity = 0.74,
+): { mesh: THREE.Mesh; curve: THREE.CurvePath<THREE.Vector3>; material: THREE.MeshStandardMaterial } {
+  const path = new THREE.CurvePath<THREE.Vector3>()
+  const cleanPts: THREE.Vector3[] = []
+  for (const pt of points) {
+    if (cleanPts.length === 0 || cleanPts[cleanPts.length - 1].distanceTo(pt) > 0.05) {
+      cleanPts.push(pt.clone())
+    }
+  }
+  if (cleanPts.length < 2) {
+    const p0 = points[0]?.clone() ?? new THREE.Vector3()
+    const p1 = p0.clone().add(new THREE.Vector3(0, 0.2, 0))
+    path.add(new THREE.LineCurve3(p0, p1))
+  } else if (cleanPts.length === 2) {
+    path.add(new THREE.LineCurve3(cleanPts[0], cleanPts[1]))
+  } else {
+    const cornerRadius = 0.55
+    let cursor = cleanPts[0]
+    for (let i = 1; i < cleanPts.length - 1; i++) {
+      const prev = cleanPts[i - 1]
+      const curr = cleanPts[i]
+      const next = cleanPts[i + 1]
+      const vIn = curr.clone().sub(prev)
+      const vOut = next.clone().sub(curr)
+      const lenIn = vIn.length()
+      const lenOut = vOut.length()
+      const r = Math.min(cornerRadius, lenIn * 0.35, lenOut * 0.35)
+      const enterPt = curr.clone().sub(vIn.normalize().multiplyScalar(r))
+      const exitPt = curr.clone().add(vOut.normalize().multiplyScalar(r))
+      if (cursor.distanceTo(enterPt) > 0.02) {
+        path.add(new THREE.LineCurve3(cursor, enterPt))
+      }
+      path.add(new THREE.QuadraticBezierCurve3(enterPt, curr, exitPt))
+      cursor = exitPt
+    }
+    const last = cleanPts[cleanPts.length - 1]
+    if (cursor.distanceTo(last) > 0.02) {
+      path.add(new THREE.LineCurve3(cursor, last))
+    }
+  }
+
+  const segCount = Math.max(16, Math.min(48, cleanPts.length * 10))
+  const geo = reg.trackGeo(new THREE.TubeGeometry(path, segCount, radius, 8, false))
+  const material = reg.trackMat(
+    new THREE.MeshStandardMaterial({
+      color: colorHex,
+      emissive: colorHex,
+      emissiveIntensity: 0.14,
+      transparent: true,
+      opacity,
+      roughness: 0.35,
+    }),
+  )
+  const mesh = new THREE.Mesh(geo, material)
+  return { mesh, curve: path, material }
+}
+
+/**
+ * Subtle architectural wire-frame bay outline framing an expanded Transformer / Vision layer.
+ */
+export function buildLayerBayFrame(
+  reg: ResourceRegistry,
+  bounds: THREE.Box3,
+  label: string,
+  accentHex = '#94a3b8',
+): THREE.Group {
+  const group = new THREE.Group()
+  if (bounds.isEmpty()) return group
+  const size = new THREE.Vector3()
+  const center = new THREE.Vector3()
+  bounds.getSize(size)
+  bounds.getCenter(center)
+  const pad = 1.2
+  const boxGeo = reg.trackGeo(new THREE.BoxGeometry(size.x + pad * 2, size.y + pad * 2, size.z + pad * 2))
+  const edgesGeo = reg.trackGeo(new THREE.EdgesGeometry(boxGeo))
+  const lineMat = reg.trackMat(
+    new THREE.LineBasicMaterial({
+      color: accentHex,
+      transparent: true,
+      opacity: 0.32,
+    }),
+  )
+  const frame = new THREE.LineSegments(edgesGeo, lineMat)
+  frame.position.copy(center)
+  group.add(frame)
+
+  const badge = createCalliperLabelSprite(reg, label, '#64748b')
+  if (badge) {
+    badge.scale.set(2.8, 0.62, 1)
+    badge.position.set(center.x - (size.x + pad * 2) * 0.5 + 1.8, center.y + (size.y + pad * 2) * 0.5 + 0.45, center.z)
+    group.add(badge)
   }
   return group
 }
@@ -2624,7 +2829,7 @@ export function resolveBlockDimensions(
     kind === 'patch_embed' ||
     kind === 'image_input'
   const H = isVisionNode ? (spec.vision?.hidden_size ?? spec.hidden_size) : spec.hidden_size
-  const Hq = isVisionNode ? (spec.vision?.attention?.num_heads ?? 16) : spec.attention.num_heads
+  const Hq = isVisionNode ? (spec.vision?.attention?.num_heads ?? 16) : (spec.attention?.num_heads ?? 16)
   const logScale = (val: number, min: number, max: number, lo = 128, hi = 16384) => {
     const a = Math.log2(Math.max(2, lo))
     const b = Math.log2(Math.max(4, hi))
@@ -2688,33 +2893,32 @@ function createCalliperLabelSprite(
   text: string,
   accentHex: string,
 ): THREE.Sprite | null {
-  const canvas = makeCanvas(288, 64)
+  const canvas = makeCanvas(384, 72)
   if (!canvas) return null
   const ctx = canvas.getContext('2d')
   if (!ctx) return null
 
-  ctx.clearRect(0, 0, 288, 64)
-  ctx.fillStyle = 'rgba(255, 255, 255, 0.97)'
+  ctx.clearRect(0, 0, 384, 72)
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.94)'
   ctx.strokeStyle = accentHex
-  ctx.lineWidth = 3.5
+  ctx.lineWidth = 3
   ctx.beginPath()
-  ctx.roundRect(6, 8, 276, 48, 10)
+  ctx.roundRect(8, 8, 368, 56, 10)
   ctx.fill()
   ctx.stroke()
 
   ctx.fillStyle = '#0f172a'
-  ctx.font = 'bold 22px ui-monospace, SFMono-Regular, Menlo, monospace'
+  ctx.font = 'bold 26px ui-monospace, SFMono-Regular, Menlo, monospace'
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
-  const formatted = `|--- ${text} ---|`
-  const clipped = formatted.length > 22 ? `|-- ${text.slice(0, 14)} --|` : formatted
-  ctx.fillText(clipped, 144, 33)
+  const clipped = text.length > 22 ? `${text.slice(0, 20)}..` : text
+  ctx.fillText(clipped, 192, 37)
 
   const tex = reg.trackTex(new THREE.CanvasTexture(canvas))
   tex.colorSpace = THREE.SRGBColorSpace
   const mat = reg.trackMat(new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false }))
   const sprite = new THREE.Sprite(mat)
-  sprite.scale.set(3.15, 0.72, 1)
+  sprite.scale.set(3.2, 0.62, 1)
   sprite.renderOrder = 10
   return sprite
 }

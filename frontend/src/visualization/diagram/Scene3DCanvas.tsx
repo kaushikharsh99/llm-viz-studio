@@ -18,12 +18,13 @@ import {
   ResourceRegistry,
   buildAttentionHeadFanoutModel,
   buildClsRegisterCrystalModel,
-  buildConduitTube,
   buildDimensionCallipersGroup,
   buildEmbeddingLutBedModel,
   buildGhostLayerStackModel,
+  buildLayerBayFrame,
   buildMoeRouterManifoldModel,
   buildNormStripModel,
+  buildOrthogonalConduitTube,
   buildOutputLogitHistogramModel,
   buildRingOpModel,
   buildRopeHelixModel,
@@ -88,15 +89,13 @@ interface FloatingLabelEntry {
 }
 
 interface AnimatedConduit {
-  curve: THREE.CatmullRomCurve3
+  curve: THREE.Curve<THREE.Vector3>
   material: THREE.MeshStandardMaterial
   baseColor: string
   fromId: string
   toId: string
   packets: Array<{ mesh: THREE.Mesh; offset: number }>
 }
-
-const WORLD_SCALE = 0.055
 
 const SMALL_VECTOR_KINDS = new Set([
   'q_norm',
@@ -170,7 +169,10 @@ function buildFloatingDimBadge(
   if (node.shape_str) return node.shape_str
   if (node.kind === 'attn_scores' || node.kind === 'softmax_op' || node.kind === 'softmax_bidir_op') {
     const stream = classifyNodeStream(node)
-    const heads = stream === 'vision' ? (spec.vision?.attention.num_heads ?? spec.attention.num_heads) : spec.attention.num_heads
+    const heads =
+      stream === 'vision'
+        ? (spec.vision?.attention?.num_heads ?? spec.attention?.num_heads ?? 12)
+        : (spec.attention?.num_heads ?? 16)
     const mode = resolveMaskMode(spec, node, {
       preset,
       expandedIds: new Set(),
@@ -192,11 +194,11 @@ function buildFloatingDimBadge(
 }
 
 function resolveAttentionHeadDim(spec: ArchSpec, isVision: boolean): number {
-  if (isVision) return spec.vision?.attention.head_dim ?? 64
-  if (spec.attention.kind === 'MLA' && spec.attention.mla) {
+  if (isVision) return spec.vision?.attention?.head_dim ?? 64
+  if (spec.attention?.kind === 'MLA' && spec.attention.mla) {
     return spec.attention.mla.qk_nope_head_dim + spec.attention.mla.qk_rope_head_dim
   }
-  return spec.attention.head_dim
+  return spec.attention?.head_dim ?? 64
 }
 
 function resolveCalliperAxisLabels(
@@ -208,8 +210,8 @@ function resolveCalliperAxisLabels(
   const kind = node.kind
   const isVision = classifyNodeStream(node) === 'vision'
   const H = isVision ? (spec.vision?.hidden_size ?? spec.hidden_size) : spec.hidden_size
-  const Hq = isVision ? (spec.vision?.attention.num_heads ?? 12) : spec.attention.num_heads
-  const Hkv = isVision ? (spec.vision?.attention.num_kv_heads ?? Hq) : spec.attention.num_kv_heads
+  const Hq = isVision ? (spec.vision?.attention?.num_heads ?? 12) : (spec.attention?.num_heads ?? 16)
+  const Hkv = isVision ? (spec.vision?.attention?.num_kv_heads ?? Hq) : (spec.attention?.num_kv_heads ?? Hq)
   const headDim = resolveAttentionHeadDim(spec, isVision)
   const seqLen = isVision ? visionGrid.numPatches : Math.max(1, tokens.length)
 
@@ -247,7 +249,7 @@ function resolveCalliperAxisLabels(
   }
   if (kind === 'o_proj') {
     const vDim =
-      !isVision && spec.attention.kind === 'MLA' && spec.attention.mla
+      !isVision && spec.attention?.kind === 'MLA' && spec.attention.mla
         ? spec.attention.mla.v_head_dim
         : headDim
     return { x: `H=${H}`, y: `in=${node.in_dim ?? Hq * vDim}`, z: `${Hq}H` }
@@ -293,10 +295,163 @@ function resolveCalliperAxisLabels(
   }
 }
 
-function toWorldPos(node: LayoutedNode, layout: DiagramLayout, zOffset: number): THREE.Vector3 {
-  const x = (node.cx - layout.width / 2) * WORLD_SCALE
-  const y = (layout.height / 2 - (node.y + node.height / 2)) * WORLD_SCALE
-  return new THREE.Vector3(x, y, zOffset)
+/**
+ * Computes a cohesive, orthogonal bbycroft-inspired 3D architectural layout:
+ * - Tight vertical central residual spine(s) (dual-tower Vision + Text for VLMs)
+ * - Structured orthogonal Attention / FFN / MoE / Projector wings beside their spine anchors
+ * - Zero overlapping double-decker Softmax blocks, zero giant whitespace voids
+ */
+function computeArchitectural3DLayout(
+  layout: DiagramLayout,
+  visibleNodes: LayoutedNode[],
+  dimsMap: Map<string, { width: number; height: number; depth: number; zOffset: number }>,
+): Map<string, THREE.Vector3> {
+  const positions = new Map<string, THREE.Vector3>()
+  const insetChildIds = new Set<string>()
+  for (const inset of layout.magnifiedInsets ?? []) {
+    for (const ch of inset.children) insetChildIds.add(ch.id)
+  }
+
+  const spineNodes = visibleNodes.filter(n => !insetChildIds.has(n.id))
+  const isVisionSpine = (n: LayoutedNode) =>
+    n.component === 'vision' || n.id.startsWith('vision_') || n.kind === 'image_input' || n.kind === 'patch_embed'
+  const isProjectorSpine = (n: LayoutedNode) =>
+    n.component === 'projector' ||
+    n.kind === 'projector' ||
+    n.kind === 'spatial_merge' ||
+    n.kind === 'pixel_unshuffle' ||
+    n.kind === 'avg_pool_2d'
+
+  const visionSpine = spineNodes.filter(n => isVisionSpine(n) && !isProjectorSpine(n))
+  const projectorSpine = spineNodes.filter(n => isProjectorSpine(n))
+  const textSpine = spineNodes.filter(n => !isVisionSpine(n) && !isProjectorSpine(n))
+  const isDualTower = visionSpine.length > 0 && textSpine.length > 0
+
+  const placeVerticalSpine = (nodes: LayoutedNode[], xCenter: number, startY = 0) => {
+    const ordered = nodes.slice().sort((a, b) => b.y - a.y || a.x - b.x)
+    let cursorY = startY
+    for (let i = 0; i < ordered.length; i++) {
+      const n = ordered[i]
+      const d = dimsMap.get(n.id) ?? { width: 5, height: 1.8, depth: 2.4, zOffset: 0 }
+      const extraGap =
+        n.kind === 'embedding' || n.kind === 'lm_head' || n.kind === 'patch_embed' ? 2.2 : 1.55
+      if (i > 0) {
+        const prevD = dimsMap.get(ordered[i - 1].id) ?? { width: 5, height: 1.8, depth: 2.4, zOffset: 0 }
+        cursorY += prevD.height * 0.5 + d.height * 0.5 + extraGap
+      }
+      positions.set(n.id, new THREE.Vector3(xCenter, cursorY, 0))
+    }
+    return cursorY
+  }
+
+  if (isDualTower) {
+    const visTopY = placeVerticalSpine(visionSpine, -11.5, 0)
+    placeVerticalSpine(textSpine, 11.5, 0)
+    const projOrdered = projectorSpine.slice().sort((a, b) => b.y - a.y || a.x - b.x)
+    projOrdered.forEach((n, idx) => {
+      const t = projOrdered.length <= 1 ? 0.5 : idx / (projOrdered.length - 1)
+      const px = -5.5 + t * 11.0
+      const py = visTopY * 0.72 + idx * 1.8
+      positions.set(n.id, new THREE.Vector3(px, py, 0))
+    })
+  } else {
+    placeVerticalSpine(spineNodes, 0, 0)
+  }
+
+  // Place each MagnifiedInset as a tight, orthogonal 3D wing beside its spine anchor
+  for (const inset of layout.magnifiedInsets ?? []) {
+    const anchorPos = positions.get(inset.sourceNodeId)
+    const anchorD = dimsMap.get(inset.sourceNodeId) ?? { width: 6, height: 1.8, depth: 2.6, zOffset: 0 }
+    const basePos = anchorPos ? anchorPos.clone() : new THREE.Vector3(0, 0, 0)
+    const dir = isDualTower && basePos.x < -1 ? -1 : 1
+    const wingStart = basePos.x + dir * (anchorD.width * 0.5 + 5.8)
+
+    if (inset.kind === 'attention' || inset.kind === 'vision_attention' || inset.kind === 'cross_attention') {
+      const col1X = wingStart
+      const col2X = wingStart + dir * 8.2
+      const col3X = wingStart + dir * 15.2
+      let extraIdx = 0
+      for (const ch of inset.children) {
+        const k = ch.kind
+        if (k === 'q_proj') {
+          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.2, 3.8))
+        } else if (k === 'k_proj') {
+          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.2, 0))
+        } else if (k === 'v_proj') {
+          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.2, -3.8))
+        } else if (k === 'qkv_fused' || k === 'vision_qkv_fused') {
+          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.0, 0))
+        } else if (k === 'mla_latent' || k === 'mla_norm') {
+          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 2.8 + extraIdx * 1.6, -2.4))
+          extraIdx += 1
+        } else if (k === 'q_norm' || k === 'k_norm' || k === 'qk_norm') {
+          positions.set(ch.id, new THREE.Vector3(col1X + dir * 4.2, basePos.y + 0.6, 2.2))
+        } else if (k === 'rope_op' || k === 'rope_2d_op' || k === 'mrope_op' || k === 'decoupled_rope') {
+          positions.set(ch.id, new THREE.Vector3(col1X + dir * 4.2, basePos.y - 1.4, 2.2))
+        } else if (k === 'attn_scores') {
+          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y - 0.6, 3.2))
+        } else if (k === 'softmax_op' || k === 'softmax_bidir_op') {
+          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y - 0.6, -3.0))
+        } else if (k === 'attn_context') {
+          positions.set(ch.id, new THREE.Vector3(col2X + dir * 4.4, basePos.y + 1.8, 0))
+        } else if (k === 'o_proj' || k === 'cross_gate') {
+          positions.set(ch.id, new THREE.Vector3(col3X, basePos.y + 2.0, 0))
+        } else {
+          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 2.6 + extraIdx * 2.0, 0))
+          extraIdx += 1
+        }
+      }
+    } else if (inset.kind === 'ffn' || inset.kind === 'vision_ffn') {
+      const col1X = wingStart
+      const col2X = wingStart + dir * 7.6
+      const col3X = wingStart + dir * 13.8
+      let extraIdx = 0
+      for (const ch of inset.children) {
+        const k = ch.kind
+        if (k === 'gate_proj') {
+          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 0.8, 2.8))
+        } else if (k === 'up_proj') {
+          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 0.8, -2.8))
+        } else if (k === 'fc1' || k === 'gate_up_fused') {
+          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 0.6, 0))
+        } else if (k === 'act_op') {
+          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 0.2, 1.8))
+        } else if (k === 'hadamard_op') {
+          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 0.2, -1.6))
+        } else if (k === 'down_proj' || k === 'fc2') {
+          positions.set(ch.id, new THREE.Vector3(col3X, basePos.y + 1.2, 0))
+        } else {
+          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 2.4 + extraIdx * 1.9, 0))
+          extraIdx += 1
+        }
+      }
+    } else if (inset.kind === 'moe') {
+      const col1X = wingStart
+      const col2X = wingStart + dir * 8.4
+      let extraIdx = 0
+      for (const ch of inset.children) {
+        const k = ch.kind
+        if (k === 'moe_router') {
+          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.2, 0))
+        } else if (k === 'moe_expert_group' || k === 'moe_expert') {
+          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 0.6, 0))
+        } else if (k === 'moe_shared') {
+          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 0.6, 4.6))
+        } else {
+          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 2.6 + extraIdx * 2.0, 0))
+          extraIdx += 1
+        }
+      }
+    } else {
+      // Projector or generic inset: clean stepped horizontal/vertical chain
+      const ordered = inset.children.slice().sort((a, b) => b.y - a.y || a.x - b.x)
+      ordered.forEach((ch, idx) => {
+        positions.set(ch.id, new THREE.Vector3(wingStart + dir * (idx * 5.2), basePos.y + idx * 1.2, 0))
+      })
+    }
+  }
+
+  return positions
 }
 
 export function Scene3DCanvas({
@@ -330,6 +485,7 @@ export function Scene3DCanvas({
   // Keep latest reactive props in refs for the 60fps animation loop without rebuilding the WebGL scene
   const animStateRef = useRef({
     activeStage,
+    activeStageIndex,
     selectedNodeId,
     isPlaying,
     followCamera,
@@ -338,6 +494,7 @@ export function Scene3DCanvas({
   })
   animStateRef.current = {
     activeStage,
+    activeStageIndex,
     selectedNodeId,
     isPlaying,
     followCamera,
@@ -706,12 +863,21 @@ export function Scene3DCanvas({
     const initTokens = displayTokensRef.current
     const initVisionGrid = displayVisionGridRef.current
 
+    // Pre-compute dimensions & cohesive 3D architectural positions
+    const dimsMap = new Map<string, { width: number; height: number; depth: number; zOffset: number }>()
+    for (const node of visibleNodes) {
+      dimsMap.set(node.id, resolveBlockDimensions(node, spec, preset))
+    }
+    const layoutPositions = computeArchitectural3DLayout(layout, visibleNodes, dimsMap)
+
     // Build 3D models per node
     const boxBounds = new THREE.Box3()
+    const layerBayBounds = new THREE.Box3()
+    const tempBox = new THREE.Box3()
     let nodeIdx = 0
     for (const node of visibleNodes) {
-      const dims = resolveBlockDimensions(node, spec, preset)
-      const pos = toWorldPos(node, layout, dims.zOffset)
+      const dims = dimsMap.get(node.id) ?? resolveBlockDimensions(node, spec, preset)
+      const pos = layoutPositions.get(node.id) ?? new THREE.Vector3(0, nodeIdx * 2.5, 0)
       nodePositions.set(node.id, pos)
       nodeDims.set(node.id, dims)
 
@@ -765,10 +931,11 @@ export function Scene3DCanvas({
           kind === 'vision_qkv_fused')
       ) {
         const isVision = node.component === 'vision' || node.id.includes('vision_')
-        const hq = isVision ? (spec.vision?.attention.num_heads ?? 12) : spec.attention.num_heads
-        const hkv = isVision ? (spec.vision?.attention.num_kv_heads ?? hq) : spec.attention.num_kv_heads
+        const hq = isVision ? (spec.vision?.attention?.num_heads ?? 12) : (spec.attention?.num_heads ?? 16)
+        const hkv = isVision ? (spec.vision?.attention?.num_kv_heads ?? hq) : (spec.attention?.num_kv_heads ?? hq)
         const headDim = resolveAttentionHeadDim(spec, isVision)
         const isKv = kind === 'k_proj' || kind === 'v_proj'
+        const isFusedQkv = kind === 'qkv_fused' || kind === 'vision_qkv_fused'
         handle = buildAttentionHeadFanoutModel(
           reg,
           node.id,
@@ -782,6 +949,7 @@ export function Scene3DCanvas({
           preset,
           headDim,
           nodeSeqLen,
+          isFusedQkv,
         )
       } else if (preset >= 2 && (kind === 'attn_scores' || kind === 'softmax_op' || kind === 'softmax_bidir_op')) {
         const stream = classifyNodeStream(node)
@@ -799,6 +967,10 @@ export function Scene3DCanvas({
             ? activeStage.attentionMatrix
             : defaultAttentionByStream[stream]
         const headDim = resolveAttentionHeadDim(spec, stream === 'vision')
+        const numHeads =
+          stream === 'vision'
+            ? (spec.vision?.attention?.num_heads ?? 12)
+            : (spec.attention?.num_heads ?? 16)
         const defaultStreamLabels =
           stream === 'vision'
             ? Array.from({ length: Math.min(10, initVisionGrid.numPatches) }, (_, idx) => `p${idx}`)
@@ -816,7 +988,9 @@ export function Scene3DCanvas({
             rowLabels: initialStreamMatrix?.rowLabels ?? defaultStreamLabels,
             colLabels: initialStreamMatrix?.colLabels ?? defaultStreamLabels,
             headDim,
-            slidingWindow: spec.attention.sliding_window,
+            slidingWindow: spec.attention?.sliding_window ?? null,
+            numHeads,
+            isRawScores: kind === 'attn_scores',
           },
         )
         handle.stream = stream
@@ -916,9 +1090,17 @@ export function Scene3DCanvas({
         handles.push(histHandle)
         interactiveMeshes.push(...histHandle.interactiveMeshes)
         nodePositions.set('output_logits', histHandle.group.position.clone())
+        tempBox.setFromObject(histHandle.group)
+        if (!tempBox.isEmpty()) boxBounds.union(tempBox)
       }
 
-      boxBounds.expandByPoint(pos)
+      tempBox.setFromObject(handle.group)
+      if (!tempBox.isEmpty()) {
+        boxBounds.union(tempBox)
+        if (node.id.includes('layer_') && !node.id.includes('embed') && !node.id.includes('lm_head')) {
+          layerBayBounds.union(tempBox)
+        }
+      }
 
       if (isKeyKind || node.id === selectedNodeId) {
         floatingLabels.push({
@@ -931,33 +1113,50 @@ export function Scene3DCanvas({
       }
     }
 
-    // Overview Preset 1: Ghost layer stack behind repeated container
-    if (preset === 1 && (layout.repeatedBlockContainer || layout.visionRepeatedBlockContainer)) {
+    // Overview Preset 1: Ghost layer stack behind repeated container; Preset 2/3: architectural layer bay frame
+    if (preset === 1 && !layerBayBounds.isEmpty() && (layout.repeatedBlockContainer || layout.visionRepeatedBlockContainer)) {
       const rbc = layout.repeatedBlockContainer ?? layout.visionRepeatedBlockContainer!
-      const gx = (rbc.x + rbc.w / 2 - layout.width / 2) * WORLD_SCALE
-      const gy = (layout.height / 2 - (rbc.y + rbc.h / 2)) * WORLD_SCALE
-      const gw = Math.min(12, rbc.w * WORLD_SCALE * 0.72)
-      const gh = Math.min(14, rbc.h * WORLD_SCALE * 0.76)
-      const ghostGroup = buildGhostLayerStackModel(reg, rbc.numLayers, gw, gh, 2.8)
-      ghostGroup.position.set(gx, gy, -2.5)
+      const bayCenter = new THREE.Vector3()
+      const baySize = new THREE.Vector3()
+      layerBayBounds.getCenter(bayCenter)
+      layerBayBounds.getSize(baySize)
+      const ghostGroup = buildGhostLayerStackModel(
+        reg,
+        rbc.numLayers,
+        Math.min(10, Math.max(5.5, baySize.x * 0.92)),
+        Math.min(13, Math.max(6.0, baySize.y * 0.92)),
+        2.2,
+      )
+      ghostGroup.position.set(bayCenter.x, bayCenter.y, bayCenter.z - 2.2)
       scene.add(ghostGroup)
+    } else if (preset >= 2 && !layerBayBounds.isEmpty()) {
+      const bayLabel =
+        spec.modality === 'vision'
+          ? `Vision Layer ${selectedVisionLayer ?? 0}`
+          : `Layer ${selectedLayer}`
+      const bayFrame = buildLayerBayFrame(reg, layerBayBounds, bayLabel, '#94a3b8')
+      scene.add(bayFrame)
     }
 
-    // Dataflow Conduits & Residual Bypass Pipes with Animated Data Packets
+    // Dataflow Conduits & Residual Bypass Pipes with Orthogonal Bus Routing + Animated Data Packets
     const conduits: AnimatedConduit[] = []
-    const packetGeo = reg.trackGeo(new THREE.SphereGeometry(0.24, 12, 12))
-    const addConduit = (
+    const incomingAdj = new Map<string, string[]>()
+    const registerEdgeAdj = (fromId: string, toId: string) => {
+      const list = incomingAdj.get(toId) ?? []
+      if (!list.includes(fromId)) list.push(fromId)
+      incomingAdj.set(toId, list)
+    }
+    const packetGeo = reg.trackGeo(new THREE.SphereGeometry(0.2, 10, 10))
+    const addOrthoConduit = (
       fromId: string,
       toId: string,
-      fromPos: THREE.Vector3,
-      toPos: THREE.Vector3,
+      points: THREE.Vector3[],
       colorHex: string,
       radius: number,
-      arcX = 0,
-      arcZ = 0,
-      packetCount = 1,
+      packetCount = 2,
     ) => {
-      const { mesh, curve, material } = buildConduitTube(reg, fromPos, toPos, colorHex, radius, arcX, arcZ, 0.65)
+      registerEdgeAdj(fromId, toId)
+      const { mesh, curve, material } = buildOrthogonalConduitTube(reg, points, colorHex, radius, 0.68)
       scene.add(mesh)
       const packets: Array<{ mesh: THREE.Mesh; offset: number }> = []
       for (let i = 0; i < packetCount; i++) {
@@ -965,7 +1164,7 @@ export function Scene3DCanvas({
           new THREE.MeshStandardMaterial({
             color: '#e0f2fe',
             emissive: colorHex,
-            emissiveIntensity: 1.5,
+            emissiveIntensity: 1.4,
             roughness: 0.15,
           }),
         )
@@ -979,12 +1178,38 @@ export function Scene3DCanvas({
     for (const edge of layout.spineEdges ?? []) {
       const a = nodePositions.get(edge.fromId)
       const b = nodePositions.get(edge.toId)
-      if (a && b) addConduit(edge.fromId, edge.toId, a, b, '#0284c7', 0.09, 0, 0, 3)
+      if (!a || !b) continue
+      const da = nodeDims.get(edge.fromId) ?? { width: 4, height: 1.5, depth: 2 }
+      const db = nodeDims.get(edge.toId) ?? { width: 4, height: 1.5, depth: 2 }
+      const p0 = new THREE.Vector3(a.x, a.y + da.height * 0.5, a.z)
+      const p1 = new THREE.Vector3(b.x, b.y - db.height * 0.5, b.z)
+      if (Math.abs(a.x - b.x) < 0.4) {
+        addOrthoConduit(edge.fromId, edge.toId, [p0, p1], '#0284c7', 0.075, 3)
+      } else {
+        const midY = (p0.y + p1.y) * 0.5
+        addOrthoConduit(
+          edge.fromId,
+          edge.toId,
+          [p0, new THREE.Vector3(p0.x, midY, p0.z), new THREE.Vector3(p1.x, midY, p1.z), p1],
+          '#0284c7',
+          0.072,
+          3,
+        )
+      }
     }
     for (const edge of layout.internalEdges ?? []) {
       const a = nodePositions.get(edge.fromId)
       const b = nodePositions.get(edge.toId)
-      if (a && b) addConduit(edge.fromId, edge.toId, a, b, '#7c3aed', 0.062, 0, 0.2, 2)
+      if (!a || !b) continue
+      const midX = (a.x + b.x) * 0.5
+      addOrthoConduit(
+        edge.fromId,
+        edge.toId,
+        [a.clone(), new THREE.Vector3(midX, a.y, a.z), new THREE.Vector3(midX, b.y, b.z), b.clone()],
+        '#7c3aed',
+        0.052,
+        2,
+      )
     }
     for (const inset of layout.magnifiedInsets ?? []) {
       const src = nodePositions.get(inset.sourceNodeId)
@@ -992,22 +1217,47 @@ export function Scene3DCanvas({
       const inputs = inset.children.filter(ch => !inset.edges.some(e => e.toId === ch.id))
       for (const ch of inputs) {
         const dst = nodePositions.get(ch.id)
-        if (dst) addConduit(inset.sourceNodeId, ch.id, src, dst, '#2563eb', 0.055, 0, 0.35, 2)
+        if (!dst) continue
+        const midX = src.x + (dst.x - src.x) * 0.42
+        addOrthoConduit(
+          inset.sourceNodeId,
+          ch.id,
+          [src.clone(), new THREE.Vector3(midX, src.y, src.z), new THREE.Vector3(midX, dst.y, dst.z), dst.clone()],
+          '#2563eb',
+          0.052,
+          2,
+        )
       }
     }
-    for (const rail of layout.residualRails) {
-      const start = new THREE.Vector3(
-        (rail.startCx - layout.width / 2) * WORLD_SCALE,
-        (layout.height / 2 - rail.startY) * WORLD_SCALE,
-        -0.8,
+    // Clean orthogonal residual bypass rails hugging the -X side of each spine
+    const residualAdds = visibleNodes.filter(n => n.kind.startsWith('residual_add'))
+    for (const addNode of residualAdds) {
+      const addPos = nodePositions.get(addNode.id)
+      if (!addPos) continue
+      const isVis = classifyNodeStream(addNode) === 'vision'
+      const normCandidates = visibleNodes.filter(n => {
+        const p = nodePositions.get(n.id)
+        if (!p || Math.abs(p.x - addPos.x) > 1.5 || p.y >= addPos.y - 0.5) return false
+        return classifyNodeStream(n) === (isVis ? 'vision' : 'text') && n.kind.includes('norm')
+      })
+      normCandidates.sort((a, b) => (nodePositions.get(b.id)?.y ?? 0) - (nodePositions.get(a.id)?.y ?? 0))
+      const startNode = normCandidates[0]
+      if (!startNode) continue
+      const startPos = nodePositions.get(startNode.id)!
+      const railX = addPos.x - 5.2
+      addOrthoConduit(
+        'residual',
+        addNode.id,
+        [
+          new THREE.Vector3(startPos.x, startPos.y - 0.9, startPos.z),
+          new THREE.Vector3(railX, startPos.y - 0.9, startPos.z),
+          new THREE.Vector3(railX, addPos.y, addPos.z),
+          new THREE.Vector3(addPos.x - 0.9, addPos.y, addPos.z),
+        ],
+        '#059669',
+        0.072,
+        3,
       )
-      const end = new THREE.Vector3(
-        (rail.endCx - layout.width / 2) * WORLD_SCALE,
-        (layout.height / 2 - rail.endY) * WORLD_SCALE,
-        -0.8,
-      )
-      const railOffsetX = (rail.railX - rail.startCx) * WORLD_SCALE
-      addConduit('residual', 'residual_add', start, end, '#059669', 0.085, railOffsetX, -0.9, 4)
     }
 
     // Subtle light studio architectural plinth and baseline guide rails beneath the network
@@ -1057,10 +1307,19 @@ export function Scene3DCanvas({
     const railLines = new THREE.LineSegments(railGeo, railMat)
     scene.add(railLines)
 
-    // Initial Camera Framing (above & centered)
-    const fitDist = Math.max(24, Math.max(size.x, size.y) * 0.92)
-    const defaultTarget = center.clone()
-    const defaultPos = center.clone().add(new THREE.Vector3(fitDist * 0.56, fitDist * 0.34, fitDist * 0.84))
+    // Exact Geometric Camera Framing (fits 100% of bounding box inside viewport, clear of HUD)
+    const fovRad = THREE.MathUtils.degToRad(camera.fov)
+    const aspect = Math.max(0.5, initW / initH)
+    const tanHalfV = Math.tan(fovRad * 0.5)
+    const tanHalfH = tanHalfV * aspect
+    const fitV = (size.y * 0.55) / Math.max(0.15, tanHalfV)
+    const fitH = (size.x * 0.58) / Math.max(0.15, tanHalfH)
+    const fitDist = Math.max(24, Math.max(fitV, fitH) * 1.18 + size.z * 0.55)
+    const camDir = new THREE.Vector3(0.46, 0.26, 0.85).normalize()
+    const viewForward = camDir.clone().negate()
+    const viewRight = new THREE.Vector3().crossVectors(viewForward, new THREE.Vector3(0, 1, 0)).normalize()
+    const defaultTarget = center.clone().add(viewRight.multiplyScalar(-fitDist * 0.05))
+    const defaultPos = defaultTarget.clone().add(camDir.multiplyScalar(fitDist))
     camera.position.copy(defaultPos)
     controls.target.copy(defaultTarget)
     controls.update()
@@ -1082,6 +1341,7 @@ export function Scene3DCanvas({
 
     interface HitResult {
       node: LayoutedNode
+      uv?: THREE.Vector2
       softmaxCell?: { meta: SoftmaxTerrainMetadata; row: number; col: number }
     }
 
@@ -1112,10 +1372,10 @@ export function Scene3DCanvas({
             }
           }
           if (row >= 0 && col >= 0) {
-            return { node, softmaxCell: { meta, row, col } }
+            return { node, uv: hit.uv?.clone(), softmaxCell: { meta, row, col } }
           }
         }
-        return { node }
+        return { node, uv: hit.uv?.clone() }
       }
       return null
     }
@@ -1123,6 +1383,8 @@ export function Scene3DCanvas({
     const clearAllSoftmaxCursors = () => {
       for (const h of handles) {
         h.clearHoverCell?.()
+        h.clearTensorHoverUv?.()
+        h.clearDependencyBand?.()
       }
     }
 
@@ -1175,6 +1437,16 @@ export function Scene3DCanvas({
         }
       } else {
         clearAllSoftmaxCursors()
+        if (hitResult.uv) {
+          const upstreamIds = new Set(incomingAdj.get(hitNode.id) ?? [])
+          for (const h of handles) {
+            if (h.nodeId === hitNode.id) {
+              h.setTensorHoverUv?.(hitResult.uv.x, hitResult.uv.y)
+            } else if (upstreamIds.has(h.nodeId)) {
+              h.setDependencyBand?.(0, 1.0 - hitResult.uv.y, 0.85)
+            }
+          }
+        }
       }
 
       const { activeStage: curStage } = animStateRef.current
@@ -1269,6 +1541,7 @@ export function Scene3DCanvas({
 
       const {
         activeStage: curStage,
+        activeStageIndex: curStageIdx,
         selectedNodeId: curSelected,
         isPlaying: playing,
         followCamera: camFollow,
@@ -1281,10 +1554,11 @@ export function Scene3DCanvas({
       const flowFromSet = new Set(curStage?.edgeFlowFromIds ?? [])
       const flowToSet = new Set(curStage?.edgeFlowToIds ?? [])
       const animKind: FlowAnimationKind | undefined = curStage?.animationKind
-      const hasSpotlight = Boolean(curSelected) || playing || focusTriggerRef.current > 0 || stageTargetSet.size > 0
+      // Full-contrast resting overview on stage 0 when idle; engage spotlight when playing, stepped, or selected
+      const hasSpotlight = Boolean(curSelected) || playing || focusTriggerRef.current > 0 || curStageIdx > 0
 
       // Animate procedural 3D models, toggle single-primary callipers, spotlight active & dim distant blocks
-      const primaryCalliperNodeId = curSelected ?? curStage?.targetNodeIds?.[0] ?? null
+      const primaryCalliperNodeId = curSelected ?? (curStageIdx > 0 ? curStage?.targetNodeIds?.[0] ?? null : null)
       for (const h of handles) {
         const isStageActive = stageTargetSet.has(h.nodeId)
         const isSelected = curSelected === h.nodeId
@@ -1296,9 +1570,9 @@ export function Scene3DCanvas({
           const isFocused = isStageActive || isSelected
           h.update(isFocused ? focusElapsed : elapsed, isFocused && !playing ? 1.0 : speed, isFocused, animKind)
         }
-        const dimFactor = !hasSpotlight || isSelected || isStageActive || isConnected ? 1.0 : 0.62
+        const dimFactor = !hasSpotlight || isSelected || isStageActive || isConnected ? 1.0 : 0.72
         const waveRow = playing || isStageActive || isSelected ? (focusElapsed * 0.22) % 1.0 : -1.0
-        const studioDimMix = !hasSpotlight || isSelected || isStageActive || isConnected ? 0.0 : 0.42
+        const studioDimMix = !hasSpotlight || isSelected || isStageActive || isConnected ? 0.0 : 0.30
         if (h.shaderMaterials) {
           const shaderTime = isStageActive || isSelected ? focusElapsed : elapsed
           for (const sm of h.shaderMaterials) {
@@ -1608,11 +1882,11 @@ export function Scene3DCanvas({
         }}
       >
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#6f84dc', display: 'inline-block' }} />
+          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#5b6ee1', display: 'inline-block' }} />
           Weights
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#43b597', display: 'inline-block' }} />
+          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#2bb68c', display: 'inline-block' }} />
           Activations
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
@@ -1620,11 +1894,11 @@ export function Scene3DCanvas({
           Norm / Softmax
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#9b72d6', display: 'inline-block' }} />
+          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#8b63d9', display: 'inline-block' }} />
           Vision / RoPE
         </span>
         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#d4669c', display: 'inline-block' }} />
+          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#d95692', display: 'inline-block' }} />
           Adapter
         </span>
       </div>
