@@ -2110,9 +2110,23 @@ void main() {
   ivec2 ci = ivec2(floor(cc));
   if (((ci.x + ci.y) & 1) == 0) col *= mix(1.0, 0.95, smoothstep(3.0, 9.0, pxMin));
 
-  // Per-cell signed value dots (illustrative), fading in when cells are large on screen.
+  // Per-cell signed value (illustrative).
   float val = hash12(vec2(ci) + vec2(uSeed * 17.0, uSeed * 5.3)) * 2.0 - 1.0;
   val = sign(val) * pow(abs(val), 1.4);
+
+  // Each cell carries its own value: subtle light/dark shading once cells are a few pixels wide,
+  // so tensors read as grids of numbers instead of flat slabs.
+  float cellVis = smoothstep(2.5, 7.0, pxMin);
+  col *= 1.0 + val * 0.13 * cellVis;
+
+  // Raised-cell bevel: light top-left edge, dark bottom-right edge.
+  vec2 fc = fract(cc);
+  float bev = smoothstep(6.0, 14.0, pxMin);
+  float edgeL = 1.0 - smoothstep(0.0, 0.12, fc.x);
+  float edgeT = 1.0 - smoothstep(0.0, 0.12, 1.0 - fc.y);
+  float edgeR = 1.0 - smoothstep(0.0, 0.12, 1.0 - fc.x);
+  float edgeB = 1.0 - smoothstep(0.0, 0.12, fc.y);
+  col *= 1.0 + bev * (0.09 * max(edgeL, edgeT) - 0.12 * max(edgeR, edgeB));
   vec2 f = fract(cc) - 0.5;
   float r = length(f);
   float aa = 0.8 / max(pxMin, 1.0);
@@ -2146,7 +2160,8 @@ void main() {
       float idx = floor(s * n);
       float cur = floor(clamp(uFill, 0.0, 0.9999) * n);
       if (idx > cur) col = mix(col, uBg * 0.96, 0.8);
-      else if (idx == cur) col = mix(col, vec3(1.0, 0.97, 0.80), 0.38);
+      else if (idx == cur) col = mix(col, vec3(1.0, 0.97, 0.80), 0.42);
+      else if (idx >= cur - 2.0) col = mix(col, vec3(1.0, 0.93, 0.62), 0.22 * (3.0 - (cur - idx)) / 3.0);
     }
   }
 
@@ -2305,6 +2320,55 @@ export function createTextPlane(reg: ResourceRegistry, text: string, o: TextPlan
   const mesh = new THREE.Mesh(geo, mat)
   mesh.userData.worldH = o.height
   mesh.userData.worldW = w
+  mesh.renderOrder = 5
+  return mesh
+}
+
+/** Name + shape tag (centered) placed above a tensor: [ name ] [1,024 x 128] */
+export function createTagPlane(reg: ResourceRegistry, name: string, shape: string, bg: string, height: number): THREE.Mesh | null {
+  const fontPx = 72
+  const probe = makeCanvas(8, 8)?.getContext('2d')
+  if (!probe) return null
+  const nameFont = `700 ${fontPx}px ${SANS}`
+  const shapeFont = `650 ${Math.round(fontPx * 0.78)}px ${MONO}`
+  probe.font = nameFont
+  const nw = Math.ceil(probe.measureText(name).width)
+  probe.font = shapeFont
+  const sw = shape ? Math.ceil(probe.measureText(shape).width) : 0
+  const pad = fontPx * 0.42
+  const gap = shape ? fontPx * 0.35 : 0
+  const pillW = nw + pad * 2
+  const cw = pillW + gap + (shape ? sw + pad * 1.4 : 0)
+  const ch = Math.round(fontPx * 1.5)
+  const canvas = makeCanvas(cw, ch)
+  const ctx = canvas?.getContext('2d')
+  if (!canvas || !ctx) return null
+  ctx.fillStyle = bg
+  ctx.beginPath()
+  ctx.roundRect(2, 2, pillW - 4, ch - 4, fontPx * 0.26)
+  ctx.fill()
+  ctx.font = nameFont
+  ctx.fillStyle = '#ffffff'
+  ctx.textBaseline = 'middle'
+  ctx.fillText(name, pad, ch / 2 + fontPx * 0.04)
+  if (shape) {
+    ctx.fillStyle = 'rgba(255,255,255,0.94)'
+    ctx.beginPath()
+    ctx.roundRect(pillW + gap - 2, 6, sw + pad * 1.4, ch - 12, fontPx * 0.22)
+    ctx.fill()
+    ctx.strokeStyle = bg
+    ctx.lineWidth = 4
+    ctx.stroke()
+    ctx.font = shapeFont
+    ctx.fillStyle = '#1e293b'
+    ctx.fillText(shape, pillW + gap + pad * 0.7 - 2, ch / 2 + fontPx * 0.04)
+  }
+  const tex = finishTexture(reg, canvas)
+  const w = height * (canvas.width / canvas.height)
+  const geo = reg.trackGeo(new THREE.PlaneGeometry(w, height))
+  const mat = reg.trackMat(new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, toneMapped: false }))
+  const mesh = new THREE.Mesh(geo, mat)
+  mesh.userData.worldH = height
   mesh.renderOrder = 5
   return mesh
 }

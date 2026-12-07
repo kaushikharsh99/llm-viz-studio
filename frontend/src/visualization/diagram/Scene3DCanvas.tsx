@@ -19,6 +19,7 @@ import {
   createDimCallout,
   createImageTexture,
   createPredictionsTexture,
+  createTagPlane,
   createTensorMaterial,
   createTextPlane,
   createTokenRowTexture,
@@ -53,6 +54,10 @@ export interface Scene3DCanvasProps {
   resetTrigger?: number
   focusTrigger?: number
   onRegisterCapturePng?: (fn: (() => Promise<Blob | null>) | null) => void
+  /** 'explore' = full-model viewer (no playback UI); 'tour' = guided step-by-step walkthrough. */
+  mode?: 'explore' | 'tour'
+  /** Shown as a "Start Full Tour" button in explore mode. */
+  onStartTour?: () => void
 }
 
 interface HoverInfo {
@@ -81,6 +86,7 @@ interface BlockRuntime {
 interface Thread {
   line: THREE.Mesh
   dot: THREE.Mesh
+  dots: THREE.Mesh[]
   a: THREE.Vector3
   b: THREE.Vector3
   on: boolean
@@ -109,13 +115,28 @@ interface Engine {
   width: number
   height: number
   panelPx: number
-  goal: { pos: THREE.Vector3; target: THREE.Vector3 } | null
+  guideWanted: boolean
+  goal: CamGoal | null
   hover: { id: string; u: number; v: number } | null
   userOverrideUntil: number
 }
 
 const GUIDE_W = 360
 const CAM_DIR = new THREE.Vector3(-0.36, 0.3, 0.88).normalize()
+const CAM_DIR_HEADS = new THREE.Vector3(-0.64, 0.3, 0.71).normalize()
+const CAM_DIR_WIDE = new THREE.Vector3(-0.24, 0.32, 0.92).normalize()
+
+interface CamGoal {
+  target: THREE.Vector3
+  dir: THREE.Vector3
+  dist: number
+}
+
+function stageViewDir(stageId: string): THREE.Vector3 {
+  if (/qkv|attn_scores|attn_context|rope|qk_norm|^attention$|vision_attention|mla_/.test(stageId)) return CAM_DIR_HEADS
+  if (/ffn|mlp|moe|lm_head|output_logits|vision_head|embed_tokens|patch_embed|proj_/.test(stageId)) return CAM_DIR_WIDE
+  return CAM_DIR
+}
 
 function checkWebGLSupport(): boolean {
   if (typeof document === 'undefined') return false
@@ -133,17 +154,29 @@ function blockBox(blk: AtlasBlock, out: THREE.Box3): THREE.Box3 {
   return out
 }
 
-function frameGoal(eng: Engine, box: THREE.Box3, margin = 1.0): { pos: THREE.Vector3; target: THREE.Vector3 } {
+function frameGoal(eng: Engine, box: THREE.Box3, margin = 1.0, dirIn: THREE.Vector3 = CAM_DIR, minDist = 34): CamGoal {
   const center = box.getCenter(new THREE.Vector3())
-  const size = box.getSize(new THREE.Vector3())
-  const radius = Math.max(21, 0.5 * size.length())
+  const dir = dirIn.clone().normalize()
+  const fwd = dir.clone().negate()
+  const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize()
+  const upv = new THREE.Vector3().crossVectors(right, fwd).normalize()
+  let hx = 0
+  let hy = 0
+  let near = 0
+  const c = new THREE.Vector3()
+  for (let i = 0; i < 8; i++) {
+    c.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).sub(center)
+    hx = Math.max(hx, Math.abs(c.dot(right)))
+    hy = Math.max(hy, Math.abs(c.dot(upv)))
+    near = Math.max(near, c.dot(dir))
+  }
   const freeW = Math.max(200, eng.width - eng.panelPx)
   const aspect = freeW / Math.max(200, eng.height)
-  const vFov = THREE.MathUtils.degToRad(eng.camera.fov)
-  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect)
-  const fov = Math.min(vFov, hFov)
-  const dist = Math.max(16, (radius / Math.sin(fov / 2)) * margin)
-  return { pos: center.clone().addScaledVector(CAM_DIR, dist), target: center }
+  const tanV = Math.tan(THREE.MathUtils.degToRad(eng.camera.fov) / 2)
+  const tanH = tanV * aspect
+  // Leave room for the floating caption above the active tensor.
+  const dist = Math.max(minDist, Math.max(hx / tanH, (hy * 1.12) / tanV) * margin + near)
+  return { target: center, dir, dist }
 }
 
 function applyViewOffset(eng: Engine): void {
@@ -212,15 +245,14 @@ function buildContent(atlas: AtlasLayout, preset: DetailPreset): Content {
     let label: THREE.Mesh | null = null
     let labelMat: THREE.MeshBasicMaterial | null = null
     if (blk.label) {
-      label = createTextPlane(reg, blk.label.text, {
-        height: blk.label.size,
-        color: '#ffffff',
-        bg: ATLAS_COLORS[blk.role].tag,
-        weight: 650,
-        align: 'left',
-      })
+      const tagH = Math.max(0.78, blk.label.size * 1.1)
+      label = createTagPlane(reg, blk.label.text, blk.render === 'tensor' ? blk.shape : '', ATLAS_COLORS[blk.role].tag, tagH)
       if (label) {
-        label.position.set(blk.x - blk.dx / 2, blk.y + blk.dy / 2 + blk.label.size * 0.72, blk.z + blk.dz / 2 + 0.05)
+        // Keep the tag no wider than ~1.6x its tensor so narrow tensors stay readable but uncluttered.
+        const geoW = (label.geometry as THREE.PlaneGeometry).parameters.width
+        const maxW = Math.max(blk.dx * 1.6, 9)
+        if (geoW > maxW) label.scale.setScalar(maxW / geoW)
+        label.position.set(blk.x, blk.y + blk.dy / 2 + tagH * label.scale.y * 0.75, blk.z + blk.dz / 2 + 0.05)
         labelMat = label.material as THREE.MeshBasicMaterial
         root.add(label)
       }
@@ -263,12 +295,21 @@ function buildContent(atlas: AtlasLayout, preset: DetailPreset): Content {
     const dm = reg.trackMat(new THREE.MeshBasicMaterial({ color: '#f59e0b', toneMapped: false }))
     const line = new THREE.Mesh(threadGeo, lm)
     const dot = new THREE.Mesh(dotGeo, dm)
+    const dots = [dot]
+    for (let k = 0; k < 2; k++) {
+      const extra = new THREE.Mesh(dotGeo, dm)
+      extra.scale.setScalar(0.7 - k * 0.15)
+      extra.visible = false
+      extra.renderOrder = 9
+      root.add(extra)
+      dots.push(extra)
+    }
     line.visible = false
     dot.visible = false
     line.renderOrder = 8
     dot.renderOrder = 9
     root.add(line, dot)
-    threads.push({ line, dot, a: new THREE.Vector3(), b: new THREE.Vector3(), on: false })
+    threads.push({ line, dot, dots, a: new THREE.Vector3(), b: new THREE.Vector3(), on: false })
   }
 
   let tileCursor: THREE.Mesh | null = null
@@ -406,10 +447,13 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
     resetTrigger = 0,
     focusTrigger = 0,
     onRegisterCapturePng,
+    mode = 'tour',
+    onStartTour,
   } = props
 
   const containerRef = useRef<HTMLDivElement | null>(null)
   const captionElRef = useRef<HTMLDivElement | null>(null)
+  const readoutElRef = useRef<HTMLDivElement | null>(null)
   const engineRef = useRef<Engine | null>(null)
   const [webglUnavailable, setWebglUnavailable] = useState(false)
   const [contextLost, setContextLost] = useState(false)
@@ -455,8 +499,11 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
     selectedNodeId,
     flowTimeline,
     tokens,
+    mode,
   })
-  live.current = { activeStage, stageIdx, isPlaying, playbackSpeed, followCamera, selectedNodeId, flowTimeline, tokens }
+  live.current = { activeStage, stageIdx, isPlaying, playbackSpeed, followCamera, selectedNodeId, flowTimeline, tokens, mode }
+  const modeRef = useRef(mode)
+  modeRef.current = mode
   const onSelectRef = useRef(onSelectNode)
   onSelectRef.current = onSelectNode
   const captureRef = useRef(onRegisterCapturePng)
@@ -513,6 +560,7 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
       width: w,
       height: h,
       panelPx: 0,
+      guideWanted: false,
       goal: null,
       hover: null,
       userOverrideUntil: 0,
@@ -642,6 +690,7 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
         eng.width = Math.max(1, Math.floor(entry.contentRect.width))
         eng.height = Math.max(1, Math.floor(entry.contentRect.height))
         renderer.setSize(eng.width, eng.height)
+        eng.panelPx = eng.guideWanted && eng.width > 760 ? GUIDE_W + 16 : 0
         applyViewOffset(eng)
       }
     })
@@ -662,15 +711,17 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
       const len = dir.length()
       if (len < 0.05) {
         th.line.visible = false
-        th.dot.visible = false
+        for (const d of th.dots) d.visible = false
         return
       }
       th.line.visible = true
-      th.dot.visible = true
       th.line.position.copy(a).addScaledVector(dir, 0.5)
       th.line.scale.set(1, len, 1)
       th.line.quaternion.setFromUnitVectors(up, dir.normalize())
-      th.dot.position.copy(a).lerp(b, phase)
+      th.dots.forEach((d, k) => {
+        d.visible = true
+        d.position.copy(a).lerp(b, (phase + k / th.dots.length) % 1)
+      })
     }
 
     const animate = (now: number) => {
@@ -681,7 +732,8 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
       const c = eng.content
       const L = live.current
       if (c) {
-        const stage = L.activeStage
+        const isTour = L.mode === 'tour'
+        const stage = isTour ? L.activeStage : null
         const stageKey = stage ? `${stage.id}:${L.stageIdx}` : ''
         if (stageKey !== lastStageKey) {
           lastStageKey = stageKey
@@ -766,6 +818,14 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
         }
 
         // Drive the compute animation for the active step.
+        let readout = ''
+        const colName = (blk: AtlasBlock, i: number) => {
+          if (blk.stream === 'text') {
+            const lbl = c.atlas.columnLabels[i]
+            if (lbl != null) return `"${lbl.trim() || lbl}"`
+          }
+          return `#${i}`
+        }
         if (flow && flow.kind !== 'focus') {
           let pairCount = 0
           for (const p of flow.pairs) {
@@ -794,6 +854,33 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
               const pos = (Math.min(n - 1, idx) + 0.5) / n
               bandOn(rt, rt.blk.tokenAxis === 'x' ? 0 : 1, pos, slot)
               return rt.blk.tokenAxis === 'x' ? frontPoint(rt.blk, pos, 0.5, new THREE.Vector3()) : frontPoint(rt.blk, 0.5, pos, new THREE.Vector3())
+            }
+            const outFeat = d.blk.tokenAxis === 'y' ? d.blk.cx : d.blk.cy
+            const feat = Math.min(outFeat - 1, Math.floor(q * outFeat))
+            if (pairCount === 1) {
+              const tl = colName(d.blk, t)
+              if (flow.kind === 'matmul') {
+                const kA = A ? (A.blk.tokenAxis === 'y' ? A.blk.cx : A.blk.cy) : 0
+                const kB = B ? (d.blk.tokenAxis === 'y' ? B.blk.cy : B.blk.cx) : 0
+                const K = kB || kA
+                const aName = kB && kA && kB !== kA ? `concat(${Math.round(kB / kA)} heads)` : (A?.blk.name ?? 'x')
+                readout = `${d.blk.name}[${tl}, ${feat}] = sum over ${K.toLocaleString('en-US')} of ${aName} x ${B?.blk.name ?? 'W'}`
+              } else if (flow.kind === 'attn') {
+                const causal = d.blk.mask === 1 || d.blk.mask === 2 || d.blk.mask === 4
+                const j = Math.min(Tn - 1, Math.floor(q * (causal ? t + 1 : Tn)))
+                readout = `score[query ${tl}, key ${colName(d.blk, j)}] = Q . K / sqrt(d)${causal ? `   (keys after ${tl} are masked)` : ''}`
+              } else if (flow.kind === 'context') {
+                const causal = A?.blk.mask === 1 || A?.blk.mask === 2 || A?.blk.mask === 4
+                const j = Math.min(Tn - 1, Math.floor(q * (causal ? t + 1 : Tn)))
+                readout = `out[${tl}] += p[${tl}, ${colName(d.blk, j)}] x V[${colName(d.blk, j)}]`
+              } else if (flow.kind === 'lookup') {
+                const tokId = c.atlas.columnTokenIds[t]
+                readout = `${d.blk.name}[${tl}] = row ${tokId ?? '?'} of ${B?.blk.name ?? 'W_E'}`
+              } else if (flow.kind === 'add') {
+                readout = `${d.blk.name}[${tl}] = ${A?.blk.name ?? 'x'}[${tl}] + ${B?.blk.name ?? 'f(x)'}[${tl}]`
+              } else {
+                readout = `${d.blk.name}: token ${tl} (${t + 1} of ${Tn})`
+              }
             }
             if (flow.kind === 'matmul') {
               const cellU = d.blk.tokenAxis === 'y' ? q : tPos
@@ -883,10 +970,15 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
         for (const th of c.threads) {
           if (!th.on) {
             th.line.visible = false
-            th.dot.visible = false
+            for (const d of th.dots) d.visible = false
           }
         }
 
+        const roEl = readoutElRef.current
+        if (roEl && roEl.textContent !== readout) {
+          roEl.textContent = readout
+          roEl.style.display = readout ? 'block' : 'none'
+        }
         // Floating caption pinned above the main tensor of the current step (clamped to the free area).
         const capEl = captionElRef.current
         if (capEl) {
@@ -937,13 +1029,15 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
         const pulse = 0.5 + 0.5 * Math.sin(now / 220)
         for (const ar of c.arrows) {
           const on = Boolean(stage && ar.a.stages.includes(stage.id))
-          const target = on ? 0.7 + 0.25 * pulse : spotlight ? 0.12 : 0.4
+          const wave = Math.max(0, Math.sin(now / 650 + ar.a.from[1] / 26))
+          const target = on ? 0.7 + 0.25 * pulse : spotlight ? 0.12 : isTour ? 0.4 : 0.28 + 0.5 * wave * wave
           ar.op += (target - ar.op) * k
           ar.mat.opacity = ar.op
         }
         for (const sm of c.streams) {
           const on = Boolean(stage && sm.s.stages.includes(stage.id))
-          const target = on ? 0.45 + 0.2 * pulse : spotlight ? 0.12 : 0.24
+          const swave = Math.max(0, Math.sin(now / 650 + sm.s.top / 26))
+          const target = on ? 0.45 + 0.2 * pulse : spotlight ? 0.12 : isTour ? 0.24 : 0.2 + 0.25 * swave
           sm.op += (target - sm.op) * k
           sm.mat.opacity = sm.op
         }
@@ -985,10 +1079,16 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
 
       // Camera easing toward the current goal.
       if (eng.goal) {
-        const a = 1 - Math.exp(-realDt * 3.0)
-        camera.position.lerp(eng.goal.pos, a)
+        // Orbit-style easing: target, viewing direction and distance converge separately (no swooping through geometry).
+        const a = 1 - Math.exp(-realDt * 2.6)
+        const off = tmpA.copy(camera.position).sub(controls.target)
+        const curDist = Math.max(0.01, off.length())
+        off.divideScalar(curDist)
+        const nd = off.lerp(eng.goal.dir, a).normalize()
+        const dist = curDist + (eng.goal.dist - curDist) * a
         controls.target.lerp(eng.goal.target, a)
-        if (camera.position.distanceTo(eng.goal.pos) < 0.05 && controls.target.distanceTo(eng.goal.target) < 0.05) eng.goal = null
+        camera.position.copy(controls.target).addScaledVector(nd, dist)
+        if (controls.target.distanceTo(eng.goal.target) < 0.05 && Math.abs(dist - eng.goal.dist) < 0.05 && nd.distanceTo(eng.goal.dir) < 0.002) eng.goal = null
       }
       controls.update()
       renderer.render(scene, camera)
@@ -1029,9 +1129,10 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
   useEffect(() => {
     const eng = engineRef.current
     if (!eng) return
-    eng.panelPx = guideOpen && eng.width > 760 ? GUIDE_W + 16 : 0
+    eng.guideWanted = mode === 'tour' && guideOpen
+    eng.panelPx = eng.guideWanted && eng.width > 760 ? GUIDE_W + 16 : 0
     applyViewOffset(eng)
-  }, [guideOpen, webglUnavailable])
+  }, [guideOpen, webglUnavailable, mode])
 
   /* -------------------------------- Content (re)build -------------------------------- */
   const prevSpecRef = useRef<ArchSpec | null>(null)
@@ -1046,7 +1147,8 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
       eng.scene.remove(old.root)
       old.reg.disposeAll()
     }
-    eng.panelPx = guideOpen && eng.width > 760 ? GUIDE_W + 16 : 0
+    eng.guideWanted = mode === 'tour' && guideOpen
+    eng.panelPx = eng.guideWanted && eng.width > 760 ? GUIDE_W + 16 : 0
     applyViewOffset(eng)
     const modelChanged = prevSpecRef.current !== spec
     prevSpecRef.current = spec
@@ -1057,8 +1159,9 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
         const b = atlas.blockById.get(id)
         if (b) box.union(blockBox(b, tmp))
       }
-      const goal = frameGoal(eng, box.isEmpty() ? atlas.bounds : box, 0.98)
-      eng.camera.position.copy(goal.pos)
+      const explore = (modeRef.current ?? 'tour') === 'explore'
+      const goal = explore ? frameGoal(eng, atlas.bounds, 1.04) : frameGoal(eng, box.isEmpty() ? atlas.bounds : box, 1.0)
+      eng.camera.position.copy(goal.target).addScaledVector(goal.dir, goal.dist)
       eng.controls.target.copy(goal.target)
       eng.controls.update()
       eng.goal = null
@@ -1076,13 +1179,14 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
     if (!flow || flow.focus.length === 0) return
     const box = new THREE.Box3()
     const tmp = new THREE.Box3()
-    const ids = activeStage.id === 'input_tokens' || activeStage.id === 'image_input' ? c.atlas.heroIds : flow.focus
+    const hero = activeStage.id === 'input_tokens' || activeStage.id === 'image_input'
+    const ids = hero ? c.atlas.heroIds : flow.focus
     for (const id of ids) {
       const b = c.atlas.blockById.get(id)
       if (b) box.union(blockBox(b, tmp))
     }
     if (box.isEmpty()) return
-    eng.goal = frameGoal(eng, box, 1.18)
+    eng.goal = frameGoal(eng, box, hero ? 1.0 : 1.12, hero ? CAM_DIR : stageViewDir(activeStage.id))
     if (force) eng.userOverrideUntil = 0
   }
 
@@ -1111,7 +1215,7 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
     const eng = engineRef.current
     if (!eng?.content) return
     eng.userOverrideUntil = 0
-    eng.goal = frameGoal(eng, eng.content.atlas.bounds, 1.14)
+    eng.goal = frameGoal(eng, eng.content.atlas.bounds, 1.04)
   }, [resetTrigger])
 
   /* -------------------------------- Narration -------------------------------- */
@@ -1169,9 +1273,10 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
             <code>{activeStage.formula}</code>
           </>
         )}
+        <div ref={readoutElRef} className="scene3d-readout" style={{ display: 'none' }} />
       </div>
 
-      {activeStage && narration && guideOpen && (
+      {mode === 'tour' && activeStage && narration && guideOpen && (
         <aside className="scene3d-stage-hud scene3d-guide" aria-label="Step-by-step explanation">
           <div className="sg-top">
             <span className="sg-chapter">{narration.chapter}</span>
@@ -1282,13 +1387,27 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
           </div>
         </aside>
       )}
-      {activeStage && !guideOpen && (
+      {mode === 'tour' && activeStage && !guideOpen && (
         <button type="button" className="scene3d-stage-hud sg-show" onClick={() => setGuideOpen(true)}>
           Explain step {stageIdx + 1}: {activeStage.title}
         </button>
       )}
 
-      {!(activeStage && guideOpen) && <div className="scene3d-legend sg-legend" aria-label="Color legend">
+      {mode === 'explore' && (
+        <div className="scene3d-explore-bar">
+          {onStartTour && (
+            <button type="button" className="scene3d-start-tour" onClick={onStartTour}>
+              <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                <path d="M3 1.8v8.4L10 6z" fill="currentColor" />
+              </svg>
+              Start Full Tour
+            </button>
+          )}
+          <span className="scene3d-explore-hint">Drag to orbit, scroll to zoom into any tensor, hover a cell to see what feeds it.</span>
+        </div>
+      )}
+
+      {!(mode === 'tour' && activeStage && guideOpen) && <div className="scene3d-legend sg-legend" aria-label="Color legend">
         {(['weight', 'act', 'agg', 'vision', 'adapter'] as AtlasRole[]).map(r => (
           <span key={r}>
             <i style={{ background: ATLAS_COLORS[r].base }} />
@@ -1339,6 +1458,15 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
       )}
 
       <style>{`
+        .scene3d-explore-bar { position: absolute; top: 14px; left: 14px; z-index: 10; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; max-width: calc(100% - 28px); pointer-events: none; }
+        .scene3d-start-tour {
+          pointer-events: auto; display: inline-flex; align-items: center; gap: 9px; height: 42px; padding: 0 20px; border: 0; border-radius: 999px; cursor: pointer;
+          background: linear-gradient(180deg, #0f766e, #0a625d); color: #fff; font-size: 14px; font-weight: 800; letter-spacing: .01em;
+          box-shadow: 0 10px 24px rgba(10,98,93,.32), inset 0 1px 0 rgba(255,255,255,.2); transition: transform .12s ease, box-shadow .15s ease;
+        }
+        .scene3d-start-tour:hover { transform: translateY(-1px); box-shadow: 0 14px 30px rgba(10,98,93,.38), inset 0 1px 0 rgba(255,255,255,.2); }
+        .scene3d-start-tour:active { transform: translateY(0) scale(.98); }
+        .scene3d-explore-hint { font-size: 12px; font-weight: 600; color: #475569; background: rgba(255,255,255,.9); border: 1px solid #dbe2ea; padding: 6px 11px; border-radius: 999px; }
         .scene3d-caption {
           position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; max-width: 420px;
           display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
@@ -1350,6 +1478,10 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
         }
         .scene3d-caption code {
           background: rgba(240,253,244,0.97); color: #065f46; border: 1px solid #86efac; font: 650 12px ui-monospace, Menlo, monospace;
+          padding: 4px 9px; border-radius: 7px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
+        .scene3d-readout {
+          background: #fffbeb; color: #78350f; border: 1px solid #fcd34d; font: 650 11.5px ui-monospace, Menlo, monospace;
           padding: 4px 9px; border-radius: 7px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         }
         .scene3d-guide {
