@@ -1,45 +1,37 @@
-import { useEffect, useRef, useState, useMemo, useCallback } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import * as THREE from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 import type { ArchSpec } from '../../engine/spec'
-import type { DetailPreset, DiagramLayout, LayoutedNode } from '../../engine/semantic/types'
+import type { DetailPreset, DiagramLayout } from '../../engine/semantic/types'
 import {
   DEFAULT_FLOW_PROMPT,
   tokenizePrompt,
-  type FlowAnimationKind,
   type FlowStage,
   type FlowToken,
   type VisionPatchGrid,
 } from '../../engine/semantic/flowSimulation'
-import { resolveMaskMode, visibleTensorNodes } from '../../engine/semantic/tensorScene'
-import { fmtParams } from '../../shared/model-metadata/types'
 import {
-  ROLE_PALETTES,
+  ATLAS_COLORS,
   ResourceRegistry,
-  buildAttentionHeadFanoutModel,
-  buildClsRegisterCrystalModel,
-  buildDimensionCallipersGroup,
-  buildEmbeddingLutBedModel,
-  buildGhostLayerStackModel,
-  buildLayerBayFrame,
-  buildMoeRouterManifoldModel,
-  buildNormStripModel,
-  buildOrthogonalConduitTube,
-  buildOutputLogitHistogramModel,
-  buildRingOpModel,
-  buildRopeHelixModel,
-  buildSoftmaxTerrainModel,
-  buildSpatialMergerFunnelModel,
-  buildTensorSlabModel,
-  buildTokenStreamAndTokenizerModel,
-  buildVisionImagePatchifyModel,
-  classifyExtendedRole,
-  resolveBlockDimensions,
-  type SceneModelAnimHandle,
-  type SoftmaxTerrainMetadata,
-  type TokenDisplayItem,
-  type VisionGridDisplay,
+  STUDIO_BG,
+  buildModelAtlas,
+  createArrowMesh,
+  createDimCallout,
+  createImageTexture,
+  createPredictionsTexture,
+  createTensorMaterial,
+  createTextPlane,
+  createTokenRowTexture,
+  frontPoint,
+  tokenCount,
+  type AtlasArrow,
+  type AtlasBlock,
+  type AtlasLayout,
+  type AtlasRole,
+  type AtlasStream,
+  type AtlasText,
 } from './scene3dModels'
+import { narrateStage } from './scene3dNarration'
 
 export type { FlowStage, FlowToken, VisionPatchGrid }
 
@@ -63,1774 +55,1022 @@ export interface Scene3DCanvasProps {
   onRegisterCapturePng?: (fn: (() => Promise<Blob | null>) | null) => void
 }
 
-interface HoverTooltipData {
-  nodeId: string
-  label: string
-  role: string
+interface HoverInfo {
+  name: string
+  role: AtlasRole
   shape: string
-  dataflow: string
-  params: string | null
-  formula: string | null
-  cellProvenance?: {
-    pair: string
-    status: string
-    isMasked: boolean
-  }
+  desc: string
+  cell: string | null
   x: number
   y: number
 }
 
-interface FloatingLabelEntry {
-  nodeId: string
-  worldPos: THREE.Vector3
-  title: string
-  dimBadge: string | null
-  roleColor: string
-  priority: number
+interface BlockRuntime {
+  blk: AtlasBlock
+  mesh: THREE.Mesh
+  mat: THREE.ShaderMaterial | null
+  basic: THREE.MeshBasicMaterial[]
+  label: THREE.Mesh | null
+  labelMat: THREE.MeshBasicMaterial | null
+  halo: THREE.Mesh | null
+  dims: THREE.Group | null
+  hl: number
+  dim: number
 }
 
-interface StageWalkthroughGuide {
-  summary: string
-  flowPills: Array<{ text: string; bg: string; fg: string }>
+interface Thread {
+  line: THREE.Mesh
+  dot: THREE.Mesh
+  a: THREE.Vector3
+  b: THREE.Vector3
+  on: boolean
 }
 
-function describeFlowStageGuide(stage: FlowStage): StageWalkthroughGuide {
-  const kind = stage.animationKind
-  const pill = (text: string, role: 'act' | 'w' | 'agg' | 'vis' | 'adp') => {
-    if (role === 'w') return { text, bg: '#e0e7ff', fg: '#3730a3' }
-    if (role === 'act') return { text, bg: '#d1fae5', fg: '#065f46' }
-    if (role === 'agg') return { text, bg: '#fef3c7', fg: '#92400e' }
-    if (role === 'vis') return { text, bg: '#ede9fe', fg: '#5b21b6' }
-    return { text, bg: '#fce7f3', fg: '#9d174d' }
-  }
-  switch (kind) {
-    case 'tokens':
-      return {
-        summary: 'Splits your prompt into integer token IDs. Each column in the model corresponds to one token position.',
-        flowPills: [pill('Text', 'act'), pill('Tokenizer', 'agg'), pill('Token IDs [S]', 'act')],
-      }
-    case 'embed':
-      return {
-        summary: 'Looks up each token ID as a row in the learned Embedding matrix, turning integers into dense float vectors.',
-        flowPills: [pill('Token IDs', 'act'), pill('W_embed [V x H]', 'w'), pill('Residual [S, H]', 'act')],
-      }
-    case 'patchify':
-      return {
-        summary: 'Slices the RGB image into non-overlapping patches and projects each patch into a vision embedding vector.',
-        flowPills: [pill('RGB Image', 'vis'), pill('Conv Patchify', 'w'), pill('Patch Tokens', 'vis')],
-      }
-    case 'norm':
-      return {
-        summary: 'Normalizes each token vector to stable variance and rescales by learned gamma weights before the next layer.',
-        flowPills: [pill('Residual [S, H]', 'act'), pill('RMS / LayerNorm', 'agg'), pill('Normalized [S, H]', 'act')],
-      }
-    case 'qkv':
-      return {
-        summary: 'Multiplies each token by learned Q, K, and V weight matrices across parallel attention heads.',
-        flowPills: [pill('X [S, H]', 'act'), pill('W_Q / W_K / W_V', 'w'), pill('Heads [H, S, d]', 'act')],
-      }
-    case 'rope':
-      return {
-        summary: 'Rotates pairs of Q and K dimensions by position-dependent angles so attention encodes relative distance.',
-        flowPills: [pill('Q, K', 'act'), pill('RoPE Phase', 'vis'), pill('Rotated Q, K', 'act')],
-      }
-    case 'softmax':
-      return {
-        summary: 'Computes Q dot K similarity scores, applies the attention mask, normalizes rows to probabilities, and mixes V.',
-        flowPills: [pill('Q dot K^T', 'agg'), pill('Mask + Softmax', 'agg'), pill('Weighted V', 'act')],
-      }
-    case 'swiglu':
-      return {
-        summary: 'Expands each token independently into a wider hidden space, applies a smooth nonlinear gate, and projects back.',
-        flowPills: [pill('X [S, H]', 'act'), pill('Gate / Up MLP', 'w'), pill('Down Proj [S, H]', 'act')],
-      }
-    case 'moe':
-      return {
-        summary: 'A router scores every expert per token and sends each token only through its top-k active expert FFNs.',
-        flowPills: [pill('Router Gate', 'agg'), pill('Top-k Experts', 'w'), pill('Weighted Sum', 'act')],
-      }
-    case 'merger':
-      return {
-        summary: 'Compresses spatial groups of vision patch tokens and projects them into the text decoder hidden dimension.',
-        flowPills: [pill('Vision Tokens', 'vis'), pill('Spatial Merger', 'adp'), pill('Text Space', 'act')],
-      }
-    case 'residual':
-      return {
-        summary: 'Adds the layer update directly back onto the bypass residual stream so gradients and features flow cleanly.',
-        flowPills: [pill('Bypass Stream', 'act'), pill('+ Layer Delta', 'agg'), pill('Updated Residual', 'act')],
-      }
-    case 'logits':
-      return {
-        summary: 'Projects the final hidden vector across the entire vocabulary to produce next-token probabilities.',
-        flowPills: [pill('Final Hidden', 'act'), pill('LM Head [V x H]', 'w'), pill('Next Token Prob', 'act')],
-      }
-    default:
-      return {
-        summary: stage.subtitle || 'Transforms the active tensor representation along the forward pass.',
-        flowPills: [pill('Input Tensor', 'act'), pill('Layer Op', 'w'), pill('Output Tensor', 'act')],
-      }
-  }
+interface Content {
+  atlas: AtlasLayout
+  reg: ResourceRegistry
+  root: THREE.Group
+  blocks: Map<string, BlockRuntime>
+  pickables: THREE.Object3D[]
+  arrows: Array<{ a: AtlasArrow; mat: THREE.MeshBasicMaterial; op: number }>
+  texts: Array<{ t: AtlasText; mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial }>
+  streams: Array<{ s: AtlasStream; mat: THREE.MeshBasicMaterial; op: number }>
+  threads: Thread[]
+  tileCursor: THREE.Mesh | null
+  caption: { key: string; group: THREE.Group; reg: ResourceRegistry } | null
 }
 
-interface AnimatedConduit {
-  curve: THREE.Curve<THREE.Vector3>
-  material: THREE.MeshStandardMaterial
-  baseColor: string
-  fromId: string
-  toId: string
-  packets: Array<{ mesh: THREE.Mesh; offset: number }>
+interface Engine {
+  renderer: THREE.WebGLRenderer
+  scene: THREE.Scene
+  camera: THREE.PerspectiveCamera
+  controls: OrbitControls
+  content: Content | null
+  width: number
+  height: number
+  panelPx: number
+  goal: { pos: THREE.Vector3; target: THREE.Vector3 } | null
+  hover: { id: string; u: number; v: number } | null
+  userOverrideUntil: number
 }
 
-const SMALL_VECTOR_KINDS = new Set([
-  'q_norm',
-  'k_norm',
-  'qk_norm',
-  'mla_norm',
-  'vision_layerscale',
-  'cross_gate',
-  'vision_cls_reg',
-])
+const GUIDE_W = 360
+const CAM_DIR = new THREE.Vector3(-0.36, 0.3, 0.88).normalize()
 
 function checkWebGLSupport(): boolean {
   if (typeof document === 'undefined') return false
   try {
-    const testCanvas = document.createElement('canvas')
-    const gl = testCanvas.getContext('webgl2') || testCanvas.getContext('webgl')
-    return Boolean(gl)
+    const c = document.createElement('canvas')
+    return Boolean(c.getContext('webgl2') || c.getContext('webgl'))
   } catch {
     return false
   }
 }
 
-function formatNodeShape(node: LayoutedNode): string {
-  if (node.shape_str) return node.shape_str
-  const tShape = node.tensors?.[0]?.shape
-  if (tShape && tShape.length > 0) return `[${tShape.join(' x ')}]`
-  if (node.out_dim != null && node.in_dim != null) return `[${node.out_dim} x ${node.in_dim}]`
-  if (node.out_dim != null) return `[${node.out_dim}]`
-  return node.sublabel || 'Activation tensor'
+function blockBox(blk: AtlasBlock, out: THREE.Box3): THREE.Box3 {
+  out.min.set(blk.x - blk.dx / 2, blk.y - blk.dy / 2, blk.z - blk.dz / 2)
+  out.max.set(blk.x + blk.dx / 2, blk.y + blk.dy / 2, blk.z + blk.dz / 2)
+  return out
 }
 
-function formatNodeDataflow(node: LayoutedNode): string {
-  if (node.in_dim != null && node.out_dim != null) {
-    return `${node.in_dim} -> ${node.out_dim}`
-  }
-  if (node.sublabel) return node.sublabel
-  return 'Residual stream flow'
+function frameGoal(eng: Engine, box: THREE.Box3, margin = 1.0): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  const center = box.getCenter(new THREE.Vector3())
+  const size = box.getSize(new THREE.Vector3())
+  const radius = Math.max(21, 0.5 * size.length())
+  const freeW = Math.max(200, eng.width - eng.panelPx)
+  const aspect = freeW / Math.max(200, eng.height)
+  const vFov = THREE.MathUtils.degToRad(eng.camera.fov)
+  const hFov = 2 * Math.atan(Math.tan(vFov / 2) * aspect)
+  const fov = Math.min(vFov, hFov)
+  const dist = Math.max(16, (radius / Math.sin(fov / 2)) * margin)
+  return { pos: center.clone().addScaledVector(CAM_DIR, dist), target: center }
 }
 
-type StreamKind = 'vision' | 'cross' | 'text'
-
-function classifyNodeStream(node: LayoutedNode): StreamKind {
-  if (node.id.includes('cross_') || node.kind === 'cross_attention') return 'cross'
-  if (node.component === 'vision' || node.id.startsWith('vision_') || node.kind === 'softmax_bidir_op') {
-    return 'vision'
-  }
-  return 'text'
+function applyViewOffset(eng: Engine): void {
+  const { camera, width, height, panelPx } = eng
+  camera.aspect = width / Math.max(1, height)
+  if (panelPx > 0) camera.setViewOffset(width, height, -panelPx / 2, 0, width, height)
+  else camera.clearViewOffset()
+  camera.updateProjectionMatrix()
 }
 
-function classifyStageStream(stage: FlowStage): StreamKind {
-  if (stage.id.includes('cross') || stage.attentionMatrix?.mask === 'cross_attention') return 'cross'
-  if (
-    stage.role === 'vision' ||
-    stage.id.startsWith('vision_') ||
-    stage.attentionMatrix?.mask === 'bidirectional' ||
-    stage.attentionMatrix?.mask === 'windowed'
-  ) {
-    return 'vision'
-  }
-  return 'text'
+function makeBackgroundTexture(): THREE.Texture | null {
+  if (typeof document === 'undefined') return null
+  const c = document.createElement('canvas')
+  c.width = 4
+  c.height = 512
+  const ctx = c.getContext('2d')
+  if (!ctx) return null
+  const g = ctx.createLinearGradient(0, 0, 0, 512)
+  g.addColorStop(0, '#fbfcfe')
+  g.addColorStop(1, '#e9eef5')
+  ctx.fillStyle = g
+  ctx.fillRect(0, 0, 4, 512)
+  const tex = new THREE.CanvasTexture(c)
+  tex.colorSpace = THREE.SRGBColorSpace
+  return tex
 }
 
-function buildFloatingDimBadge(
-  node: LayoutedNode,
-  spec: ArchSpec,
-  preset: DetailPreset,
-  selectedLayer: number,
-  selectedVisionLayer?: number,
-): string | null {
-  if (preset < 3) return null
-  if (node.shape_str) return node.shape_str
-  if (node.kind === 'attn_scores' || node.kind === 'softmax_op' || node.kind === 'softmax_bidir_op') {
-    const stream = classifyNodeStream(node)
-    const heads =
-      stream === 'vision'
-        ? (spec.vision?.attention?.num_heads ?? spec.attention?.num_heads ?? 12)
-        : (spec.attention?.num_heads ?? 16)
-    const mode = resolveMaskMode(spec, node, {
-      preset,
-      expandedIds: new Set(),
-      collapsedIds: new Set(),
-      selectedLayer,
-      selectedVisionLayer,
-      selectedNodeId: null,
-      focusedNodeId: null,
-    })
-    return `${heads}H | ${mode.replace('_', ' ')}`
-  }
-  if (node.kind === 'moe' || node.kind === 'moe_router') {
-    return spec.moe ? `${spec.moe.experts_per_tok}/${spec.moe.num_experts} experts` : null
-  }
-  if (node.out_dim != null && node.in_dim != null) {
-    return `[${node.out_dim} x ${node.in_dim}]`
-  }
-  return null
-}
+/* ------------------------------------------------------------------------------------------------
+ * Scene content build
+ * ---------------------------------------------------------------------------------------------- */
 
-function resolveAttentionHeadDim(spec: ArchSpec, isVision: boolean): number {
-  if (isVision) return spec.vision?.attention?.head_dim ?? 64
-  if (spec.attention?.kind === 'MLA' && spec.attention.mla) {
-    return spec.attention.mla.qk_nope_head_dim + spec.attention.mla.qk_rope_head_dim
-  }
-  return spec.attention?.head_dim ?? 64
-}
+function buildContent(atlas: AtlasLayout, preset: DetailPreset): Content {
+  const reg = new ResourceRegistry()
+  const root = new THREE.Group()
+  const blocks = new Map<string, BlockRuntime>()
+  const pickables: THREE.Object3D[] = []
+  const detail = preset >= 2 ? 1 : 0.7
+  const unitBox = reg.trackGeo(new THREE.BoxGeometry(1, 1, 1))
 
-function resolveCalliperAxisLabels(
-  node: LayoutedNode,
-  spec: ArchSpec,
-  tokens: TokenDisplayItem[],
-  visionGrid: VisionGridDisplay,
-): { x?: string; y?: string; z?: string } {
-  const kind = node.kind
-  const isVision = classifyNodeStream(node) === 'vision'
-  const H = isVision ? (spec.vision?.hidden_size ?? spec.hidden_size) : spec.hidden_size
-  const Hq = isVision ? (spec.vision?.attention?.num_heads ?? 12) : (spec.attention?.num_heads ?? 16)
-  const Hkv = isVision ? (spec.vision?.attention?.num_kv_heads ?? Hq) : (spec.attention?.num_kv_heads ?? Hq)
-  const headDim = resolveAttentionHeadDim(spec, isVision)
-  const seqLen = isVision ? visionGrid.numPatches : Math.max(1, tokens.length)
-
-  const mergedTok = Math.max(
-    1,
-    Math.floor(visionGrid.numPatches / Math.max(1, visionGrid.spatialMergeSize * visionGrid.spatialMergeSize)),
-  )
-
-  if (kind === 'embedding' || kind === 'lm_head') {
-    const vocabTag = spec.vocab_size != null ? `V=${spec.vocab_size.toLocaleString()}` : 'V'
-    return { x: vocabTag, y: `S=${seqLen}`, z: `H=${H}` }
-  }
-  if (kind === 'attn_scores' || kind === 'softmax_op' || kind === 'softmax_bidir_op') {
-    const isCross = classifyNodeStream(node) === 'cross'
-    return {
-      x: isCross ? `K=${mergedTok} vis` : `K=${seqLen}`,
-      y: 'p in [0,1]',
-      z: `Q=${seqLen} (${Hq}H, d=${headDim})`,
-    }
-  }
-  if (kind === 'qkv_fused' || kind === 'vision_qkv_fused') {
-    return {
-      x: `out=${node.out_dim ?? (Hq + 2 * Hkv) * headDim}`,
-      y: `in=${node.in_dim ?? H}`,
-      z: `${Hq}Q/${Hkv}KV x d=${headDim}`,
-    }
-  }
-  if (kind === 'q_proj' || kind === 'k_proj' || kind === 'v_proj') {
-    const heads = kind === 'k_proj' || kind === 'v_proj' ? Hkv : Hq
-    return {
-      x: `out=${node.out_dim ?? heads * headDim}`,
-      y: `in=${node.in_dim ?? H}`,
-      z: `${heads}H x d=${headDim}`,
-    }
-  }
-  if (kind === 'o_proj') {
-    const vDim =
-      !isVision && spec.attention?.kind === 'MLA' && spec.attention.mla
-        ? spec.attention.mla.v_head_dim
-        : headDim
-    return { x: `H=${H}`, y: `in=${node.in_dim ?? Hq * vDim}`, z: `${Hq}H` }
-  }
-  if (kind === 'moe_router') {
-    return {
-      x: `out=${node.out_dim ?? spec.moe?.num_experts ?? 8} exp`,
-      y: `in=${node.in_dim ?? H}`,
-      z: `top-${spec.moe?.experts_per_tok ?? 2}`,
-    }
-  }
-  if (kind === 'moe' || kind === 'moe_expert_group') {
-    return {
-      x: `I=${spec.moe?.moe_intermediate_size ?? spec.intermediate_size}`,
-      y: `H=${H}`,
-      z: `${spec.moe?.experts_per_tok ?? 2}/${spec.moe?.num_experts ?? 8} exp`,
-    }
-  }
-  if (kind === 'image_input' || kind === 'patch_embed') {
-    return {
-      x: `${visionGrid.cols}x${visionGrid.rows}`,
-      y: `P=${visionGrid.patchSize}`,
-      z: `Dv=${spec.vision?.hidden_size ?? H}`,
-    }
-  }
-  if (kind === 'spatial_merge' || kind === 'pixel_unshuffle' || kind === 'avg_pool_2d' || kind === 'projector') {
-    const projIn = node.in_dim ?? spec.projector?.in_dim ?? spec.vision?.hidden_size ?? H
-    const projOut = node.out_dim ?? spec.projector?.out_dim ?? spec.hidden_size
-    const xLabel =
-      visionGrid.spatialMergeSize > 1
-        ? `${visionGrid.spatialMergeSize}x${visionGrid.spatialMergeSize} merge`
-        : (spec.projector?.kind ?? 'projector')
-    return {
-      x: xLabel,
-      y: `${projIn}->${projOut}`,
-      z: `${mergedTok} tok`,
-    }
-  }
-  return {
-    x: node.out_dim != null ? `out=${node.out_dim}` : `H=${H}`,
-    y: node.in_dim != null ? `in=${node.in_dim}` : `S=${seqLen}`,
-    z: `H=${H}`,
-  }
-}
-
-/**
- * Computes a cohesive, orthogonal bbycroft-inspired 3D architectural layout:
- * - Tight vertical central residual spine(s) (dual-tower Vision + Text for VLMs)
- * - Structured orthogonal Attention / FFN / MoE / Projector wings beside their spine anchors
- * - Zero overlapping double-decker Softmax blocks, zero giant whitespace voids
- */
-function computeArchitectural3DLayout(
-  layout: DiagramLayout,
-  visibleNodes: LayoutedNode[],
-  dimsMap: Map<string, { width: number; height: number; depth: number; zOffset: number }>,
-): Map<string, THREE.Vector3> {
-  const positions = new Map<string, THREE.Vector3>()
-  const insetChildIds = new Set<string>()
-  for (const inset of layout.magnifiedInsets ?? []) {
-    for (const ch of inset.children) insetChildIds.add(ch.id)
-  }
-
-  const spineNodes = visibleNodes.filter(n => !insetChildIds.has(n.id))
-  const isVisionSpine = (n: LayoutedNode) =>
-    n.component === 'vision' || n.id.startsWith('vision_') || n.kind === 'image_input' || n.kind === 'patch_embed'
-  const isProjectorSpine = (n: LayoutedNode) =>
-    n.component === 'projector' ||
-    n.kind === 'projector' ||
-    n.kind === 'spatial_merge' ||
-    n.kind === 'pixel_unshuffle' ||
-    n.kind === 'avg_pool_2d'
-
-  const visionSpine = spineNodes.filter(n => isVisionSpine(n) && !isProjectorSpine(n))
-  const projectorSpine = spineNodes.filter(n => isProjectorSpine(n))
-  const textSpine = spineNodes.filter(n => !isVisionSpine(n) && !isProjectorSpine(n))
-  const isDualTower = visionSpine.length > 0 && textSpine.length > 0
-
-  const placeVerticalSpine = (nodes: LayoutedNode[], xCenter: number, startY = 0) => {
-    const ordered = nodes.slice().sort((a, b) => b.y - a.y || a.x - b.x)
-    let cursorY = startY
-    for (let i = 0; i < ordered.length; i++) {
-      const n = ordered[i]
-      const d = dimsMap.get(n.id) ?? { width: 5, height: 1.8, depth: 2.4, zOffset: 0 }
-      const extraGap =
-        n.kind === 'embedding' || n.kind === 'lm_head' || n.kind === 'patch_embed' ? 2.2 : 1.55
-      if (i > 0) {
-        const prevD = dimsMap.get(ordered[i - 1].id) ?? { width: 5, height: 1.8, depth: 2.4, zOffset: 0 }
-        cursorY += prevD.height * 0.5 + d.height * 0.5 + extraGap
-      }
-      positions.set(n.id, new THREE.Vector3(xCenter, cursorY, 0))
-    }
-    return cursorY
-  }
-
-  if (isDualTower) {
-    const visTopY = placeVerticalSpine(visionSpine, -11.5, 0)
-    placeVerticalSpine(textSpine, 11.5, 0)
-    const projOrdered = projectorSpine.slice().sort((a, b) => b.y - a.y || a.x - b.x)
-    projOrdered.forEach((n, idx) => {
-      const t = projOrdered.length <= 1 ? 0.5 : idx / (projOrdered.length - 1)
-      const px = -5.5 + t * 11.0
-      const py = visTopY * 0.72 + idx * 1.8
-      positions.set(n.id, new THREE.Vector3(px, py, 0))
-    })
-  } else {
-    placeVerticalSpine(spineNodes, 0, 0)
-  }
-
-  // Place each MagnifiedInset as a tight, orthogonal 3D wing beside its spine anchor
-  for (const inset of layout.magnifiedInsets ?? []) {
-    const anchorPos = positions.get(inset.sourceNodeId)
-    const anchorD = dimsMap.get(inset.sourceNodeId) ?? { width: 6, height: 1.8, depth: 2.6, zOffset: 0 }
-    const basePos = anchorPos ? anchorPos.clone() : new THREE.Vector3(0, 0, 0)
-    const dir = isDualTower && basePos.x < -1 ? -1 : 1
-    const wingStart = basePos.x + dir * (anchorD.width * 0.5 + 5.8)
-
-    if (inset.kind === 'attention' || inset.kind === 'vision_attention' || inset.kind === 'cross_attention') {
-      const col1X = wingStart
-      const col2X = wingStart + dir * 8.2
-      const col3X = wingStart + dir * 15.2
-      let extraIdx = 0
-      for (const ch of inset.children) {
-        const k = ch.kind
-        if (k === 'q_proj') {
-          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.2, 3.8))
-        } else if (k === 'k_proj') {
-          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.2, 0))
-        } else if (k === 'v_proj') {
-          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.2, -3.8))
-        } else if (k === 'qkv_fused' || k === 'vision_qkv_fused') {
-          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.0, 0))
-        } else if (k === 'mla_latent' || k === 'mla_norm') {
-          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 2.8 + extraIdx * 1.6, -2.4))
-          extraIdx += 1
-        } else if (k === 'q_norm' || k === 'k_norm' || k === 'qk_norm') {
-          positions.set(ch.id, new THREE.Vector3(col1X + dir * 4.2, basePos.y + 0.6, 2.2))
-        } else if (k === 'rope_op' || k === 'rope_2d_op' || k === 'mrope_op' || k === 'decoupled_rope') {
-          positions.set(ch.id, new THREE.Vector3(col1X + dir * 4.2, basePos.y - 1.4, 2.2))
-        } else if (k === 'attn_scores') {
-          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y - 0.6, 3.2))
-        } else if (k === 'softmax_op' || k === 'softmax_bidir_op') {
-          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y - 0.6, -3.0))
-        } else if (k === 'attn_context') {
-          positions.set(ch.id, new THREE.Vector3(col2X + dir * 4.4, basePos.y + 1.8, 0))
-        } else if (k === 'o_proj' || k === 'cross_gate') {
-          positions.set(ch.id, new THREE.Vector3(col3X, basePos.y + 2.0, 0))
-        } else {
-          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 2.6 + extraIdx * 2.0, 0))
-          extraIdx += 1
-        }
-      }
-    } else if (inset.kind === 'ffn' || inset.kind === 'vision_ffn') {
-      const col1X = wingStart
-      const col2X = wingStart + dir * 7.6
-      const col3X = wingStart + dir * 13.8
-      let extraIdx = 0
-      for (const ch of inset.children) {
-        const k = ch.kind
-        if (k === 'gate_proj') {
-          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 0.8, 2.8))
-        } else if (k === 'up_proj') {
-          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 0.8, -2.8))
-        } else if (k === 'fc1' || k === 'gate_up_fused') {
-          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 0.6, 0))
-        } else if (k === 'act_op') {
-          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 0.2, 1.8))
-        } else if (k === 'hadamard_op') {
-          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 0.2, -1.6))
-        } else if (k === 'down_proj' || k === 'fc2') {
-          positions.set(ch.id, new THREE.Vector3(col3X, basePos.y + 1.2, 0))
-        } else {
-          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 2.4 + extraIdx * 1.9, 0))
-          extraIdx += 1
-        }
-      }
-    } else if (inset.kind === 'moe') {
-      const col1X = wingStart
-      const col2X = wingStart + dir * 8.4
-      let extraIdx = 0
-      for (const ch of inset.children) {
-        const k = ch.kind
-        if (k === 'moe_router') {
-          positions.set(ch.id, new THREE.Vector3(col1X, basePos.y - 1.2, 0))
-        } else if (k === 'moe_expert_group' || k === 'moe_expert') {
-          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 0.6, 0))
-        } else if (k === 'moe_shared') {
-          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 0.6, 4.6))
-        } else {
-          positions.set(ch.id, new THREE.Vector3(col2X, basePos.y + 2.6 + extraIdx * 2.0, 0))
-          extraIdx += 1
-        }
-      }
+  for (const blk of atlas.blocks) {
+    let mesh: THREE.Mesh
+    let mat: THREE.ShaderMaterial | null = null
+    const basic: THREE.MeshBasicMaterial[] = []
+    if (blk.render === 'tensor') {
+      mat = createTensorMaterial(reg, blk, detail)
+      mesh = new THREE.Mesh(unitBox, mat)
+      mesh.scale.set(blk.dx, blk.dy, blk.dz)
     } else {
-      // Projector or generic inset: clean stepped horizontal/vertical chain
-      const ordered = inset.children.slice().sort((a, b) => b.y - a.y || a.x - b.x)
-      ordered.forEach((ch, idx) => {
-        positions.set(ch.id, new THREE.Vector3(wingStart + dir * (idx * 5.2), basePos.y + idx * 1.2, 0))
-      })
+      const tex =
+        blk.render === 'tokens'
+          ? createTokenRowTexture(reg, blk.tokens ?? [])
+          : blk.render === 'image'
+            ? createImageTexture(reg, blk.gridRows ?? 14, blk.gridCols ?? 14)
+            : createPredictionsTexture(reg, blk.predictions ?? [], blk.stream === 'vision' ? 'Top classes' : 'Next token')
+      const front = reg.trackMat(new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, transparent: true }))
+      const side = reg.trackMat(new THREE.MeshBasicMaterial({ color: '#cbd5e1', toneMapped: false, transparent: true }))
+      basic.push(front, side)
+      mesh = new THREE.Mesh(unitBox, [side, side, side, side, front, side])
+      mesh.scale.set(blk.dx, blk.dy, blk.dz)
     }
+    mesh.position.set(blk.x, blk.y, blk.z)
+    mesh.userData.blockId = blk.id
+    root.add(mesh)
+    pickables.push(mesh)
+
+    let label: THREE.Mesh | null = null
+    let labelMat: THREE.MeshBasicMaterial | null = null
+    if (blk.label) {
+      label = createTextPlane(reg, blk.label.text, {
+        height: blk.label.size,
+        color: '#ffffff',
+        bg: ATLAS_COLORS[blk.role].tag,
+        weight: 650,
+        align: 'left',
+      })
+      if (label) {
+        label.position.set(blk.x - blk.dx / 2, blk.y + blk.dy / 2 + blk.label.size * 0.72, blk.z + blk.dz / 2 + 0.05)
+        labelMat = label.material as THREE.MeshBasicMaterial
+        root.add(label)
+      }
+    }
+    blocks.set(blk.id, { blk, mesh, mat, basic, label, labelMat, halo: null, dims: null, hl: 0, dim: 0 })
   }
 
-  return positions
+  const arrows: Content['arrows'] = []
+  for (const a of atlas.arrows) {
+    const m = createArrowMesh(reg, a)
+    root.add(m)
+    arrows.push({ a, mat: m.material as THREE.MeshBasicMaterial, op: 0.42 })
+  }
+
+  const streams: Content['streams'] = []
+  for (const s of atlas.streams) {
+    const mat = reg.trackMat(new THREE.MeshBasicMaterial({ color: '#47bb92', transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }))
+    const m = new THREE.Mesh(unitBox, mat)
+    m.scale.set(s.w, s.top - s.bottom, 0.3)
+    m.position.set(s.x, (s.top + s.bottom) / 2, s.z)
+    m.renderOrder = 2
+    root.add(m)
+    streams.push({ s, mat, op: 0.22 })
+  }
+
+  const texts: Content['texts'] = []
+  for (const t of atlas.texts) {
+    const mesh = createTextPlane(reg, t.text, { height: t.size, color: t.color, weight: t.weight, align: t.align })
+    if (!mesh) continue
+    mesh.position.set(t.x, t.y, t.z)
+    root.add(mesh)
+    texts.push({ t, mesh, mat: mesh.material as THREE.MeshBasicMaterial })
+  }
+
+  const threadGeo = reg.trackGeo(new THREE.CylinderGeometry(0.075, 0.075, 1, 8, 1, true))
+  const dotGeo = reg.trackGeo(new THREE.SphereGeometry(0.28, 14, 10))
+  const threads: Thread[] = []
+  for (let i = 0; i < 6; i++) {
+    const lm = reg.trackMat(new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? '#16a34a' : '#4f46e5', transparent: true, opacity: 0.75, depthWrite: false, toneMapped: false }))
+    const dm = reg.trackMat(new THREE.MeshBasicMaterial({ color: '#f59e0b', toneMapped: false }))
+    const line = new THREE.Mesh(threadGeo, lm)
+    const dot = new THREE.Mesh(dotGeo, dm)
+    line.visible = false
+    dot.visible = false
+    line.renderOrder = 8
+    dot.renderOrder = 9
+    root.add(line, dot)
+    threads.push({ line, dot, a: new THREE.Vector3(), b: new THREE.Vector3(), on: false })
+  }
+
+  let tileCursor: THREE.Mesh | null = null
+  const tiles = atlas.blockById.get('tokens_row')
+  const idsStrip = atlas.blockById.get('token_ids')
+  if (tiles && idsStrip) {
+    const pts: THREE.Vector3[] = []
+    const n = Math.max(1, tiles.cx)
+    for (let i = 0; i < n; i++) {
+      const x0 = tiles.x - tiles.dx / 2 + ((i + 0.5) / n) * tiles.dx
+      const x1 = idsStrip.x - idsStrip.dx / 2 + ((i + 0.5) / n) * idsStrip.dx
+      pts.push(new THREE.Vector3(x0, tiles.y - tiles.dy / 2, 0.1), new THREE.Vector3(x1, idsStrip.y + idsStrip.dy / 2, 0.1))
+    }
+    const lg = reg.trackGeo(new THREE.BufferGeometry().setFromPoints(pts))
+    const lm = reg.trackMat(new THREE.LineBasicMaterial({ color: '#64748b', transparent: true, opacity: 0.7 }))
+    root.add(new THREE.LineSegments(lg, lm))
+  }
+  if (tiles) {
+    const cmat = reg.trackMat(new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0.0, depthWrite: false, toneMapped: false }))
+    tileCursor = new THREE.Mesh(unitBox, cmat)
+    tileCursor.scale.set(tiles.dx / Math.max(1, tiles.cx), tiles.dy + 0.5, tiles.dz + 0.4)
+    tileCursor.position.set(tiles.x, tiles.y, tiles.z)
+    tileCursor.renderOrder = 4
+    root.add(tileCursor)
+  }
+
+  return { atlas, reg, root, blocks, pickables, arrows, texts, streams, threads, tileCursor, caption: null }
 }
 
-export function Scene3DCanvas({
-  layout,
-  spec,
-  preset,
-  selectedLayer,
-  selectedVisionLayer,
-  selectedNodeId,
-  onSelectNode,
-  flowTimeline,
-  flowTokens,
-  visionGrid,
-  activeStageIndex,
-  isPlaying,
-  followCamera,
-  playbackSpeed,
-  resetTrigger = 0,
-  focusTrigger = 0,
-  onRegisterCapturePng,
-}: Scene3DCanvasProps) {
+function ensureHalo(c: Content, rt: BlockRuntime): THREE.Mesh {
+  if (rt.halo) return rt.halo
+  const geo = c.reg.trackGeo(new THREE.BoxGeometry(1, 1, 1))
+  const mat = c.reg.trackMat(
+    new THREE.MeshBasicMaterial({ color: '#f59e0b', transparent: true, opacity: 0, side: THREE.BackSide, depthWrite: false, toneMapped: false }),
+  )
+  const m = new THREE.Mesh(geo, mat)
+  m.scale.set(rt.blk.dx + 0.9, rt.blk.dy + 0.9, rt.blk.dz + 0.9)
+  m.position.copy(rt.mesh.position)
+  m.renderOrder = 1
+  c.root.add(m)
+  rt.halo = m
+  return m
+}
+
+function ensureDims(c: Content, rt: BlockRuntime): THREE.Group | null {
+  if (rt.dims) return rt.dims
+  const g = new THREE.Group()
+  const color = ATLAS_COLORS[rt.blk.role].tag
+  if (rt.blk.dimX) {
+    const gx = createDimCallout(c.reg, rt.blk, 'x', rt.blk.dimX, color)
+    if (gx) g.add(gx)
+  }
+  if (rt.blk.dimY) {
+    const gy = createDimCallout(c.reg, rt.blk, 'y', rt.blk.dimY, color)
+    if (gy) g.add(gy)
+  }
+  if (rt.label) {
+    // Lift the name tag above the x-dimension bracket.
+    rt.label.position.y += rt.blk.dimX ? 1.6 : 0
+  }
+  g.visible = false
+  c.root.add(g)
+  rt.dims = g
+  return g
+}
+
+/* ------------------------------------------------------------------------------------------------
+ * Component
+ * ---------------------------------------------------------------------------------------------- */
+
+export function Scene3DCanvas(props: Scene3DCanvasProps) {
+  const {
+    spec,
+    preset,
+    selectedLayer,
+    selectedVisionLayer = 0,
+    selectedNodeId,
+    onSelectNode,
+    flowTimeline,
+    flowTokens,
+    visionGrid,
+    activeStageIndex,
+    isPlaying,
+    followCamera,
+    playbackSpeed,
+    resetTrigger = 0,
+    focusTrigger = 0,
+    onRegisterCapturePng,
+  } = props
+
   const containerRef = useRef<HTMLDivElement | null>(null)
-  const labelOverlayRef = useRef<HTMLDivElement | null>(null)
-  const stageHudRef = useRef<HTMLDivElement | null>(null)
+  const engineRef = useRef<Engine | null>(null)
   const [webglUnavailable, setWebglUnavailable] = useState(false)
   const [contextLost, setContextLost] = useState(false)
-  const [tooltip, setTooltip] = useState<HoverTooltipData | null>(null)
+  const [hover, setHover] = useState<HoverInfo | null>(null)
+  const [guideOpen, setGuideOpen] = useState(true)
 
-  const activeStage = flowTimeline[Math.max(0, Math.min(flowTimeline.length - 1, activeStageIndex))] ?? null
+  const stageIdx = Math.max(0, Math.min(flowTimeline.length - 1, activeStageIndex))
+  const activeStage = flowTimeline[stageIdx] ?? null
 
-  // Keep latest reactive props in refs for the 60fps animation loop without rebuilding the WebGL scene
-  const animStateRef = useRef({
-    activeStage,
-    activeStageIndex,
-    selectedNodeId,
-    isPlaying,
-    followCamera,
-    playbackSpeed,
-    flowTokens,
-  })
-  animStateRef.current = {
-    activeStage,
-    activeStageIndex,
-    selectedNodeId,
-    isPlaying,
-    followCamera,
-    playbackSpeed,
-    flowTokens,
-  }
-
-  const onSelectNodeRef = useRef(onSelectNode)
-  onSelectNodeRef.current = onSelectNode
-  const onRegisterCapturePngRef = useRef(onRegisterCapturePng)
-  onRegisterCapturePngRef.current = onRegisterCapturePng
-
-  // Camera control & yield state
-  const cameraRefs = useRef<{
-    camera: THREE.PerspectiveCamera | null
-    controls: OrbitControls | null
-    defaultPos: THREE.Vector3
-    defaultTarget: THREE.Vector3
-    lerpTargetPos: THREE.Vector3 | null
-    lerpTargetLook: THREE.Vector3 | null
-    userOverrideUntil: number
-    isDragging: boolean
-    forceLerp: boolean
-  }>({
-    camera: null,
-    controls: null,
-    defaultPos: new THREE.Vector3(24, 14, 46),
-    defaultTarget: new THREE.Vector3(0, 0, 0),
-    lerpTargetPos: null,
-    lerpTargetLook: null,
-    userOverrideUntil: 0,
-    isDragging: false,
-    forceLerp: false,
-  })
-  const prevFollowCameraRef = useRef(followCamera)
-  const prevIsPlayingRef = useRef(isPlaying)
-
-  const nodePositionsRef = useRef<Map<string, THREE.Vector3>>(new Map())
-  const nodeDimsRef = useRef<Map<string, { width: number; height: number; depth: number }>>(new Map())
-  const handlesRef = useRef<SceneModelAnimHandle[]>([])
-  const focusTriggerRef = useRef(focusTrigger)
-  focusTriggerRef.current = focusTrigger
-  const prevFocusTriggerRef = useRef(focusTrigger)
-  const prevResetTriggerRef = useRef(resetTrigger)
-
-  // Normalized token display list (consistent with flowSimulation DEFAULT_FLOW_PROMPT fallback)
-  const displayTokens: TokenDisplayItem[] = useMemo(() => {
-    const src =
-      flowTokens && flowTokens.length > 0
-        ? flowTokens
-        : tokenizePrompt(DEFAULT_FLOW_PROMPT, spec)
-    return src.map(t => ({ index: t.index, text: t.text, tokenId: t.tokenId }))
+  const tokens = useMemo(() => {
+    const src = flowTokens && flowTokens.length > 0 ? flowTokens : tokenizePrompt(DEFAULT_FLOW_PROMPT, spec)
+    return src.map(t => ({ text: t.text, tokenId: t.tokenId }))
   }, [flowTokens, spec])
+  const tokensKey = tokens.map(t => `${t.text}\u0001${t.tokenId}`).join('\u0002')
 
-  const displayVisionGrid: VisionGridDisplay = useMemo(() => {
-    if (visionGrid) return visionGrid
-    const p = spec.vision?.patch_size ?? 14
-    const img = typeof spec.vision?.image_size === 'number' ? spec.vision.image_size : 224
-    const side = Math.max(4, Math.min(16, Math.round(img / Math.max(1, p))))
-    return {
-      rows: side,
-      cols: side,
-      patchSize: p,
-      numPatches: spec.vision?.num_patches ?? side * side,
-      hasCls: spec.vision?.has_cls_token ?? false,
-      numRegisters: spec.vision?.num_register_tokens ?? 0,
-      spatialMergeSize: spec.projector?.spatial_merge_size ?? 2,
-    }
-  }, [visionGrid, spec])
+  const routing = useMemo(() => flowTimeline.find(s => s.moeRouting)?.moeRouting, [flowTimeline])
+  const textPreds = useMemo(() => flowTimeline.find(s => s.id === 'output_logits')?.topPredictions ?? [], [flowTimeline])
+  const visionPreds = useMemo(() => flowTimeline.find(s => s.id === 'vision_head')?.topPredictions ?? [], [flowTimeline])
 
-  const displayTokensRef = useRef(displayTokens)
-  displayTokensRef.current = displayTokens
-  const displayVisionGridRef = useRef(displayVisionGrid)
-  displayVisionGridRef.current = displayVisionGrid
-
-  // Compute target camera goal above and zoomed into target working block(s)
-  const focusCameraOnTargetIds = useCallback(
-    (targetIds: string[], opts?: { immediate?: boolean; zoomClose?: boolean }) => {
-      const camState = cameraRefs.current
-      if (!camState.camera || !camState.controls) return
-      const box = new THREE.Box3()
-      let found = 0
-      for (const id of targetIds) {
-        const p = nodePositionsRef.current.get(id)
-        if (!p) continue
-        found += 1
-        const d = nodeDimsRef.current.get(id) ?? { width: 5, height: 2, depth: 3 }
-        const half = new THREE.Vector3(d.width * 0.5, d.height * 0.5, d.depth * 0.5)
-        box.expandByPoint(p.clone().sub(half))
-        box.expandByPoint(p.clone().add(half))
-      }
-      if (found === 0 || box.isEmpty()) return
-      const center = new THREE.Vector3()
-      const boxSize = new THREE.Vector3()
-      box.getCenter(center)
-      box.getSize(boxSize)
-
-      const radius = Math.max(2.6, boxSize.length() * 0.44)
-      const dist = opts?.zoomClose
-        ? Math.max(7.0, Math.min(17.5, radius * 1.48))
-        : Math.max(8.8, Math.min(21, radius * 1.65))
-      // Crisp front-3/4 elevated angle showing front matrix faces, top faces, and Z-stacked heads
-      const offset = new THREE.Vector3(dist * 0.42, dist * 0.36, dist * 0.92)
-      // Pan camera look-at slightly left and down in view space so hero cluster sits
-      // clear of both the top-left walkthrough guide card and bottom-left role legend pill.
-      const viewForward = offset.clone().negate().normalize()
-      const viewRight = new THREE.Vector3().crossVectors(viewForward, new THREE.Vector3(0, 1, 0)).normalize()
-      const viewUp = new THREE.Vector3().crossVectors(viewRight, viewForward).normalize()
-      const hudClearShift = viewRight
-        .multiplyScalar(-dist * 0.16)
-        .add(viewUp.multiplyScalar(-dist * 0.04))
-      const lookCenter = center.clone().add(hudClearShift)
-      const goalPos = lookCenter.clone().add(offset)
-      if (opts?.immediate) {
-        camState.camera.position.copy(goalPos)
-        camState.controls.target.copy(lookCenter)
-        camState.controls.update()
-        camState.lerpTargetPos = null
-        camState.lerpTargetLook = null
-      } else {
-        camState.lerpTargetLook = lookCenter
-        camState.lerpTargetPos = goalPos
-      }
-    },
-    [],
+  const atlas = useMemo(
+    () =>
+      buildModelAtlas(spec, {
+        tokens,
+        grid: visionGrid ?? null,
+        preset,
+        selectedLayer,
+        selectedVisionLayer,
+        routing,
+        predictions: textPreds,
+        visionPredictions: visionPreds,
+      }),
+    // tokensKey captures token content changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [spec, preset, selectedLayer, selectedVisionLayer, tokensKey, visionGrid, routing, textPreds, visionPreds],
   )
 
-  // Trigger camera reset when resetTrigger increments (works even when followCamera is disabled)
-  useEffect(() => {
-    if (resetTrigger === 0 || resetTrigger === prevResetTriggerRef.current) {
-      prevResetTriggerRef.current = resetTrigger
-      return
-    }
-    prevResetTriggerRef.current = resetTrigger
-    const camState = cameraRefs.current
-    camState.userOverrideUntil = 0
-    camState.forceLerp = true
-    camState.lerpTargetPos = camState.defaultPos.clone()
-    camState.lerpTargetLook = camState.defaultTarget.clone()
-  }, [resetTrigger])
+  const live = useRef({
+    activeStage,
+    stageIdx,
+    isPlaying,
+    playbackSpeed,
+    followCamera,
+    selectedNodeId,
+    flowTimeline,
+    tokens,
+  })
+  live.current = { activeStage, stageIdx, isPlaying, playbackSpeed, followCamera, selectedNodeId, flowTimeline, tokens }
+  const onSelectRef = useRef(onSelectNode)
+  onSelectRef.current = onSelectNode
+  const captureRef = useRef(onRegisterCapturePng)
+  captureRef.current = onRegisterCapturePng
 
-  // Follow activeStage reliably during playback & when Play or Follow Camera is enabled
-  useEffect(() => {
-    const justEnabledFollow = followCamera && !prevFollowCameraRef.current
-    const justStartedPlaying = isPlaying && !prevIsPlayingRef.current
-    prevFollowCameraRef.current = followCamera
-    prevIsPlayingRef.current = isPlaying
-
-    const camState = cameraRefs.current
-    if (!followCamera) {
-      if (!camState.forceLerp) {
-        camState.lerpTargetPos = null
-        camState.lerpTargetLook = null
-      }
-      return
-    }
-    if (justEnabledFollow || justStartedPlaying) {
-      camState.userOverrideUntil = 0
-    }
-    if (camState.isDragging || performance.now() < camState.userOverrideUntil) {
-      return
-    }
-    if (activeStage?.targetNodeIds?.length) {
-      const posMap = nodePositionsRef.current
-      const primary = activeStage.targetNodeIds.filter(id => posMap.has(id))
-      let targets = primary
-      if (primary.length <= 1) {
-        const connected = [
-          ...(activeStage.edgeFlowFromIds ?? []),
-          ...(activeStage.edgeFlowToIds ?? []),
-        ].filter(id => posMap.has(id))
-        if (connected.length > 0) {
-          targets = Array.from(new Set([...primary, ...connected.slice(0, 2)]))
-        }
-      }
-      if (targets.length > 0) {
-        focusCameraOnTargetIds(targets, { zoomClose: true })
-      }
-    }
-  }, [followCamera, isPlaying, activeStage, focusCameraOnTargetIds])
-
-  // Explicit walkthrough focus bump (Start / Next / Prev / Chip click): only runs when focusTrigger increments
-  useEffect(() => {
-    if (focusTrigger === 0 || focusTrigger === prevFocusTriggerRef.current) {
-      prevFocusTriggerRef.current = focusTrigger
-      return
-    }
-    prevFocusTriggerRef.current = focusTrigger
-    const camState = cameraRefs.current
-    camState.userOverrideUntil = 0
-    camState.forceLerp = true
-    const posMap = nodePositionsRef.current
-    const stageIds = (activeStage?.targetNodeIds ?? []).filter(id => posMap.has(id))
-    const isMacroSelection = Boolean(
-      selectedNodeId &&
-        (selectedNodeId.endsWith('_attention') ||
-          selectedNodeId.endsWith('_ffn') ||
-          selectedNodeId.endsWith('_moe') ||
-          selectedNodeId.endsWith('_block') ||
-          selectedNodeId === 'vision_projector'),
-    )
-    let targets: string[] = []
-    if (selectedNodeId && posMap.has(selectedNodeId)) {
-      targets = isMacroSelection && stageIds.length > 0 ? Array.from(new Set([selectedNodeId, ...stageIds])) : [selectedNodeId]
-    } else if (stageIds.length > 0) {
-      targets = stageIds
-    }
-    if (targets.length > 0) {
-      focusCameraOnTargetIds(targets, { zoomClose: true })
-    }
-  }, [focusTrigger, activeStage, selectedNodeId, focusCameraOnTargetIds])
-
-  const defaultAttentionByStream = useMemo(() => {
-    const map: Partial<Record<StreamKind, FlowStage['attentionMatrix']>> = {}
-    for (const s of flowTimeline) {
-      if (!s.attentionMatrix) continue
-      const stream = classifyStageStream(s)
-      if (!map[stream]) map[stream] = s.attentionMatrix
-    }
-    return map
-  }, [flowTimeline])
-  const defaultMoeRouting = useMemo(
-    () => flowTimeline.find(s => s.moeRouting)?.moeRouting,
-    [flowTimeline],
-  )
-  const defaultPredictions = useMemo(
-    () => flowTimeline.find(s => s.topPredictions?.length)?.topPredictions ?? [],
-    [flowTimeline],
-  )
-
-  // Update dynamic model data (Softmax terrain per stream, MoE routing, output predictions, embedding rows)
-  useEffect(() => {
-    const activeStream = activeStage ? classifyStageStream(activeStage) : null
-    const routing = activeStage?.moeRouting ?? defaultMoeRouting
-    const preds = activeStage?.topPredictions ?? defaultPredictions
-    for (const h of handlesRef.current) {
-      if (h.updateSoftmax) {
-        const hStream: StreamKind = h.stream ?? 'text'
-        const matrix =
-          activeStage?.attentionMatrix && activeStream === hStream
-            ? activeStage.attentionMatrix
-            : defaultAttentionByStream[hStream]
-        if (matrix) {
-          h.updateSoftmax(matrix, -1)
-        }
-      }
-      if (routing && h.updateMoe) {
-        h.updateMoe(routing)
-      }
-      if (preds.length > 0 && h.updatePredictions) {
-        h.updatePredictions(preds)
-      }
-      if (h.updateTokens) {
-        h.updateTokens(displayTokens)
-      }
-      if (h.updateEmbedRows) {
-        h.updateEmbedRows(displayTokens)
-      }
-      if (h.updateVisionGrid) {
-        h.updateVisionGrid(displayVisionGrid)
-      }
-    }
-  }, [activeStage, defaultAttentionByStream, defaultMoeRouting, defaultPredictions, displayTokens, displayVisionGrid])
-
-  // Build and manage WebGL2 scene lifecycle
+  /* -------------------------------- Engine lifecycle (once) -------------------------------- */
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
-
     if (!checkWebGLSupport()) {
       setWebglUnavailable(true)
       return
     }
-    setWebglUnavailable(false)
-
     let renderer: THREE.WebGLRenderer
     try {
-      renderer = new THREE.WebGLRenderer({
-        antialias: true,
-        alpha: false,
-        powerPreference: 'high-performance',
-      })
+      renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
     } catch {
       setWebglUnavailable(true)
       return
     }
-
     const rect = container.getBoundingClientRect()
-    const initW = Math.max(320, Math.floor(rect.width))
-    const initH = Math.max(260, Math.floor(rect.height))
+    const w = Math.max(320, Math.floor(rect.width))
+    const h = Math.max(260, Math.floor(rect.height))
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-    renderer.setSize(initW, initH)
-    renderer.setClearColor('#f8fafc', 1)
-    renderer.toneMapping = THREE.ACESFilmicToneMapping
-    renderer.toneMappingExposure = 1.06
+    renderer.setSize(w, h)
+    renderer.setClearColor(STUDIO_BG, 1)
+    renderer.outputColorSpace = THREE.SRGBColorSpace
+    renderer.toneMapping = THREE.NoToneMapping
     renderer.domElement.style.display = 'block'
     renderer.domElement.style.width = '100%'
     renderer.domElement.style.height = '100%'
+    renderer.domElement.style.cursor = 'grab'
     container.appendChild(renderer.domElement)
 
     const scene = new THREE.Scene()
-    scene.fog = new THREE.FogExp2('#f8fafc', 0.002)
+    const bg = makeBackgroundTexture()
+    if (bg) scene.background = bg
 
-    const camera = new THREE.PerspectiveCamera(42, initW / initH, 0.1, 800)
+    const camera = new THREE.PerspectiveCamera(34, w / h, 0.5, 6000)
     const controls = new OrbitControls(camera, renderer.domElement)
     controls.enableDamping = true
-    controls.dampingFactor = 0.075
-    controls.minDistance = 6
-    controls.maxDistance = 180
-    controls.maxPolarAngle = Math.PI * 0.92
+    controls.dampingFactor = 0.08
+    controls.screenSpacePanning = true
+    controls.zoomToCursor = true
+    controls.minDistance = 4
+    controls.maxDistance = 3200
 
-    // Immediately yield camera auto-follow whenever the user orbits or zooms
-    const onControlStart = () => {
-      cameraRefs.current.isDragging = true
-      cameraRefs.current.forceLerp = false
-      cameraRefs.current.userOverrideUntil = performance.now() + 4500
-      cameraRefs.current.lerpTargetPos = null
-      cameraRefs.current.lerpTargetLook = null
+    const eng: Engine = {
+      renderer,
+      scene,
+      camera,
+      controls,
+      content: null,
+      width: w,
+      height: h,
+      panelPx: 0,
+      goal: null,
+      hover: null,
+      userOverrideUntil: 0,
     }
-    const onControlEnd = () => {
-      cameraRefs.current.isDragging = false
-      cameraRefs.current.userOverrideUntil = performance.now() + 4500
-    }
-    controls.addEventListener('start', onControlStart)
-    controls.addEventListener('end', onControlEnd)
+    engineRef.current = eng
 
-    const onContextLost = (e: Event) => {
+    const onStart = () => {
+      eng.goal = null
+      eng.userOverrideUntil = performance.now() + 6000
+      renderer.domElement.style.cursor = 'grabbing'
+    }
+    const onEnd = () => {
+      eng.userOverrideUntil = performance.now() + 6000
+      renderer.domElement.style.cursor = 'grab'
+    }
+    controls.addEventListener('start', onStart)
+    controls.addEventListener('end', onEnd)
+
+    const onLost = (e: Event) => {
       e.preventDefault()
       setContextLost(true)
     }
-    const onContextRestored = () => {
-      setContextLost(false)
-    }
-    renderer.domElement.addEventListener('webglcontextlost', onContextLost)
-    renderer.domElement.addEventListener('webglcontextrestored', onContextRestored)
-    setContextLost(false)
+    const onRestored = () => setContextLost(false)
+    renderer.domElement.addEventListener('webglcontextlost', onLost)
+    renderer.domElement.addEventListener('webglcontextrestored', onRestored)
 
-    // Bright 3-Point Studio Lighting for Light 3D Scene
-    const ambient = new THREE.AmbientLight('#ffffff', 1.15)
-    const hemi = new THREE.HemisphereLight('#ffffff', '#cbd5e1', 0.95)
-    const keyLight = new THREE.DirectionalLight('#ffffff', 1.25)
-    keyLight.position.set(28, 44, 38)
-    const fillLight = new THREE.DirectionalLight('#e0f2fe', 0.55)
-    fillLight.position.set(-32, -16, 26)
-    const rimLight = new THREE.DirectionalLight('#ede9fe', 0.45)
-    rimLight.position.set(0, 18, -36)
-    scene.add(ambient, hemi, keyLight, fillLight, rimLight)
-
-    const reg = new ResourceRegistry()
-    const handles: SceneModelAnimHandle[] = []
-    const interactiveMeshes: THREE.Object3D[] = []
-    const nodePositions = new Map<string, THREE.Vector3>()
-    const nodeDims = new Map<string, { width: number; height: number; depth: number }>()
-    const floatingLabels: FloatingLabelEntry[] = []
-
-    // Subtle architectural reference grid beneath the model
-    const rawNodes = visibleTensorNodes(layout)
-    const activeTargetSet = new Set(activeStage?.targetNodeIds ?? [])
-    const visibleNodes = rawNodes.filter(n => {
-      if (preset === 1 && SMALL_VECTOR_KINDS.has(n.kind) && n.id !== selectedNodeId && !activeTargetSet.has(n.id)) {
-        return false
-      }
-      return true
-    })
-
-    const initTokens = displayTokensRef.current
-    const initVisionGrid = displayVisionGridRef.current
-
-    // Pre-compute dimensions & cohesive 3D architectural positions
-    const dimsMap = new Map<string, { width: number; height: number; depth: number; zOffset: number }>()
-    for (const node of visibleNodes) {
-      dimsMap.set(node.id, resolveBlockDimensions(node, spec, preset))
-    }
-    const layoutPositions = computeArchitectural3DLayout(layout, visibleNodes, dimsMap)
-
-    // Build 3D models per node
-    const boxBounds = new THREE.Box3()
-    const layerBayBounds = new THREE.Box3()
-    const tempBox = new THREE.Box3()
-    let nodeIdx = 0
-    for (const node of visibleNodes) {
-      const dims = dimsMap.get(node.id) ?? resolveBlockDimensions(node, spec, preset)
-      const pos = layoutPositions.get(node.id) ?? new THREE.Vector3(0, nodeIdx * 2.5, 0)
-      nodePositions.set(node.id, pos)
-      nodeDims.set(node.id, dims)
-
-      let handle: SceneModelAnimHandle
-      const kind = node.kind
-      const isVisionNode = classifyNodeStream(node) === 'vision'
-      const nodeHiddenSize = isVisionNode ? (spec.vision?.hidden_size ?? spec.hidden_size) : spec.hidden_size
-      const nodeSeqLen = isVisionNode ? initVisionGrid.numPatches : Math.max(1, initTokens.length)
-      const curSeed = 100 + nodeIdx * 37
-      nodeIdx += 1
-
-      if (kind === 'tokens_io' || kind === 'tokenized_text' || kind === 'sample_input') {
-        handle = buildTokenStreamAndTokenizerModel(reg, node.id, node, initTokens, dims.width, dims.height * 1.4, dims.depth)
-      } else if (kind === 'embedding') {
-        handle = buildEmbeddingLutBedModel(
-          reg,
-          node.id,
-          node,
-          initTokens,
-          dims.width,
-          dims.height,
-          dims.depth,
-          preset,
-          spec.vocab_size,
-          nodeHiddenSize,
-        )
-      } else if (kind === 'image_input' || kind === 'patch_embed') {
-        handle = buildVisionImagePatchifyModel(reg, node.id, node, initVisionGrid, dims.width, dims.height, dims.depth, kind === 'patch_embed')
-      } else if (kind === 'vision_cls_reg') {
-        handle = buildClsRegisterCrystalModel(
-          reg,
-          node.id,
-          node,
-          spec.vision?.has_cls_token ?? true,
-          spec.vision?.num_register_tokens ?? 0,
-          dims.width,
-          dims.height,
-        )
-      } else if (kind === 'rope_op' || kind === 'decoupled_rope') {
-        handle = buildRopeHelixModel(reg, node.id, node, 'rope', dims.width, dims.height)
-      } else if (kind === 'rope_2d_op') {
-        handle = buildRopeHelixModel(reg, node.id, node, 'rope_2d', dims.width, dims.height)
-      } else if (kind === 'mrope_op') {
-        handle = buildRopeHelixModel(reg, node.id, node, 'mrope', dims.width, dims.height)
-      } else if (
-        preset >= 2 &&
-        (kind === 'q_proj' ||
-          kind === 'k_proj' ||
-          kind === 'v_proj' ||
-          kind === 'qkv_fused' ||
-          kind === 'vision_qkv_fused')
-      ) {
-        const isVision = node.component === 'vision' || node.id.includes('vision_')
-        const hq = isVision ? (spec.vision?.attention?.num_heads ?? 12) : (spec.attention?.num_heads ?? 16)
-        const hkv = isVision ? (spec.vision?.attention?.num_kv_heads ?? hq) : (spec.attention?.num_kv_heads ?? hq)
-        const headDim = resolveAttentionHeadDim(spec, isVision)
-        const isKv = kind === 'k_proj' || kind === 'v_proj'
-        const isFusedQkv = kind === 'qkv_fused' || kind === 'vision_qkv_fused'
-        handle = buildAttentionHeadFanoutModel(
-          reg,
-          node.id,
-          node,
-          hq,
-          hkv,
-          isKv,
-          dims.width,
-          dims.height,
-          dims.depth,
-          preset,
-          headDim,
-          nodeSeqLen,
-          isFusedQkv,
-        )
-      } else if (preset >= 2 && (kind === 'attn_scores' || kind === 'softmax_op' || kind === 'softmax_bidir_op')) {
-        const stream = classifyNodeStream(node)
-        const mask = resolveMaskMode(spec, node, {
-          preset,
-          expandedIds: new Set(),
-          collapsedIds: new Set(),
-          selectedLayer,
-          selectedVisionLayer,
-          selectedNodeId,
-          focusedNodeId: null,
-        })
-        const initialStreamMatrix =
-          activeStage?.attentionMatrix && classifyStageStream(activeStage) === stream
-            ? activeStage.attentionMatrix
-            : defaultAttentionByStream[stream]
-        const headDim = resolveAttentionHeadDim(spec, stream === 'vision')
-        const numHeads =
-          stream === 'vision'
-            ? (spec.vision?.attention?.num_heads ?? 12)
-            : (spec.attention?.num_heads ?? 16)
-        const defaultStreamLabels =
-          stream === 'vision'
-            ? Array.from({ length: Math.min(10, initVisionGrid.numPatches) }, (_, idx) => `p${idx}`)
-            : initTokens.map(t => t.text)
-        handle = buildSoftmaxTerrainModel(
-          reg,
-          node.id,
-          node,
-          mask,
-          initialStreamMatrix,
-          dims.width,
-          dims.height,
-          dims.depth,
-          {
-            rowLabels: initialStreamMatrix?.rowLabels ?? defaultStreamLabels,
-            colLabels: initialStreamMatrix?.colLabels ?? defaultStreamLabels,
-            headDim,
-            slidingWindow: spec.attention?.sliding_window ?? null,
-            numHeads,
-            isRawScores: kind === 'attn_scores',
-          },
-        )
-        handle.stream = stream
-      } else if (preset >= 2 && (kind === 'moe' || kind === 'moe_expert_group' || kind === 'moe_router')) {
-        handle = buildMoeRouterManifoldModel(
-          reg,
-          node.id,
-          node,
-          spec.moe?.num_experts ?? 8,
-          spec.moe?.experts_per_tok ?? 2,
-          spec.moe?.shared_experts ?? 0,
-          activeStage?.moeRouting ?? defaultMoeRouting,
-          dims.width,
-          dims.height,
-          dims.depth,
-          preset,
-        )
-      } else if (
-        preset >= 2 &&
-        (kind === 'spatial_merge' ||
-          kind === 'pixel_unshuffle' ||
-          kind === 'avg_pool_2d' ||
-          (kind === 'projector' && (spec.projector?.spatial_merge_size ?? 1) > 1))
-      ) {
-        handle = buildSpatialMergerFunnelModel(
-          reg,
-          node.id,
-          node,
-          spec.projector?.spatial_merge_size ?? 2,
-          dims.width,
-          dims.height * 1.4,
-          dims.depth,
-          preset,
-        )
-      } else if (kind.startsWith('residual_add')) {
-        handle = buildRingOpModel(reg, node.id, node, 'add', 0.9)
-      } else if (kind === 'mm_fusion') {
-        handle = buildRingOpModel(reg, node.id, node, 'fusion', 1.25)
-      } else if (kind === 'hadamard_op') {
-        handle = buildRingOpModel(reg, node.id, node, 'hadamard', 0.85)
-      } else if (kind.includes('norm')) {
-        handle = buildNormStripModel(reg, node.id, node, dims.width, dims.height, dims.depth, preset, nodeHiddenSize)
-      } else {
-        const role = classifyExtendedRole(node)
-        handle = buildTensorSlabModel(reg, node.id, node, role, dims.width, dims.height, dims.depth, preset, {
-          cols: typeof node.in_dim === 'number' ? node.in_dim : nodeHiddenSize,
-          rows: typeof node.out_dim === 'number' ? node.out_dim : nodeSeqLen,
-          depthCells: nodeSeqLen,
-          seed: curSeed,
-        })
-      }
-
-      const isKeyKind =
-        kind === 'tokens_io' ||
-        kind === 'embedding' ||
-        kind === 'image_input' ||
-        kind === 'patch_embed' ||
-        kind === 'attention' ||
-        kind === 'vision_attention' ||
-        kind === 'cross_attention' ||
-        kind === 'softmax_op' ||
-        kind === 'softmax_bidir_op' ||
-        kind === 'ffn' ||
-        kind === 'moe' ||
-        kind === 'projector' ||
-        kind === 'spatial_merge' ||
-        kind === 'mm_fusion' ||
-        kind === 'lm_head' ||
-        kind === 'vision_head'
-
-      if (preset >= 3 || (preset === 2 && (isKeyKind || node.id === selectedNodeId))) {
-        const axisLabels = resolveCalliperAxisLabels(node, spec, initTokens, initVisionGrid)
-        const accentHex = ROLE_PALETTES[classifyExtendedRole(node)].highlight
-        const callipers = buildDimensionCallipersGroup(reg, dims, axisLabels, accentHex)
-        handle.group.add(callipers)
-        handle.callipersGroup = callipers
-      }
-
-      handle.group.position.copy(pos)
-      scene.add(handle.group)
-      handles.push(handle)
-      interactiveMeshes.push(...handle.interactiveMeshes)
-
-      // Perch Output Probability Histogram directly above lm_head / vision_head
-      if (kind === 'lm_head' || kind === 'vision_head') {
-        const histHandle = buildOutputLogitHistogramModel(
-          reg,
-          node.id,
-          node,
-          activeStage?.topPredictions ?? defaultPredictions,
-          dims.width * 0.95,
-          dims.height * 1.15,
-          dims.depth,
-        )
-        histHandle.group.position.set(pos.x, pos.y + dims.height * 0.72, pos.z)
-        scene.add(histHandle.group)
-        handles.push(histHandle)
-        interactiveMeshes.push(...histHandle.interactiveMeshes)
-        nodePositions.set('output_logits', histHandle.group.position.clone())
-        tempBox.setFromObject(histHandle.group)
-        if (!tempBox.isEmpty()) boxBounds.union(tempBox)
-      }
-
-      tempBox.setFromObject(handle.group)
-      if (!tempBox.isEmpty()) {
-        boxBounds.union(tempBox)
-        if (node.id.includes('layer_') && !node.id.includes('embed') && !node.id.includes('lm_head')) {
-          layerBayBounds.union(tempBox)
-        }
-      }
-
-      if (isKeyKind || node.id === selectedNodeId) {
-        const rolePalette = ROLE_PALETTES[classifyExtendedRole(node)]
-        floatingLabels.push({
-          nodeId: node.id,
-          worldPos: pos.clone().add(new THREE.Vector3(0, dims.height * 0.5 + 0.62, 0)),
-          title: node.label.replace(/\s*\([a-z0-9_]+\)$/i, ''),
-          dimBadge: buildFloatingDimBadge(node, spec, preset, selectedLayer, selectedVisionLayer),
-          roleColor: rolePalette.base,
-          priority: node.id === selectedNodeId ? 10 : isKeyKind ? 3 : 1,
-        })
-      }
-    }
-
-    // Overview Preset 1: Ghost layer stack behind repeated container; Preset 2/3: architectural layer bay frame
-    if (preset === 1 && !layerBayBounds.isEmpty() && (layout.repeatedBlockContainer || layout.visionRepeatedBlockContainer)) {
-      const rbc = layout.repeatedBlockContainer ?? layout.visionRepeatedBlockContainer!
-      const bayCenter = new THREE.Vector3()
-      const baySize = new THREE.Vector3()
-      layerBayBounds.getCenter(bayCenter)
-      layerBayBounds.getSize(baySize)
-      const ghostGroup = buildGhostLayerStackModel(
-        reg,
-        rbc.numLayers,
-        Math.min(10, Math.max(5.5, baySize.x * 0.92)),
-        Math.min(13, Math.max(6.0, baySize.y * 0.92)),
-        2.2,
-      )
-      ghostGroup.position.set(bayCenter.x, bayCenter.y, bayCenter.z - 2.2)
-      scene.add(ghostGroup)
-    } else if (preset >= 2 && !layerBayBounds.isEmpty()) {
-      const bayLabel =
-        spec.modality === 'vision'
-          ? `Vision Layer ${selectedVisionLayer ?? 0}`
-          : `Layer ${selectedLayer}`
-      const bayFrame = buildLayerBayFrame(reg, layerBayBounds, bayLabel, '#94a3b8')
-      scene.add(bayFrame)
-    }
-
-    // Dataflow Conduits & Residual Bypass Pipes with Orthogonal Bus Routing + Animated Data Packets
-    const conduits: AnimatedConduit[] = []
-    const incomingAdj = new Map<string, string[]>()
-    const registerEdgeAdj = (fromId: string, toId: string) => {
-      const list = incomingAdj.get(toId) ?? []
-      if (!list.includes(fromId)) list.push(fromId)
-      incomingAdj.set(toId, list)
-    }
-    const packetGeo = reg.trackGeo(new THREE.SphereGeometry(0.2, 10, 10))
-    const addOrthoConduit = (
-      fromId: string,
-      toId: string,
-      points: THREE.Vector3[],
-      colorHex: string,
-      radius: number,
-      packetCount = 2,
-    ) => {
-      registerEdgeAdj(fromId, toId)
-      const { mesh, curve, material } = buildOrthogonalConduitTube(reg, points, colorHex, radius, 0.68)
-      scene.add(mesh)
-      const packets: Array<{ mesh: THREE.Mesh; offset: number }> = []
-      for (let i = 0; i < packetCount; i++) {
-        const pMat = reg.trackMat(
-          new THREE.MeshStandardMaterial({
-            color: '#e0f2fe',
-            emissive: colorHex,
-            emissiveIntensity: 1.4,
-            roughness: 0.15,
-          }),
-        )
-        const pMesh = new THREE.Mesh(packetGeo, pMat)
-        scene.add(pMesh)
-        packets.push({ mesh: pMesh, offset: i / packetCount })
-      }
-      conduits.push({ curve, material, baseColor: colorHex, fromId, toId, packets })
-    }
-
-    for (const edge of layout.spineEdges ?? []) {
-      const a = nodePositions.get(edge.fromId)
-      const b = nodePositions.get(edge.toId)
-      if (!a || !b) continue
-      const da = nodeDims.get(edge.fromId) ?? { width: 4, height: 1.5, depth: 2 }
-      const db = nodeDims.get(edge.toId) ?? { width: 4, height: 1.5, depth: 2 }
-      const p0 = new THREE.Vector3(a.x, a.y + da.height * 0.5, a.z)
-      const p1 = new THREE.Vector3(b.x, b.y - db.height * 0.5, b.z)
-      if (Math.abs(a.x - b.x) < 0.4) {
-        addOrthoConduit(edge.fromId, edge.toId, [p0, p1], '#0284c7', 0.075, 3)
-      } else {
-        const midY = (p0.y + p1.y) * 0.5
-        addOrthoConduit(
-          edge.fromId,
-          edge.toId,
-          [p0, new THREE.Vector3(p0.x, midY, p0.z), new THREE.Vector3(p1.x, midY, p1.z), p1],
-          '#0284c7',
-          0.072,
-          3,
-        )
-      }
-    }
-    for (const edge of layout.internalEdges ?? []) {
-      const a = nodePositions.get(edge.fromId)
-      const b = nodePositions.get(edge.toId)
-      if (!a || !b) continue
-      const midX = (a.x + b.x) * 0.5
-      addOrthoConduit(
-        edge.fromId,
-        edge.toId,
-        [a.clone(), new THREE.Vector3(midX, a.y, a.z), new THREE.Vector3(midX, b.y, b.z), b.clone()],
-        '#7c3aed',
-        0.052,
-        2,
-      )
-    }
-    for (const inset of layout.magnifiedInsets ?? []) {
-      const src = nodePositions.get(inset.sourceNodeId)
-      if (!src) continue
-      const inputs = inset.children.filter(ch => !inset.edges.some(e => e.toId === ch.id))
-      for (const ch of inputs) {
-        const dst = nodePositions.get(ch.id)
-        if (!dst) continue
-        const midX = src.x + (dst.x - src.x) * 0.42
-        addOrthoConduit(
-          inset.sourceNodeId,
-          ch.id,
-          [src.clone(), new THREE.Vector3(midX, src.y, src.z), new THREE.Vector3(midX, dst.y, dst.z), dst.clone()],
-          '#2563eb',
-          0.052,
-          2,
-        )
-      }
-    }
-    // Clean orthogonal residual bypass rails hugging the -X side of each spine
-    const residualAdds = visibleNodes.filter(n => n.kind.startsWith('residual_add'))
-    for (const addNode of residualAdds) {
-      const addPos = nodePositions.get(addNode.id)
-      if (!addPos) continue
-      const isVis = classifyNodeStream(addNode) === 'vision'
-      const normCandidates = visibleNodes.filter(n => {
-        const p = nodePositions.get(n.id)
-        if (!p || Math.abs(p.x - addPos.x) > 1.5 || p.y >= addPos.y - 0.5) return false
-        return classifyNodeStream(n) === (isVis ? 'vision' : 'text') && n.kind.includes('norm')
-      })
-      normCandidates.sort((a, b) => (nodePositions.get(b.id)?.y ?? 0) - (nodePositions.get(a.id)?.y ?? 0))
-      const startNode = normCandidates[0]
-      if (!startNode) continue
-      const startPos = nodePositions.get(startNode.id)!
-      const railX = addPos.x - 5.2
-      addOrthoConduit(
-        'residual',
-        addNode.id,
-        [
-          new THREE.Vector3(startPos.x, startPos.y - 0.9, startPos.z),
-          new THREE.Vector3(railX, startPos.y - 0.9, startPos.z),
-          new THREE.Vector3(railX, addPos.y, addPos.z),
-          new THREE.Vector3(addPos.x - 0.9, addPos.y, addPos.z),
-        ],
-        '#059669',
-        0.072,
-        3,
-      )
-    }
-
-    // Subtle light studio architectural plinth and baseline guide rails beneath the network
-    const center = new THREE.Vector3()
-    const size = new THREE.Vector3()
-    if (!boxBounds.isEmpty()) {
-      boxBounds.getCenter(center)
-      boxBounds.getSize(size)
-    }
-    const plinthY = boxBounds.isEmpty() ? -12 : boxBounds.min.y - 4.2
-    const plinthW = Math.max(26, size.x + 12)
-    const plinthD = Math.max(16, size.z + 10)
-    const plinthGeo = reg.trackGeo(new THREE.BoxGeometry(plinthW, 0.14, plinthD))
-    const plinthMat = reg.trackMat(
-      new THREE.MeshStandardMaterial({
-        color: '#eef2f6',
-        roughness: 0.92,
-        metalness: 0.02,
-      }),
-    )
-    const plinthMesh = new THREE.Mesh(plinthGeo, plinthMat)
-    plinthMesh.position.set(center.x, plinthY, center.z)
-    scene.add(plinthMesh)
-
-    const plinthEdgesGeo = reg.trackGeo(new THREE.EdgesGeometry(plinthGeo))
-    const plinthEdgesMat = reg.trackMat(
-      new THREE.LineBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.72 }),
-    )
-    const plinthEdges = new THREE.LineSegments(plinthEdgesGeo, plinthEdgesMat)
-    plinthEdges.position.copy(plinthMesh.position)
-    scene.add(plinthEdges)
-
-    const railPoints: THREE.Vector3[] = []
-    const railY = plinthY + 0.09
-    const halfW = plinthW * 0.48
-    const halfD = plinthD * 0.48
-    railPoints.push(
-      new THREE.Vector3(center.x - halfW, railY, center.z),
-      new THREE.Vector3(center.x + halfW, railY, center.z),
-      new THREE.Vector3(center.x, railY, center.z - halfD),
-      new THREE.Vector3(center.x, railY, center.z + halfD),
-    )
-    const railGeo = reg.trackGeo(new THREE.BufferGeometry().setFromPoints(railPoints))
-    const railMat = reg.trackMat(
-      new THREE.LineBasicMaterial({ color: '#cbd5e1', transparent: true, opacity: 0.55 }),
-    )
-    const railLines = new THREE.LineSegments(railGeo, railMat)
-    scene.add(railLines)
-
-    // Exact Geometric Camera Framing (fits 100% of bounding box inside viewport, clear of HUD)
-    const fovRad = THREE.MathUtils.degToRad(camera.fov)
-    const aspect = Math.max(0.5, initW / initH)
-    const tanHalfV = Math.tan(fovRad * 0.5)
-    const tanHalfH = tanHalfV * aspect
-    const fitV = (size.y * 0.54) / Math.max(0.15, tanHalfV)
-    const fitH = (size.x * 0.56) / Math.max(0.15, tanHalfH)
-    const fitDist = Math.max(23, Math.max(fitV, fitH) * 1.16 + size.z * 0.52)
-    const camDir = new THREE.Vector3(0.34, 0.30, 0.89).normalize()
-    const viewForward = camDir.clone().negate()
-    const viewRight = new THREE.Vector3().crossVectors(viewForward, new THREE.Vector3(0, 1, 0)).normalize()
-    const defaultTarget = center.clone().add(viewRight.multiplyScalar(-fitDist * 0.06))
-    const defaultPos = defaultTarget.clone().add(camDir.multiplyScalar(fitDist))
-    camera.position.copy(defaultPos)
-    controls.target.copy(defaultTarget)
-    controls.update()
-
-    cameraRefs.current.camera = camera
-    cameraRefs.current.controls = controls
-    cameraRefs.current.defaultPos = defaultPos
-    cameraRefs.current.defaultTarget = defaultTarget
-    nodePositionsRef.current = nodePositions
-    nodeDimsRef.current = nodeDims
-    handlesRef.current = handles
-
-    // Raycaster & Pointer Interaction
+    // ---------------- picking ----------------
     const raycaster = new THREE.Raycaster()
-    const pointerNdc = new THREE.Vector2()
-    const localHitPt = new THREE.Vector3()
+    const ndc = new THREE.Vector2()
     let downX = 0
     let downY = 0
-
-    interface HitResult {
-      node: LayoutedNode
-      uv?: THREE.Vector2
-      softmaxCell?: { meta: SoftmaxTerrainMetadata; row: number; col: number }
-    }
-
-    const hitTest = (clientX: number, clientY: number): HitResult | null => {
-      const bounds = renderer.domElement.getBoundingClientRect()
-      if (bounds.width <= 0 || bounds.height <= 0) return null
-      pointerNdc.x = ((clientX - bounds.left) / bounds.width) * 2 - 1
-      pointerNdc.y = -((clientY - bounds.top) / bounds.height) * 2 + 1
-      raycaster.setFromCamera(pointerNdc, camera)
-      const hits = raycaster.intersectObjects(interactiveMeshes, false)
+    const pick = (cx: number, cy: number): { blk: AtlasBlock; u: number; v: number; front: boolean } | null => {
+      const c = eng.content
+      if (!c) return null
+      const b = renderer.domElement.getBoundingClientRect()
+      ndc.set(((cx - b.left) / b.width) * 2 - 1, -((cy - b.top) / b.height) * 2 + 1)
+      raycaster.setFromCamera(ndc, camera)
+      const hits = raycaster.intersectObjects(c.pickables, false)
       for (const hit of hits) {
-        const node = hit.object.userData?.node as LayoutedNode | undefined
-        if (!node) continue
-        const meta = hit.object.userData?.softmaxTerrain as SoftmaxTerrainMetadata | undefined
-        const explicitCell = hit.object.userData?.softmaxCell as { r: number; c: number } | undefined
-        if (meta) {
-          let row = explicitCell?.r ?? -1
-          let col = explicitCell?.c ?? -1
-          if (row < 0 || col < 0) {
-            const terrainHandle = handles.find(h => h.nodeId === meta.nodeId && h.kind === 'softmax_terrain')
-            if (terrainHandle) {
-              localHitPt.copy(hit.point)
-              terrainHandle.group.worldToLocal(localHitPt)
-              const u = localHitPt.x / (meta.plateW * 0.88) + 0.5
-              const v = localHitPt.z / (meta.plateD * 0.88) + 0.5
-              col = Math.max(0, Math.min(meta.gridSize - 1, Math.floor(u * meta.gridSize)))
-              row = Math.max(0, Math.min(meta.gridSize - 1, Math.floor(v * meta.gridSize)))
-            }
-          }
-          if (row >= 0 && col >= 0) {
-            return { node, uv: hit.uv?.clone(), softmaxCell: { meta, row, col } }
-          }
-        }
-        return { node, uv: hit.uv?.clone() }
+        const id = hit.object.userData.blockId as string | undefined
+        const rt = id ? c.blocks.get(id) : undefined
+        if (!rt) continue
+        const front = Boolean(hit.face && Math.abs(hit.face.normal.z) > 0.5)
+        return { blk: rt.blk, u: hit.uv?.x ?? 0.5, v: 1 - (hit.uv?.y ?? 0.5), front }
       }
       return null
     }
-
-    const clearAllSoftmaxCursors = () => {
-      for (const h of handles) {
-        h.clearHoverCell?.()
-        h.clearTensorHoverUv?.()
-        h.clearDependencyBand?.()
-      }
-    }
-
-    const onPointerDown = (e: PointerEvent) => {
+    const onDown = (e: PointerEvent) => {
       downX = e.clientX
       downY = e.clientY
     }
-
-    const onPointerMove = (e: PointerEvent) => {
-      if (cameraRefs.current.isDragging) {
-        clearAllSoftmaxCursors()
-        setTooltip(null)
+    const onMove = (e: PointerEvent) => {
+      if (e.buttons !== 0) {
+        setHover(null)
+        eng.hover = null
         return
       }
-      const bounds = renderer.domElement.getBoundingClientRect()
-      const hitResult = hitTest(e.clientX, e.clientY)
-      if (!hitResult) {
-        clearAllSoftmaxCursors()
+      const res = pick(e.clientX, e.clientY)
+      const b = renderer.domElement.getBoundingClientRect()
+      if (!res) {
+        eng.hover = null
+        setHover(null)
         renderer.domElement.style.cursor = 'grab'
-        setTooltip(null)
         return
       }
-      const hitNode = hitResult.node
       renderer.domElement.style.cursor = 'pointer'
+      eng.hover = res.front && res.blk.render === 'tensor' ? { id: res.blk.id, u: res.u, v: res.v } : null
+      const blk = res.blk
+      let cell: string | null = null
+      if (res.front && blk.render === 'tensor') {
+        const col = Math.min(blk.cx - 1, Math.floor(res.u * blk.cx))
+        const row = Math.min(blk.cy - 1, Math.floor(res.v * blk.cy))
+        const toks = live.current.tokens
+        const tok = (i: number) => (blk.stream === 'text' && toks[i] ? `"${toks[i].text}"` : `#${i}`)
+        if (blk.mask != null && blk.cx === blk.cy && blk.tokenAxis === 'y') {
+          cell = `query ${tok(row)} -> key ${tok(col)}`
+        } else if (blk.tokenAxis === 'x') {
+          cell = `token ${tok(col)}, feature ${row}`
+        } else if (blk.tokenAxis === 'y') {
+          cell = `token ${tok(row)}, feature ${col}`
+        } else {
+          cell = `row ${row}, column ${col}`
+        }
+      }
+      const px = e.clientX - b.left
+      const py = e.clientY - b.top
+      const tw = 300
+      const th = 150
+      setHover({
+        name: blk.name,
+        role: blk.role,
+        shape: blk.shape,
+        desc: blk.desc,
+        cell,
+        x: Math.max(8, Math.min(b.width - tw - 8, px + 16 + tw > b.width ? px - tw - 14 : px + 16)),
+        y: Math.max(8, Math.min(b.height - th - 8, py + 16 + th > b.height ? py - th - 14 : py + 16)),
+      })
+    }
+    const onLeave = () => {
+      eng.hover = null
+      setHover(null)
+    }
+    const onClick = (e: MouseEvent) => {
+      if (Math.hypot(e.clientX - downX, e.clientY - downY) > 5) return
+      const res = pick(e.clientX, e.clientY)
+      if (!res) {
+        onSelectRef.current(null)
+        return
+      }
+      const timeline = live.current.flowTimeline
+      const flows = eng.content?.atlas.flows
+      const ranked = res.blk.stages
+        .map(sid => ({ sid, kind: flows?.get(sid)?.kind ?? 'focus', idx: timeline.findIndex(s => s.id === sid) }))
+        .filter(r => r.idx >= 0)
+        .sort((a, b) => (a.kind === 'focus' ? 1 : 0) - (b.kind === 'focus' ? 1 : 0) || a.idx - b.idx)
+      const st = ranked[0] ? timeline[ranked[0].idx] : null
+      const target = st?.targetNodeIds?.[0]
+      if (target) onSelectRef.current(target)
+    }
+    renderer.domElement.addEventListener('pointerdown', onDown)
+    renderer.domElement.addEventListener('pointermove', onMove)
+    renderer.domElement.addEventListener('pointerleave', onLeave)
+    renderer.domElement.addEventListener('click', onClick)
 
-      let cellProvenance: HoverTooltipData['cellProvenance']
-      if (hitResult.softmaxCell) {
-        const { meta, row, col } = hitResult.softmaxCell
-        for (const h of handles) {
-          if (h.nodeId === meta.nodeId && h.setHoverCell) h.setHoverCell(row, col)
-          else h.clearHoverCell?.()
+    const ro = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        eng.width = Math.max(1, Math.floor(entry.contentRect.width))
+        eng.height = Math.max(1, Math.floor(entry.contentRect.height))
+        renderer.setSize(eng.width, eng.height)
+        applyViewOffset(eng)
+      }
+    })
+    ro.observe(container)
+
+    // ---------------- animation loop ----------------
+    let raf = 0
+    let last = performance.now()
+    let stageT0 = performance.now()
+    let lastStageKey = ''
+    const tmpA = new THREE.Vector3()
+    const tmpB = new THREE.Vector3()
+    const up = new THREE.Vector3(0, 1, 0)
+    const dir = new THREE.Vector3()
+
+    const setThread = (th: Thread, a: THREE.Vector3, b: THREE.Vector3, phase: number) => {
+      dir.subVectors(b, a)
+      const len = dir.length()
+      if (len < 0.05) {
+        th.line.visible = false
+        th.dot.visible = false
+        return
+      }
+      th.line.visible = true
+      th.dot.visible = true
+      th.line.position.copy(a).addScaledVector(dir, 0.5)
+      th.line.scale.set(1, len, 1)
+      th.line.quaternion.setFromUnitVectors(up, dir.normalize())
+      th.dot.position.copy(a).lerp(b, phase)
+    }
+
+    const animate = (now: number) => {
+      raf = requestAnimationFrame(animate)
+      const realDt = Math.min(0.25, Math.max(0.001, (now - last) / 1000))
+      const dt = Math.min(0.05, realDt)
+      last = now
+      const c = eng.content
+      const L = live.current
+      if (c) {
+        const stage = L.activeStage
+        const stageKey = stage ? `${stage.id}:${L.stageIdx}` : ''
+        if (stageKey !== lastStageKey) {
+          lastStageKey = stageKey
+          stageT0 = now
         }
-        const matRows = meta.rowLabels.length
-        const matCols = meta.colLabels.length
-        const mr = matRows > 0 ? Math.min(matRows - 1, Math.floor((row / meta.gridSize) * matRows)) : row
-        const mc = matCols > 0 ? Math.min(matCols - 1, Math.floor((col / meta.gridSize) * matCols)) : col
-        const qLabel = (meta.rowLabels[mr] ?? `t${mr}`).trim() || `t${mr}`
-        const kLabel = (meta.colLabels[mc] ?? `t${mc}`).trim() || `t${mc}`
-        const weight = meta.cellWeights[row]?.[col] ?? 0
-        const isMasked =
-          weight <= 0.0001 ||
-          (meta.maskMode === 'causal' && mc > mr) ||
-          (meta.maskMode === 'sliding_window' && (mc > mr || mr - mc >= (meta.slidingWindow ?? 3)))
-        cellProvenance = {
-          pair: `Query: "${qLabel}" -> Key: "${kLabel}"`,
-          status: isMasked
-            ? 'Masked (-\u221e -> 0.000)'
-            : `p = ${weight.toFixed(3)} · dot(Q_${mr}, K_${mc}) / √${meta.headDim}`,
-          isMasked,
+        const flow = stage ? c.atlas.flows.get(stage.id) : undefined
+        const spotlight = Boolean(flow) && (L.stageIdx > 0 || L.isPlaying || Boolean(L.selectedNodeId))
+        const period = 3.6 / Math.max(0.25, L.playbackSpeed || 1)
+        const raw = ((now - stageT0) / 1000 / period) % 1.18
+        const s = Math.min(0.9999, raw)
+
+        const dst = new Set<string>()
+        const src = new Set<string>()
+        const focus = new Set<string>(flow?.focus ?? [])
+        for (const p of flow?.pairs ?? []) {
+          dst.add(p.dst)
+          if (p.a) src.add(p.a)
+          if (p.b) src.add(p.b)
         }
-      } else {
-        clearAllSoftmaxCursors()
-        if (hitResult.uv) {
-          const upstreamIds = new Set(incomingAdj.get(hitNode.id) ?? [])
-          for (const h of handles) {
-            if (h.nodeId === hitNode.id) {
-              h.setTensorHoverUv?.(hitResult.uv.x, hitResult.uv.y)
-            } else if (upstreamIds.has(h.nodeId)) {
-              h.setDependencyBand?.(0, 1.0 - hitResult.uv.y, 0.85)
+
+        // Dimension brackets only for the front-most destination blocks (avoids repeated labels per head).
+        const dimsBudget = new Set<string>()
+        for (const p of flow?.pairs ?? []) {
+          if (dimsBudget.size >= 3) break
+          const d = c.blocks.get(p.dst)
+          if (d && d.blk.z > -0.5) {
+            dimsBudget.add(p.dst)
+            if (p.b) {
+              const bb = c.blocks.get(p.b)
+              if (bb && bb.blk.z > -0.5 && bb.blk.role === 'weight') dimsBudget.add(p.b)
             }
           }
         }
-      }
-
-      const { activeStage: curStage } = animStateRef.current
-      const stageMatch = curStage && curStage.targetNodeIds.includes(hitNode.id)
-      const role = classifyExtendedRole(hitNode)
-      const tooltipW = 284
-      const tooltipH = cellProvenance ? 215 : 170
-      const cursorX = e.clientX - bounds.left
-      const cursorY = e.clientY - bounds.top
-      const rawX = cursorX + 16 + tooltipW > bounds.width - 12 ? cursorX - tooltipW - 14 : cursorX + 16
-      const rawY = cursorY + 16 + tooltipH > bounds.height - 12 ? cursorY - tooltipH - 14 : cursorY + 16
-      const clampedX = Math.max(12, Math.min(Math.max(12, bounds.width - tooltipW - 12), rawX))
-      const clampedY = Math.max(12, Math.min(Math.max(12, bounds.height - tooltipH - 12), rawY))
-
-      setTooltip({
-        nodeId: hitNode.id,
-        label: hitNode.label,
-        role: role.toUpperCase(),
-        shape: formatNodeShape(hitNode),
-        dataflow: formatNodeDataflow(hitNode),
-        params: hitNode.params ? fmtParams(hitNode.params) : null,
-        formula: stageMatch ? curStage.formula : (hitNode.description ?? null),
-        cellProvenance,
-        x: clampedX,
-        y: clampedY,
-      })
-    }
-
-    const onPointerLeave = () => {
-      clearAllSoftmaxCursors()
-      setTooltip(null)
-    }
-
-    const onClick = (e: MouseEvent) => {
-      const dist = Math.hypot(e.clientX - downX, e.clientY - downY)
-      if (dist > 5) return
-      const hitResult = hitTest(e.clientX, e.clientY)
-      onSelectNodeRef.current(hitResult ? hitResult.node.id : null)
-    }
-
-    renderer.domElement.addEventListener('pointerdown', onPointerDown)
-    renderer.domElement.addEventListener('pointermove', onPointerMove)
-    renderer.domElement.addEventListener('pointerleave', onPointerLeave)
-    renderer.domElement.addEventListener('click', onClick)
-
-    // ResizeObserver
-    const resizeObserver = new ResizeObserver(entries => {
-      for (const entry of entries) {
-        const w = Math.max(1, Math.floor(entry.contentRect.width))
-        const h = Math.max(1, Math.floor(entry.contentRect.height))
-        camera.aspect = w / h
-        camera.updateProjectionMatrix()
-        renderer.setSize(w, h)
-      }
-    })
-    resizeObserver.observe(container)
-
-    // Pre-create floating label DOM elements (zero React re-renders during 60fps loop)
-    const overlayEl = labelOverlayRef.current
-    const labelDomMap = new Map<string, HTMLDivElement>()
-    if (overlayEl) {
-      overlayEl.innerHTML = ''
-      for (const entry of floatingLabels) {
-        const chip = document.createElement('div')
-        chip.className = 'scene3d-hud-chip'
-        const dot = document.createElement('span')
-        dot.className = 'scene3d-hud-dot'
-        dot.style.background = entry.roleColor
-        chip.appendChild(dot)
-        const titleSpan = document.createElement('span')
-        titleSpan.className = 'scene3d-hud-title'
-        titleSpan.textContent = entry.title
-        chip.appendChild(titleSpan)
-        if (entry.dimBadge) {
-          const dimSpan = document.createElement('span')
-          dimSpan.className = 'scene3d-hud-dim'
-          dimSpan.textContent = entry.dimBadge
-          chip.appendChild(dimSpan)
+        // Reset per-frame uniforms and ease highlight / dim levels.
+        const k = 1 - Math.exp(-dt * 7)
+        for (const rt of c.blocks.values()) {
+          const id = rt.blk.id
+          const hlT = dst.has(id) ? 1 : src.has(id) ? 0.55 : focus.has(id) ? 0.3 : 0
+          const dimT = spotlight && !focus.has(id) ? (rt.blk.condensed ? 0.5 : 0.62) : 0
+          rt.hl += (hlT - rt.hl) * k
+          rt.dim += (dimT - rt.dim) * k
+          if (rt.mat) {
+            const u = rt.mat.uniforms
+            const fade = rt.dim > 0.03
+            if (rt.mat.transparent !== fade) {
+              rt.mat.transparent = fade
+              rt.mat.depthWrite = !fade
+            }
+            u.uOpacity.value = 1 - rt.dim * 0.95
+            u.uHighlight.value = rt.hl
+            u.uDim.value = rt.dim * 0.55
+            u.uFill.value = -1
+            ;(u.uBandA.value as THREE.Vector4).set(0, 0, 0, 0)
+            ;(u.uBandB.value as THREE.Vector4).set(0, 0, 0, 0)
+            ;(u.uFocusCell.value as THREE.Vector3).set(0, 0, 0)
+          }
+          for (const bm of rt.basic) bm.opacity = 1 - rt.dim * 0.8
+          if (rt.labelMat) rt.labelMat.opacity = 1 - rt.dim * 0.85
+          if (rt.halo) {
+            const hm = rt.halo.material as THREE.MeshBasicMaterial
+            hm.opacity = dst.has(id) ? 0.2 + 0.08 * Math.sin(now / 260) : Math.max(0, hm.opacity - dt)
+            rt.halo.visible = hm.opacity > 0.01
+          } else if (dst.has(id)) {
+            ensureHalo(c, rt)
+          }
+          const showDims = preset >= 2 && ((dimsBudget.has(id)) || eng.hover?.id === id)
+          if (showDims) ensureDims(c, rt)
+          if (rt.dims) rt.dims.visible = showDims
         }
-        overlayEl.appendChild(chip)
-        labelDomMap.set(entry.nodeId, chip)
-      }
-    }
 
-    // 60fps Animation Loop
-    let rafId = 0
-    let lastTime = performance.now()
-    let elapsed = 0
-    let focusElapsed = 0
-    const projVec = new THREE.Vector3()
-
-    const animate = (now: number) => {
-      rafId = requestAnimationFrame(animate)
-      const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000))
-      lastTime = now
-
-      const {
-        activeStage: curStage,
-        activeStageIndex: curStageIdx,
-        selectedNodeId: curSelected,
-        isPlaying: playing,
-        followCamera: camFollow,
-        playbackSpeed: speed,
-      } = animStateRef.current
-
-      elapsed += dt * (playing ? Math.max(0.25, speed) : 0.35)
-      focusElapsed += dt * (playing ? Math.max(0.25, speed) : 1.0)
-      const stageTargetSet = new Set(curStage?.targetNodeIds ?? [])
-      const flowFromSet = new Set(curStage?.edgeFlowFromIds ?? [])
-      const flowToSet = new Set(curStage?.edgeFlowToIds ?? [])
-      const animKind: FlowAnimationKind | undefined = curStage?.animationKind
-      // Full-contrast resting overview on stage 0 when idle; engage spotlight when playing, stepped, or selected
-      const hasSpotlight = Boolean(curSelected) || playing || focusTriggerRef.current > 0 || curStageIdx > 0
-
-      // Animate procedural 3D models, toggle single-primary callipers, spotlight active & dim distant blocks
-      const primaryCalliperNodeId = curSelected ?? (curStageIdx > 0 ? curStage?.targetNodeIds?.[0] ?? null : null)
-      for (const h of handles) {
-        const isStageActive = stageTargetSet.has(h.nodeId)
-        const isSelected = curSelected === h.nodeId
-        const isConnected = flowFromSet.has(h.nodeId) || flowToSet.has(h.nodeId)
-        if (h.callipersGroup) {
-          h.callipersGroup.visible = h.nodeId === primaryCalliperNodeId
+        for (const th of c.threads) th.on = false
+        let threadIdx = 0
+        const addThread = (a: THREE.Vector3, b: THREE.Vector3, phase: number) => {
+          const th = c.threads[threadIdx]
+          if (!th) return
+          threadIdx += 1
+          th.on = true
+          setThread(th, a, b, phase)
         }
-        if (h.update) {
-          const isFocused = isStageActive || isSelected
-          h.update(isFocused ? focusElapsed : elapsed, isFocused && !playing ? 1.0 : speed, isFocused, animKind)
-        }
-        const dimFactor = !hasSpotlight || isSelected || isStageActive || isConnected ? 1.0 : 0.72
-        const waveRow = playing || isStageActive || isSelected ? (focusElapsed * 0.22) % 1.0 : -1.0
-        const studioDimMix = !hasSpotlight || isSelected || isStageActive || isConnected ? 0.0 : 0.30
-        if (h.shaderMaterials) {
-          const shaderTime = isStageActive || isSelected ? focusElapsed : elapsed
-          for (const sm of h.shaderMaterials) {
-            if (sm.uniforms.uTime) sm.uniforms.uTime.value = shaderTime
-            if (sm.uniforms.uWaveRow) sm.uniforms.uWaveRow.value = waveRow
-            if (sm.uniforms.uIsActive) sm.uniforms.uIsActive.value = isStageActive ? 1.0 : 0.0
-            if (sm.uniforms.uIsSelected) sm.uniforms.uIsSelected.value = isSelected ? 1.0 : 0.0
-            if (sm.uniforms.uDimMix) sm.uniforms.uDimMix.value = studioDimMix
+
+        // Drive the compute animation for the active step.
+        if (flow && flow.kind !== 'focus') {
+          let pairCount = 0
+          for (const p of flow.pairs) {
+            const d = c.blocks.get(p.dst)
+            if (!d?.mat) continue
+            pairCount += 1
+            if (pairCount > 10) break
+            const A = p.a ? c.blocks.get(p.a) : undefined
+            const B = p.b ? c.blocks.get(p.b) : undefined
+            const Tn = tokenCount(d.blk)
+            const prog = s * Tn
+            const t = Math.min(Tn - 1, Math.floor(prog))
+            const q = prog - t
+            const du = d.mat.uniforms
+            const tPos = (t + 0.5) / Tn
+            du.uFill.value = tPos
+            const drawThreads = pairCount <= 3
+            const bandOn = (rt: BlockRuntime | undefined, axis: 0 | 1, pos: number, slot: 'A' | 'B') => {
+              if (!rt?.mat) return
+              const vec = (slot === 'A' ? rt.mat.uniforms.uBandA.value : rt.mat.uniforms.uBandB.value) as THREE.Vector4
+              vec.set(axis, pos, 0, 1)
+            }
+            const tokenBand = (rt: BlockRuntime | undefined, idx: number, slot: 'A' | 'B') => {
+              if (!rt?.mat || !rt.blk.tokenAxis) return null
+              const n = tokenCount(rt.blk)
+              const pos = (Math.min(n - 1, idx) + 0.5) / n
+              bandOn(rt, rt.blk.tokenAxis === 'x' ? 0 : 1, pos, slot)
+              return rt.blk.tokenAxis === 'x' ? frontPoint(rt.blk, pos, 0.5, new THREE.Vector3()) : frontPoint(rt.blk, 0.5, pos, new THREE.Vector3())
+            }
+            if (flow.kind === 'matmul') {
+              const cellU = d.blk.tokenAxis === 'y' ? q : tPos
+              const cellV = d.blk.tokenAxis === 'y' ? tPos : q
+              ;(du.uFocusCell.value as THREE.Vector3).set(cellU, cellV, 1)
+              frontPoint(d.blk, cellU, cellV, tmpB)
+              const pa = tokenBand(A, t, 'A')
+              if (!pa && A && A.blk.render !== 'tensor') frontPoint(A.blk, 0.5, 0.5, tmpA)
+              else if (pa) tmpA.copy(pa)
+              if (drawThreads && A) addThread(tmpA, tmpB, (q * 3) % 1)
+              if (B) {
+                const axis: 0 | 1 = d.blk.tokenAxis === 'y' ? 0 : 1
+                bandOn(B, axis, q, 'B')
+                const pb = axis === 0 ? frontPoint(B.blk, q, 0.5, new THREE.Vector3()) : frontPoint(B.blk, 0.5, q, new THREE.Vector3())
+                if (drawThreads) addThread(pb, tmpB, (q * 3 + 0.5) % 1)
+              }
+            } else if (flow.kind === 'map' || flow.kind === 'add') {
+              const center = d.blk.tokenAxis === 'y' ? frontPoint(d.blk, 0.5, tPos, tmpB) : frontPoint(d.blk, tPos, 0.5, tmpB)
+              const pa = tokenBand(A, t, 'A')
+              const pb = tokenBand(B, t, 'B')
+              if (drawThreads && pa && A !== d) addThread(pa, center, q)
+              if (drawThreads && pb && B !== d) addThread(pb, center, (q + 0.5) % 1)
+            } else if (flow.kind === 'attn') {
+              const causal = d.blk.mask === 1 || d.blk.mask === 2 || d.blk.mask === 4
+              const j = Math.min(Tn - 1, Math.floor(q * (causal ? t + 1 : Tn)))
+              const ju = (j + 0.5) / Tn
+              ;(du.uFocusCell.value as THREE.Vector3).set(ju, tPos, 1)
+              frontPoint(d.blk, ju, tPos, tmpB)
+              const pa = tokenBand(A, t, 'A')
+              const pb = tokenBand(B, j, 'B')
+              if (drawThreads && pa) addThread(pa, tmpB, q)
+              if (drawThreads && pb) addThread(pb, tmpB, (q + 0.5) % 1)
+            } else if (flow.kind === 'context') {
+              const causal = A?.blk.mask === 1 || A?.blk.mask === 2 || A?.blk.mask === 4
+              const j = Math.min(Tn - 1, Math.floor(q * (causal ? t + 1 : Tn)))
+              ;(du.uFocusCell.value as THREE.Vector3).set(tPos, q, 1)
+              frontPoint(d.blk, tPos, q, tmpB)
+              const pa = tokenBand(A, t, 'A')
+              const pb = tokenBand(B, j, 'B')
+              if (drawThreads && pa) addThread(pa, tmpB, q)
+              if (drawThreads && pb) addThread(pb, tmpB, (q + 0.5) % 1)
+            } else if (flow.kind === 'lookup') {
+              frontPoint(d.blk, tPos, 0.5, tmpB)
+              const pa = tokenBand(A, t, 'A')
+              if (drawThreads && pa) addThread(pa, tmpB, q)
+              if (B?.mat) {
+                const tok = L.tokens[t]
+                const pos = tok ? Math.min(0.9999, (tok.tokenId % B.blk.cx) / B.blk.cx) : 0.5
+                bandOn(B, 0, pos, 'B')
+                if (drawThreads) addThread(frontPoint(B.blk, pos, 0.5, new THREE.Vector3()), tmpB, (q + 0.5) % 1)
+              }
+            }
           }
         }
-        if (h.dimmableMaterials) {
-          for (const entry of h.dimmableMaterials) {
-            const mat = entry.mat as THREE.Material & { opacity: number }
-            mat.opacity = entry.baseOpacity * dimFactor
+
+        // Hover dependency preview (bbycroft style): show what feeds the hovered cell.
+        if (eng.hover && (!flow || flow.kind === 'focus' || !dst.has(eng.hover.id))) {
+          const rt = c.blocks.get(eng.hover.id)
+          if (rt?.mat) {
+            ;(rt.mat.uniforms.uFocusCell.value as THREE.Vector3).set(eng.hover.u, eng.hover.v, 1)
+            frontPoint(rt.blk, eng.hover.u, eng.hover.v, tmpB)
+            for (const f of c.atlas.flows.values()) {
+              const pair = f.pairs.find(pp => pp.dst === rt.blk.id && pp.a !== rt.blk.id)
+              if (!pair || f.kind === 'focus') continue
+              const Tn = tokenCount(rt.blk)
+              const tIdx = rt.blk.tokenAxis === 'y' ? Math.floor(eng.hover.v * Tn) : Math.floor(eng.hover.u * Tn)
+              const featPos = rt.blk.tokenAxis === 'y' ? eng.hover.u : eng.hover.v
+              const A = pair.a ? c.blocks.get(pair.a) : undefined
+              const B = pair.b ? c.blocks.get(pair.b) : undefined
+              if (A?.mat && A.blk.tokenAxis) {
+                const n = tokenCount(A.blk)
+                const pos = (Math.min(n - 1, tIdx) + 0.5) / n
+                ;(A.mat.uniforms.uBandA.value as THREE.Vector4).set(A.blk.tokenAxis === 'x' ? 0 : 1, pos, 0, 1)
+                const pa = A.blk.tokenAxis === 'x' ? frontPoint(A.blk, pos, 0.5, new THREE.Vector3()) : frontPoint(A.blk, 0.5, pos, new THREE.Vector3())
+                addThread(pa, tmpB, (now / 900) % 1)
+              }
+              if (B?.mat && (f.kind === 'matmul')) {
+                const axis: 0 | 1 = rt.blk.tokenAxis === 'y' ? 0 : 1
+                ;(B.mat.uniforms.uBandB.value as THREE.Vector4).set(axis, featPos, 0, 1)
+                const pb = axis === 0 ? frontPoint(B.blk, featPos, 0.5, new THREE.Vector3()) : frontPoint(B.blk, 0.5, featPos, new THREE.Vector3())
+                addThread(pb, tmpB, ((now / 900) + 0.5) % 1)
+              }
+              break
+            }
           }
         }
-        for (const mat of h.highlightMaterials) {
-          if (isSelected) {
-            mat.emissiveIntensity = 0.42 + 0.22 * Math.sin(focusElapsed * 5)
-          } else if (isStageActive) {
-            mat.emissiveIntensity = 0.32 + 0.18 * Math.sin(focusElapsed * 4)
-          } else {
-            mat.emissiveIntensity = 0.08
+        for (const th of c.threads) {
+          if (!th.on) {
+            th.line.visible = false
+            th.dot.visible = false
           }
         }
-      }
 
-      // Animate glowing data packets along conduits
-      for (const c of conduits) {
-        const isHot =
-          stageTargetSet.has(c.fromId) ||
-          stageTargetSet.has(c.toId) ||
-          flowFromSet.has(c.fromId) ||
-          flowToSet.has(c.toId) ||
-          (animKind === 'residual' && c.fromId === 'residual')
-        c.material.emissiveIntensity = isHot ? 0.65 : 0.12
-        c.material.opacity = isHot ? 0.95 : 0.38
-        const rate = isHot ? 0.72 * Math.max(0.5, playing ? speed : 1.0) : 0.18 * Math.max(0.35, speed)
-        const timeBase = isHot ? focusElapsed : elapsed
-        for (const p of c.packets) {
-          const t = (timeBase * rate + p.offset) % 1
-          c.curve.getPointAt(t, p.mesh.position)
-          const s = isHot ? 1.3 : 0.68
-          p.mesh.scale.setScalar(s)
-          p.mesh.visible = isHot || playing
+        // Floating in-scene caption above the main tensor of the current step.
+        const capKey = stage && flow && spotlight ? `${stage.id}:${L.stageIdx}` : ''
+        if ((c.caption?.key ?? '') !== capKey) {
+          if (c.caption) {
+            c.root.remove(c.caption.group)
+            c.caption.reg.disposeAll()
+            c.caption = null
+          }
+          const anchorId = flow?.pairs[0]?.dst ?? flow?.focus[0]
+          const anchor = anchorId ? c.atlas.blockById.get(anchorId) : undefined
+          if (stage && anchor && capKey) {
+            const creg = new ResourceRegistry()
+            const g = new THREE.Group()
+            const title = createTextPlane(creg, stage.title, { height: 1.5, color: '#ffffff', bg: '#0f172a', weight: 750, align: 'center' })
+            const formula = createTextPlane(creg, stage.formula.length > 64 ? `${stage.formula.slice(0, 62)}..` : stage.formula, {
+              height: 1.0,
+              color: '#065f46',
+              bg: 'rgba(240,253,244,0.96)',
+              border: '#86efac',
+              weight: 650,
+              mono: true,
+              align: 'center',
+            })
+            if (title) {
+              title.position.set(0, 1.25, 0)
+              title.renderOrder = 20
+              ;(title.material as THREE.Material).depthTest = false
+              g.add(title)
+            }
+            if (formula) {
+              formula.position.set(0, -0.15, 0)
+              formula.renderOrder = 20
+              ;(formula.material as THREE.Material).depthTest = false
+              g.add(formula)
+            }
+            g.position.set(anchor.x, anchor.y + anchor.dy / 2 + (anchor.dimX ? 5.2 : 3.6), anchor.z + anchor.dz / 2 + 1.5)
+            c.root.add(g)
+            c.caption = { key: capKey, group: g, reg: creg }
+          }
+        }
+        if (c.caption) {
+          c.caption.group.quaternion.copy(camera.quaternion)
+          c.caption.group.scale.setScalar(Math.max(0.5, camera.position.distanceTo(c.caption.group.position) / 44))
+        }
+
+        // Token tile cursor follows the token being processed in input stages.
+        if (c.tileCursor) {
+          const tiles = c.atlas.blockById.get('tokens_row')
+          const cm = c.tileCursor.material as THREE.MeshBasicMaterial
+          const active = Boolean(stage && (stage.id === 'tokenizer' || stage.id === 'embed_tokens' || stage.id === 'input_tokens'))
+          if (tiles && active) {
+            const n = Math.max(1, tiles.cx)
+            const t = Math.min(n - 1, Math.floor(s * n))
+            c.tileCursor.position.x = tiles.x - tiles.dx / 2 + (t + 0.5) * (tiles.dx / n)
+            cm.opacity = 0.35
+          } else cm.opacity = 0
+          c.tileCursor.visible = cm.opacity > 0
+        }
+
+        // Arrows, streams and floating texts.
+        const pulse = 0.5 + 0.5 * Math.sin(now / 220)
+        for (const ar of c.arrows) {
+          const on = Boolean(stage && ar.a.stages.includes(stage.id))
+          const target = on ? 0.7 + 0.25 * pulse : spotlight ? 0.12 : 0.4
+          ar.op += (target - ar.op) * k
+          ar.mat.opacity = ar.op
+        }
+        for (const sm of c.streams) {
+          const on = Boolean(stage && sm.s.stages.includes(stage.id))
+          const target = on ? 0.45 + 0.2 * pulse : spotlight ? 0.12 : 0.24
+          sm.op += (target - sm.op) * k
+          sm.mat.opacity = sm.op
+        }
+        const pxPerWorld = eng.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2))
+        for (const tx of c.texts) {
+          const dist = camera.position.distanceTo(tx.mesh.position)
+          const px = (tx.t.size * pxPerWorld) / Math.max(1, dist)
+          const on = !tx.t.stages || !stage || tx.t.stages.includes(stage.id)
+          tx.mesh.visible = px > 5
+          tx.mat.opacity = Math.min(1, (px - 5) / 6) * (spotlight && !on ? 0.35 : 1)
+        }
+        for (const rt of c.blocks.values()) {
+          if (!rt.label) continue
+          const dist = camera.position.distanceTo(rt.label.position)
+          const px = ((rt.blk.label?.size ?? 1) * pxPerWorld) / Math.max(1, dist)
+          rt.label.visible = px > 6.5
+          if (rt.labelMat) rt.labelMat.opacity = Math.min(1, (px - 6.5) / 5) * (1 - rt.dim * 0.85)
         }
       }
 
-      // Smoothly lerp camera when followCamera is enabled or forceLerp (Reset / Focus) is active
-      const camState = cameraRefs.current
-      if (
-        (camFollow || camState.forceLerp) &&
-        !camState.isDragging &&
-        (camState.forceLerp || now > camState.userOverrideUntil) &&
-        camState.lerpTargetLook &&
-        camState.lerpTargetPos
-      ) {
-        const lookAlpha = camState.forceLerp ? 0.13 : 0.085
-        const posAlpha = camState.forceLerp ? 0.11 : 0.07
-        controls.target.lerp(camState.lerpTargetLook, lookAlpha)
-        camera.position.lerp(camState.lerpTargetPos, posAlpha)
-        if (camera.position.distanceTo(camState.lerpTargetPos) < 0.2) {
-          camState.lerpTargetPos = null
-          camState.lerpTargetLook = null
-          camState.forceLerp = false
-        }
+      // Camera easing toward the current goal.
+      if (eng.goal) {
+        const a = 1 - Math.exp(-realDt * 3.0)
+        camera.position.lerp(eng.goal.pos, a)
+        controls.target.lerp(eng.goal.target, a)
+        if (camera.position.distanceTo(eng.goal.pos) < 0.05 && controls.target.distanceTo(eng.goal.target) < 0.05) eng.goal = null
       }
-
       controls.update()
       renderer.render(scene, camera)
-
-      // Update crisp HUD floating labels with overlap culling (cap at 7 visible chips)
-      if (overlayEl) {
-        const w = renderer.domElement.clientWidth
-        const h = renderer.domElement.clientHeight
-        const placedRects: Array<{ x1: number; y1: number; x2: number; y2: number }> = []
-        if (stageHudRef.current) {
-          const hudEl = stageHudRef.current
-          if (hudEl.offsetWidth > 0 && hudEl.offsetHeight > 0) {
-            placedRects.push({
-              x1: hudEl.offsetLeft - 8,
-              y1: hudEl.offsetTop - 8,
-              x2: hudEl.offsetLeft + hudEl.offsetWidth + 8,
-              y2: hudEl.offsetTop + hudEl.offsetHeight + 8,
-            })
-          }
-        }
-        const prioritized = floatingLabels
-          .slice()
-          .sort((a, b) => {
-            const aActive = stageTargetSet.has(a.nodeId) || a.nodeId === curSelected ? 100 : 0
-            const bActive = stageTargetSet.has(b.nodeId) || b.nodeId === curSelected ? 100 : 0
-            return bActive + b.priority - (aActive + a.priority)
-          })
-
-        let shownCount = 0
-        for (const entry of prioritized) {
-          const chip = labelDomMap.get(entry.nodeId)
-          if (!chip) continue
-          const isHot = stageTargetSet.has(entry.nodeId) || entry.nodeId === curSelected
-          if (shownCount >= 7 && !isHot) {
-            chip.style.display = 'none'
-            continue
-          }
-
-          projVec.copy(entry.worldPos).project(camera)
-          if (projVec.z < -1 || projVec.z > 1) {
-            chip.style.display = 'none'
-            continue
-          }
-          const sx = (projVec.x * 0.5 + 0.5) * w
-          const sy = (-projVec.y * 0.5 + 0.5) * h
-          if (sx < 16 || sx > w - 160 || sy < 16 || sy > h - 42) {
-            chip.style.display = 'none'
-            continue
-          }
-
-          const box = { x1: sx - 82, y1: sy - 28, x2: sx + 82, y2: sy + 4 }
-          const overlaps = placedRects.some(
-            r => !(box.x2 < r.x1 || box.x1 > r.x2 || box.y2 < r.y1 || box.y1 > r.y2),
-          )
-          if (overlaps && !isHot) {
-            chip.style.display = 'none'
-            continue
-          }
-
-          placedRects.push(box)
-          shownCount += 1
-          chip.style.display = 'inline-flex'
-          chip.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0) translate(-50%, -100%)`
-          chip.classList.toggle('is-active', stageTargetSet.has(entry.nodeId))
-          chip.classList.toggle('is-selected', entry.nodeId === curSelected)
-        }
-      }
     }
+    raf = requestAnimationFrame(animate)
 
-    onRegisterCapturePngRef.current?.(() => {
+    captureRef.current?.(() => {
       renderer.render(scene, camera)
-      return new Promise<Blob | null>(resolve => {
-        renderer.domElement.toBlob(blob => resolve(blob), 'image/png')
-      })
+      return new Promise<Blob | null>(resolve => renderer.domElement.toBlob(b => resolve(b), 'image/png'))
     })
 
-    rafId = requestAnimationFrame(animate)
-
     return () => {
-      onRegisterCapturePngRef.current?.(null)
-      cancelAnimationFrame(rafId)
-      resizeObserver.disconnect()
-      controls.removeEventListener('start', onControlStart)
-      controls.removeEventListener('end', onControlEnd)
-      renderer.domElement.removeEventListener('webglcontextlost', onContextLost)
-      renderer.domElement.removeEventListener('webglcontextrestored', onContextRestored)
-      renderer.domElement.removeEventListener('pointerdown', onPointerDown)
-      renderer.domElement.removeEventListener('pointermove', onPointerMove)
-      renderer.domElement.removeEventListener('pointerleave', onPointerLeave)
+      captureRef.current?.(null)
+      cancelAnimationFrame(raf)
+      ro.disconnect()
+      controls.removeEventListener('start', onStart)
+      controls.removeEventListener('end', onEnd)
+      renderer.domElement.removeEventListener('webglcontextlost', onLost)
+      renderer.domElement.removeEventListener('webglcontextrestored', onRestored)
+      renderer.domElement.removeEventListener('pointerdown', onDown)
+      renderer.domElement.removeEventListener('pointermove', onMove)
+      renderer.domElement.removeEventListener('pointerleave', onLeave)
       renderer.domElement.removeEventListener('click', onClick)
       controls.dispose()
-      reg.disposeAll()
-      renderer.dispose()
-      if (renderer.domElement.parentNode === container) {
-        container.removeChild(renderer.domElement)
+      if (eng.content) {
+        scene.remove(eng.content.root)
+        eng.content.caption?.reg.disposeAll()
+        eng.content.reg.disposeAll()
+        eng.content = null
       }
-      cameraRefs.current.camera = null
-      cameraRefs.current.controls = null
-      handlesRef.current = []
+      bg?.dispose()
+      renderer.dispose()
+      if (renderer.domElement.parentNode === container) container.removeChild(renderer.domElement)
+      engineRef.current = null
     }
-  }, [layout, spec, preset, selectedLayer, selectedVisionLayer])
+  }, [])
+
+  /* -------------------------------- Panel offset -------------------------------- */
+  useEffect(() => {
+    const eng = engineRef.current
+    if (!eng) return
+    eng.panelPx = guideOpen && eng.width > 760 ? GUIDE_W + 16 : 0
+    applyViewOffset(eng)
+  }, [guideOpen, webglUnavailable])
+
+  /* -------------------------------- Content (re)build -------------------------------- */
+  const prevSpecRef = useRef<ArchSpec | null>(null)
+  useEffect(() => {
+    const eng = engineRef.current
+    if (!eng) return
+    const old = eng.content
+    const content = buildContent(atlas, preset)
+    eng.scene.add(content.root)
+    eng.content = content
+    if (old) {
+      eng.scene.remove(old.root)
+      old.caption?.reg.disposeAll()
+      old.reg.disposeAll()
+    }
+    eng.panelPx = guideOpen && eng.width > 760 ? GUIDE_W + 16 : 0
+    applyViewOffset(eng)
+    const modelChanged = prevSpecRef.current !== spec
+    prevSpecRef.current = spec
+    if (modelChanged || !old) {
+      const box = new THREE.Box3()
+      const tmp = new THREE.Box3()
+      for (const id of atlas.heroIds) {
+        const b = atlas.blockById.get(id)
+        if (b) box.union(blockBox(b, tmp))
+      }
+      const goal = frameGoal(eng, box.isEmpty() ? atlas.bounds : box, 0.98)
+      eng.camera.position.copy(goal.pos)
+      eng.controls.target.copy(goal.target)
+      eng.controls.update()
+      eng.goal = null
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [atlas])
+
+  /* -------------------------------- Camera: follow / focus / reset -------------------------------- */
+  const focusStage = (force: boolean) => {
+    const eng = engineRef.current
+    const c = eng?.content
+    if (!eng || !c || !activeStage) return
+    if (!force && performance.now() < eng.userOverrideUntil) return
+    const flow = c.atlas.flows.get(activeStage.id)
+    if (!flow || flow.focus.length === 0) return
+    const box = new THREE.Box3()
+    const tmp = new THREE.Box3()
+    const ids = activeStage.id === 'input_tokens' || activeStage.id === 'image_input' ? c.atlas.heroIds : flow.focus
+    for (const id of ids) {
+      const b = c.atlas.blockById.get(id)
+      if (b) box.union(blockBox(b, tmp))
+    }
+    if (box.isEmpty()) return
+    eng.goal = frameGoal(eng, box, 1.18)
+    if (force) eng.userOverrideUntil = 0
+  }
+
+  const lastFocusKey = useRef('')
+  useEffect(() => {
+    if (!followCamera) return
+    const key = `${activeStage?.id ?? ''}:${stageIdx}:${atlas.blocks.length}`
+    if (key === lastFocusKey.current) return
+    lastFocusKey.current = key
+    focusStage(false)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followCamera, activeStage, stageIdx, atlas])
+
+  const prevFocusTrigger = useRef(focusTrigger)
+  useEffect(() => {
+    if (focusTrigger === prevFocusTrigger.current) return
+    prevFocusTrigger.current = focusTrigger
+    focusStage(true)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusTrigger])
+
+  const prevReset = useRef(resetTrigger)
+  useEffect(() => {
+    if (resetTrigger === prevReset.current) return
+    prevReset.current = resetTrigger
+    const eng = engineRef.current
+    if (!eng?.content) return
+    eng.userOverrideUntil = 0
+    eng.goal = frameGoal(eng, eng.content.atlas.bounds, 1.14)
+  }, [resetTrigger])
+
+  /* -------------------------------- Narration -------------------------------- */
+  const narration = useMemo(
+    () =>
+      activeStage
+        ? narrateStage(activeStage, {
+            spec,
+            tokens: tokens.map(t => t.text),
+            grid: visionGrid ?? null,
+            layer: selectedLayer,
+            visionLayer: selectedVisionLayer,
+          })
+        : null,
+    [activeStage, spec, tokens, visionGrid, selectedLayer, selectedVisionLayer],
+  )
 
   if (webglUnavailable) {
     return (
@@ -1859,180 +1099,128 @@ export function Scene3DCanvas({
     )
   }
 
+  const total = Math.max(1, flowTimeline.length)
   return (
-    <div
-      className="scene3d-root"
-      style={{
-        position: 'relative',
-        width: '100%',
-        height: '100%',
-        minHeight: 320,
-        overflow: 'hidden',
-        background: '#f8fafc',
-      }}
-    >
+    <div className="scene3d-root" style={{ position: 'relative', width: '100%', height: '100%', minHeight: 320, overflow: 'hidden', background: STUDIO_BG }}>
       <div ref={containerRef} className="scene3d-webgl-mount" style={{ width: '100%', height: '100%' }} />
 
-      {/* Projected HUD floating chips for key/active blocks */}
-      <div
-        ref={labelOverlayRef}
-        className="scene3d-hud-overlay"
-        style={{
-          position: 'absolute',
-          inset: 0,
-          pointerEvents: 'none',
-          overflow: 'hidden',
-          zIndex: 4,
-        }}
-      />
-
-      {/* Active Flow Stage 3D Guided Walkthrough Card (Light Frosted Glass) */}
-      {activeStage && (() => {
-        const guide = describeFlowStageGuide(activeStage)
-        const totalStages = Math.max(1, flowTimeline.length)
-        const stepPct = Math.round(((activeStageIndex + 1) / totalStages) * 100)
-        return (
-          <div
-            ref={stageHudRef}
-            className="scene3d-stage-hud"
-            style={{
-              position: 'absolute',
-              top: 12,
-              left: 12,
-              maxWidth: 360,
-              padding: '11px 14px',
-              borderRadius: 10,
-              background: 'rgba(255, 255, 255, 0.95)',
-              border: '1px solid #cbd5e1',
-              boxShadow: '0 8px 22px rgba(15, 23, 42, 0.08)',
-              backdropFilter: 'blur(8px)',
-              color: '#0f172a',
-              pointerEvents: 'none',
-              fontSize: 12,
-              zIndex: 10,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 7, minWidth: 0 }}>
-                <span
-                  style={{
-                    padding: '2px 7px',
-                    borderRadius: 4,
-                    fontSize: 10,
-                    fontWeight: 700,
-                    letterSpacing: '0.04em',
-                    textTransform: 'uppercase',
-                    background: '#e0f2fe',
-                    color: '#0369a1',
-                    flexShrink: 0,
-                  }}
-                >
-                  {activeStage.role}
-                </span>
-                <strong style={{ fontSize: 13, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {activeStage.title}
-                </strong>
-              </div>
-              <span style={{ fontFamily: 'ui-monospace, monospace', fontSize: 10.5, color: '#64748b', fontWeight: 600, flexShrink: 0 }}>
-                {activeStageIndex + 1}/{totalStages}
-              </span>
-            </div>
-            <div style={{ height: 3, borderRadius: 2, background: '#e2e8f0', overflow: 'hidden', marginBottom: 8 }}>
-              <div style={{ width: `${stepPct}%`, height: '100%', background: '#0284c7', transition: 'width 0.2s ease' }} />
-            </div>
-            <div style={{ color: '#334155', lineHeight: 1.42, marginBottom: 7, fontSize: 11.5 }}>
-              {guide.summary}
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 4, marginBottom: 7 }}>
-              {guide.flowPills.map((p, idx) => (
-                <span key={p.text} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  <span
-                    style={{
-                      padding: '2px 6px',
-                      borderRadius: 4,
-                      fontSize: 10,
-                      fontWeight: 700,
-                      background: p.bg,
-                      color: p.fg,
-                    }}
-                  >
-                    {p.text}
-                  </span>
-                  {idx < guide.flowPills.length - 1 && (
-                    <span style={{ fontSize: 10, color: '#94a3b8', fontWeight: 700 }}>{'->'}</span>
-                  )}
-                </span>
-              ))}
-            </div>
-            <div
-              style={{
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                fontSize: 10.5,
-                color: '#047857',
-                marginBottom: 2,
-              }}
-            >
-              {activeStage.formula}
-            </div>
-            <div
-              style={{
-                fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
-                fontSize: 10.5,
-                color: '#475569',
-              }}
-            >
-              Shape: {activeStage.tensorShape}
-            </div>
+      {activeStage && narration && guideOpen && (
+        <aside className="scene3d-stage-hud scene3d-guide" aria-label="Step-by-step explanation">
+          <div className="sg-top">
+            <span className="sg-chapter">{narration.chapter}</span>
+            <span className="sg-count">
+              Step {stageIdx + 1} / {total}
+            </span>
+            <button type="button" className="sg-hide" onClick={() => setGuideOpen(false)} aria-label="Hide explanation panel">
+              Hide
+            </button>
           </div>
-        )
-      })()}
+          <div className="sg-progress" aria-hidden="true">
+            {total <= 48 ? (
+              flowTimeline.map((s, i) => (
+                <span key={`${s.id}-${i}`} className={i < stageIdx ? 'is-done' : i === stageIdx ? 'is-active' : ''} />
+              ))
+            ) : (
+              <span className="is-active" style={{ flex: `0 0 ${((stageIdx + 1) / total) * 100}%` }} />
+            )}
+          </div>
+          <div className="sg-scroll">
+            <div className="sg-kicker">{activeStage.title}</div>
+            <h3 className="sg-headline">{narration.headline}</h3>
+            {narration.body.map((p, i) => (
+              <p key={i} className="sg-p">
+                {p}
+              </p>
+            ))}
+            {narration.analogy && <div className="sg-analogy">{narration.analogy}</div>}
+            {narration.legend.length > 0 && (
+              <div className="sg-section">
+                <div className="sg-label">In the 3D view</div>
+                {narration.legend.map((l, i) => (
+                  <div key={i} className="sg-legend-row">
+                    <i style={{ background: ATLAS_COLORS[l.role].base }} />
+                    <span>{l.text}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="sg-section">
+              <div className="sg-label">The math</div>
+              <code className="sg-formula">{activeStage.formula}</code>
+              <div className="sg-shape">
+                output shape <b>{activeStage.tensorShape}</b>
+              </div>
+            </div>
+            {(activeStage.id === 'input_tokens' || activeStage.id === 'tokenizer' || activeStage.id === 'embed_tokens') && (
+              <div className="sg-section">
+                <div className="sg-label">Tokens</div>
+                <div className="sg-tokens">
+                  {tokens.map((t, i) => (
+                    <span key={i} className="sg-token">
+                      <b>{t.text.replace(/\s/g, '\u00b7') || '\u2205'}</b>
+                      <small>{t.tokenId}</small>
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+            {activeStage.attentionMatrix && (
+              <div className="sg-section">
+                <div className="sg-label">Attention pattern (one head, illustrative)</div>
+                <AttentionHeatmap matrix={activeStage.attentionMatrix} />
+              </div>
+            )}
+            {activeStage.moeRouting && (
+              <div className="sg-section">
+                <div className="sg-label">Router choice for the last token (illustrative)</div>
+                {activeStage.moeRouting.activeExperts.map((e, i) => (
+                  <div key={e} className="sg-bar">
+                    <span>Expert {e}</span>
+                    <div>
+                      <i style={{ width: `${Math.round((activeStage.moeRouting!.gateWeights[i] ?? 0) * 100)}%`, background: ATLAS_COLORS.weight.base }} />
+                    </div>
+                    <em>{((activeStage.moeRouting!.gateWeights[i] ?? 0) * 100).toFixed(0)}%</em>
+                  </div>
+                ))}
+              </div>
+            )}
+            {activeStage.topPredictions && activeStage.topPredictions.length > 0 && (
+              <div className="sg-section">
+                <div className="sg-label">Top predictions (illustrative)</div>
+                {activeStage.topPredictions.slice(0, 5).map((p, i) => (
+                  <div key={`${p.label}-${i}`} className="sg-bar">
+                    <span>{p.label}</span>
+                    <div>
+                      <i style={{ width: `${Math.round(p.prob * 100)}%`, background: i === 0 ? '#16a34a' : '#94a3b8' }} />
+                    </div>
+                    <em>{(p.prob * 100).toFixed(1)}%</em>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="sg-foot">Play or step with the controls above. Hover a tensor to see what feeds a cell; click it to jump to that step.</div>
+        </aside>
+      )}
+      {activeStage && !guideOpen && (
+        <button type="button" className="scene3d-stage-hud sg-show" onClick={() => setGuideOpen(true)}>
+          Explain step {stageIdx + 1}: {activeStage.title}
+        </button>
+      )}
 
-      {/* Compact Light Studio Role Legend */}
-      <div
-        className="scene3d-legend"
-        style={{
-          position: 'absolute',
-          bottom: 12,
-          left: 12,
-          display: 'flex',
-          alignItems: 'center',
-          flexWrap: 'wrap',
-          gap: '6px 12px',
-          padding: '6px 12px',
-          borderRadius: 8,
-          background: 'rgba(255, 255, 255, 0.92)',
-          border: '1px solid #cbd5e1',
-          boxShadow: '0 4px 12px rgba(15, 23, 42, 0.06)',
-          color: '#334155',
-          fontSize: 11,
-          fontWeight: 600,
-          pointerEvents: 'none',
-          zIndex: 8,
-        }}
-      >
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#5b6ee1', display: 'inline-block' }} />
-          Weights
+      <div className="scene3d-legend sg-legend" aria-label="Color legend">
+        {(['weight', 'act', 'agg', 'vision', 'adapter'] as AtlasRole[]).map(r => (
+          <span key={r}>
+            <i style={{ background: ATLAS_COLORS[r].base }} />
+            {ATLAS_COLORS[r].label}
+          </span>
+        ))}
+        <span className="sg-legend-note">
+          <i className="sg-orange" /> every 256 cells
         </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#2bb68c', display: 'inline-block' }} />
-          Activations
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#e5a44d', display: 'inline-block' }} />
-          Norm / Softmax
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#8b63d9', display: 'inline-block' }} />
-          Vision / RoPE
-        </span>
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-          <i style={{ width: 9, height: 9, borderRadius: 2, background: '#d95692', display: 'inline-block' }} />
-          Adapter
-        </span>
+        <span className="sg-legend-note">cell dots: illustrative values</span>
       </div>
 
-      {/* WebGL Context Loss Recovery Overlay */}
       {contextLost && (
         <div
           className="scene3d-context-lost"
@@ -2058,120 +1246,117 @@ export function Scene3DCanvas({
         </div>
       )}
 
-      {/* Raycast Hover Tooltip (Solid White High-Contrast Panel) */}
-      {tooltip && (
-        <div
-          className="scene3d-tooltip"
-          style={{
-            position: 'absolute',
-            left: tooltip.x,
-            top: tooltip.y,
-            width: 284,
-            padding: '10px 12px',
-            borderRadius: 8,
-            background: '#ffffff',
-            border: '1px solid #cbd5e1',
-            boxShadow: '0 12px 28px rgba(15, 23, 42, 0.16)',
-            color: '#0f172a',
-            pointerEvents: 'none',
-            fontSize: 12,
-            zIndex: 30,
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-            <strong style={{ fontSize: 12.5, color: '#0f172a' }}>{tooltip.label}</strong>
-            <span style={{ fontSize: 10, color: '#0369a1', fontWeight: 700 }}>{tooltip.role}</span>
+      {hover && (
+        <div className="scene3d-tooltip" style={{ left: hover.x, top: hover.y }}>
+          <div className="st-head">
+            <i style={{ background: ATLAS_COLORS[hover.role].base }} />
+            <strong>{hover.name}</strong>
           </div>
-          <div style={{ fontFamily: 'ui-monospace, monospace', fontSize: 11, color: '#047857', fontWeight: 600, marginBottom: 3 }}>
-            {tooltip.shape}
-          </div>
-          <div style={{ fontSize: 11, color: '#334155', marginBottom: tooltip.cellProvenance || tooltip.formula ? 4 : 0 }}>
-            Flow: {tooltip.dataflow}
-            {tooltip.params ? ` | ${tooltip.params} params` : ''}
-          </div>
-          {tooltip.cellProvenance && (
-            <div
-              className="scene3d-cell-provenance"
-              style={{
-                borderTop: '1px solid #e2e8f0',
-                paddingTop: 5,
-                marginTop: 4,
-                marginBottom: tooltip.formula ? 4 : 0,
-              }}
-            >
-              <div style={{ fontFamily: 'ui-monospace, monospace', fontSize: 11, color: '#0f172a', fontWeight: 600 }}>
-                {tooltip.cellProvenance.pair}
-              </div>
-              <div
-                style={{
-                  fontFamily: 'ui-monospace, monospace',
-                  fontSize: 10.5,
-                  color: tooltip.cellProvenance.isMasked ? '#b91c1c' : '#047857',
-                  fontWeight: 600,
-                }}
-              >
-                {tooltip.cellProvenance.status}
-              </div>
-            </div>
-          )}
-          {tooltip.formula && (
-            <div style={{ fontFamily: 'ui-monospace, monospace', fontSize: 10.5, color: '#b45309', borderTop: '1px solid #e2e8f0', paddingTop: 4 }}>
-              {tooltip.formula}
-            </div>
-          )}
+          <div className="st-shape">{hover.shape}</div>
+          {hover.cell && <div className="st-cell">{hover.cell}</div>}
+          <div className="st-desc">{hover.desc}</div>
         </div>
       )}
 
-      {/* Compact inline styles for light-studio HUD chips */}
       <style>{`
-        .scene3d-hud-chip {
-          position: absolute;
-          top: 0;
-          left: 0;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          padding: 3px 9px;
-          border-radius: 6px;
-          background: rgba(255, 255, 255, 0.95);
-          border: 1px solid #cbd5e1;
-          box-shadow: 0 3px 8px rgba(15, 23, 42, 0.09);
-          color: #0f172a;
-          font-size: 11px;
-          font-weight: 600;
-          white-space: nowrap;
-          backdrop-filter: blur(4px);
-          transition: border-color 0.15s ease, background 0.15s ease;
+        .scene3d-guide {
+          position: absolute; top: 12px; left: 12px; bottom: 12px; width: ${GUIDE_W}px;
+          display: flex; flex-direction: column; z-index: 10;
+          background: rgba(255,255,255,0.97); border: 1px solid #dbe2ea; border-radius: 14px;
+          box-shadow: 0 18px 40px rgba(15,23,42,0.10), 0 2px 6px rgba(15,23,42,0.05);
+          color: #0f172a; font-size: 13px; overflow: hidden;
         }
-        .scene3d-hud-dot {
-          width: 7px;
-          height: 7px;
-          border-radius: 2px;
-          flex-shrink: 0;
-        }
-        .scene3d-hud-chip.is-active {
-          border-color: #0284c7;
-          background: #e0f2fe;
-          color: #0c4a6e;
-        }
-        .scene3d-hud-chip.is-selected {
-          border-color: #d97706;
-          background: #fef3c7;
-          color: #78350f;
-        }
-        .scene3d-hud-dim {
-          font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-          font-size: 10px;
-          color: #0369a1;
-          font-weight: 600;
-        }
-        @media (max-width: 600px) {
-          .scene3d-legend {
-            display: none;
-          }
-        }
+        .sg-top { display: flex; align-items: center; gap: 8px; padding: 12px 14px 8px; }
+        .sg-chapter { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #0369a1; background: #e0f2fe; padding: 3px 8px; border-radius: 999px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 170px; }
+        .sg-count { font: 600 11px ui-monospace, Menlo, monospace; color: #64748b; margin-left: auto; white-space: nowrap; }
+        .sg-hide { border: 1px solid #e2e8f0; background: #fff; border-radius: 7px; font-size: 11px; font-weight: 600; color: #475569; padding: 3px 8px; cursor: pointer; }
+        .sg-hide:hover { background: #f1f5f9; }
+        .sg-progress { display: flex; gap: 2px; padding: 0 14px 10px; }
+        .sg-progress span { flex: 1; height: 4px; border-radius: 2px; background: #e2e8f0; transition: background 0.25s ease; }
+        .sg-progress span.is-done { background: #7dd3fc; }
+        .sg-progress span.is-active { background: #0284c7; }
+        .sg-scroll { flex: 1; overflow-y: auto; padding: 2px 16px 12px; }
+        .sg-kicker { font-size: 11.5px; font-weight: 700; color: #64748b; margin-bottom: 2px; }
+        .sg-headline { margin: 0 0 8px; font-size: 18px; line-height: 1.25; font-weight: 800; color: #0f172a; letter-spacing: -0.01em; }
+        .sg-p { margin: 0 0 9px; line-height: 1.55; color: #334155; font-size: 13px; }
+        .sg-analogy { margin: 4px 0 10px; padding: 8px 10px; border-left: 3px solid #f59e0b; background: #fffbeb; color: #78350f; border-radius: 6px; font-size: 12.5px; line-height: 1.45; }
+        .sg-section { margin-top: 12px; padding-top: 10px; border-top: 1px solid #eef2f6; }
+        .sg-label { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #94a3b8; margin-bottom: 6px; }
+        .sg-legend-row { display: flex; gap: 8px; align-items: flex-start; margin: 5px 0; line-height: 1.4; color: #334155; font-size: 12.5px; }
+        .sg-legend-row i { flex: 0 0 11px; height: 11px; border-radius: 3px; margin-top: 3px; box-shadow: inset 0 0 0 1px rgba(15,23,42,0.15); }
+        .sg-formula { display: block; font: 600 12px ui-monospace, Menlo, monospace; color: #065f46; background: #f0fdf4; border: 1px solid #dcfce7; padding: 7px 9px; border-radius: 7px; white-space: pre-wrap; word-break: break-word; }
+        .sg-shape { margin-top: 6px; font-size: 12px; color: #64748b; }
+        .sg-shape b { font-family: ui-monospace, Menlo, monospace; color: #0f172a; }
+        .sg-tokens { display: flex; flex-wrap: wrap; gap: 5px; }
+        .sg-token { display: inline-flex; flex-direction: column; align-items: center; border: 1px solid #cbd5e1; border-radius: 7px; padding: 3px 8px; background: #f8fafc; }
+        .sg-token b { font-size: 13px; }
+        .sg-token small { font: 600 10px ui-monospace, Menlo, monospace; color: #0369a1; }
+        .sg-bar { display: grid; grid-template-columns: 82px 1fr 46px; gap: 8px; align-items: center; margin: 4px 0; font-size: 12px; }
+        .sg-bar span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+        .sg-bar div { height: 9px; background: #f1f5f9; border-radius: 5px; overflow: hidden; }
+        .sg-bar div i { display: block; height: 100%; border-radius: 5px; }
+        .sg-bar em { font: normal 600 11px ui-monospace, Menlo, monospace; color: #475569; text-align: right; }
+        .sg-foot { padding: 9px 14px; border-top: 1px solid #eef2f6; font-size: 11.5px; color: #64748b; background: #f8fafc; line-height: 1.4; }
+        .sg-show { position: absolute; top: 12px; left: 12px; z-index: 10; border: 1px solid #cbd5e1; background: rgba(255,255,255,0.96); border-radius: 999px; padding: 7px 14px; font-size: 12px; font-weight: 700; color: #0f172a; cursor: pointer; box-shadow: 0 6px 16px rgba(15,23,42,0.08); max-width: 60%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sg-legend { position: absolute; right: 12px; bottom: 12px; z-index: 8; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px 12px; max-width: 560px; padding: 7px 12px; border-radius: 10px; background: rgba(255,255,255,0.93); border: 1px solid #dbe2ea; box-shadow: 0 4px 12px rgba(15,23,42,0.06); font-size: 11px; font-weight: 600; color: #334155; pointer-events: none; }
+        .sg-legend span { display: inline-flex; align-items: center; gap: 5px; }
+        .sg-legend i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+        .sg-legend .sg-orange { width: 14px; height: 3px; border-radius: 1px; background: #ff9a42; }
+        .sg-legend-note { color: #64748b; font-weight: 500; }
+        .scene3d-tooltip { position: absolute; width: 300px; padding: 10px 12px; border-radius: 10px; background: #ffffff; border: 1px solid #cbd5e1; box-shadow: 0 14px 30px rgba(15,23,42,0.16); color: #0f172a; pointer-events: none; font-size: 12px; z-index: 30; }
+        .st-head { display: flex; align-items: center; gap: 7px; margin-bottom: 3px; }
+        .st-head i { width: 10px; height: 10px; border-radius: 3px; }
+        .st-head strong { font-size: 13px; }
+        .st-shape { font: 700 11.5px ui-monospace, Menlo, monospace; color: #047857; margin-bottom: 3px; }
+        .st-cell { font: 600 11px ui-monospace, Menlo, monospace; color: #b45309; margin-bottom: 4px; }
+        .st-desc { color: #475569; line-height: 1.45; }
+        @media (max-width: 900px) { .sg-legend { display: none; } }
       `}</style>
     </div>
+  )
+}
+
+function AttentionHeatmap({ matrix }: { matrix: NonNullable<FlowStage['attentionMatrix']> }) {
+  const n = Math.min(10, matrix.size, matrix.weights.length)
+  const cell = n > 0 ? Math.floor(200 / n) : 20
+  const labelW = 64
+  const rows = (matrix.rowLabels ?? []).slice(0, n)
+  const cols = (matrix.colLabels ?? []).slice(0, n)
+  const max = Math.max(1e-6, ...matrix.weights.slice(0, n).flatMap(r => r.slice(0, n)))
+  return (
+    <svg width={labelW + n * cell + 2} height={n * cell + 40} role="img" aria-label="Attention weights heatmap" style={{ display: 'block' }}>
+      {cols.map((c, j) => (
+        <text key={`c${j}`} x={labelW + j * cell + cell / 2} y={12} fontSize={9.5} textAnchor="middle" fill="#64748b">
+          {c.trim().slice(0, 5)}
+        </text>
+      ))}
+      {Array.from({ length: n }, (_, i) => (
+        <g key={i}>
+          <text x={labelW - 5} y={20 + i * cell + cell / 2 + 3} fontSize={10} textAnchor="end" fill="#334155" fontWeight={600}>
+            {(rows[i] ?? `t${i}`).trim().slice(0, 8)}
+          </text>
+          {Array.from({ length: n }, (_, j) => {
+            const w = matrix.weights[i]?.[j] ?? 0
+            const masked = w <= 1e-6
+            const t = Math.sqrt(w / max)
+            return (
+              <rect
+                key={j}
+                x={labelW + j * cell}
+                y={20 + i * cell}
+                width={cell - 1.5}
+                height={cell - 1.5}
+                rx={2}
+                fill={masked ? '#eef1f5' : `rgba(217, 119, 6, ${0.12 + 0.88 * t})`}
+                stroke={masked ? '#dde3ea' : 'none'}
+              >
+                <title>{`${(rows[i] ?? `t${i}`).trim()} -> ${(cols[j] ?? `t${j}`).trim()}: ${masked ? 'masked' : w.toFixed(3)}`}</title>
+              </rect>
+            )
+          })}
+        </g>
+      ))}
+    </svg>
   )
 }
 
