@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import {
   BLOCK_COUNT,
   evaluation,
@@ -14,8 +14,116 @@ import { getWalkthroughSteps, type WalkthroughStep } from '../../engine/semantic
 import type { DetailPreset, DiagramLayout, SemanticNode } from '../../engine/semantic/types'
 import type { ArchSpec } from '../../engine/spec'
 import { fmtNum, fmtParams } from '../../shared/model-metadata/types'
+import {
+  DEFAULT_FLOW_PROMPT,
+  buildFlowTimeline,
+  buildVisionPatches,
+  findFlowStageIndexForNode,
+  tokenizeEffectivePrompt,
+  type FlowStage,
+} from '../../engine/semantic/flowSimulation'
+import { narrateStage } from '../diagram/scene3dNarration'
 import TensorVolume from './TensorVolume'
 import './inference.css'
+
+const Scene3DCanvas = lazy(() => import('../diagram/Scene3DCanvas'))
+
+interface TourChapter {
+  title: string
+  items: Array<{ index: number; stage: FlowStage; headline: string }>
+}
+
+function Tour3D({
+  spec,
+  layout,
+  timeline,
+  chapters,
+  index,
+  playing,
+  speed,
+  focusTick,
+  selectedLayer,
+  selectedVisionLayer,
+  onSelect,
+}: {
+  spec: ArchSpec
+  layout: DiagramLayout
+  timeline: FlowStage[]
+  chapters: TourChapter[]
+  index: number
+  playing: boolean
+  speed: number
+  focusTick: number
+  selectedLayer: number
+  selectedVisionLayer: number
+  onSelect: (index: number) => void
+}) {
+  const tokens = useMemo(() => tokenizeEffectivePrompt(DEFAULT_FLOW_PROMPT, spec), [spec])
+  const grid = useMemo(() => (spec.vision ? buildVisionPatches(spec) : null), [spec])
+  const activeRef = useRef<HTMLButtonElement | null>(null)
+  useEffect(() => {
+    const el = activeRef.current
+    if (el && typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' })
+  }, [index])
+  return (
+    <div className="tour3d">
+      <nav className="tour3d-chapters" aria-label="Forward pass steps">
+        {chapters.map(ch => (
+          <div key={`${ch.title}-${ch.items[0]?.index}`} className="tour3d-chapter">
+            <div className="tour3d-chapter-title">{ch.title}</div>
+            {ch.items.map(item => (
+              <button
+                type="button"
+                key={item.index}
+                ref={item.index === index ? activeRef : undefined}
+                aria-current={item.index === index ? 'step' : undefined}
+                className={item.index < index ? 'is-done' : undefined}
+                onClick={() => onSelect(item.index)}
+              >
+                <span>{item.index + 1}</span>
+                <div>
+                  <strong>{item.headline}</strong>
+                  <small>{item.stage.title}</small>
+                </div>
+              </button>
+            ))}
+          </div>
+        ))}
+      </nav>
+      <div className="tour3d-stage">
+        <Suspense
+          fallback={
+            <div className="loading" role="status">
+              <div className="spinner" />
+              <p>Loading 3D tensor scene...</p>
+            </div>
+          }
+        >
+          <Scene3DCanvas
+            layout={layout}
+            spec={spec}
+            preset={3}
+            selectedLayer={selectedLayer}
+            selectedVisionLayer={selectedVisionLayer}
+            selectedNodeId={null}
+            onSelectNode={id => {
+              const i = findFlowStageIndexForNode(timeline, id)
+              if (i >= 0) onSelect(i)
+            }}
+            flowTimeline={timeline}
+            flowTokens={tokens}
+            visionGrid={grid}
+            activeStageIndex={index}
+            isPlaying={playing}
+            followCamera
+            playbackSpeed={speed}
+            focusTrigger={focusTick}
+          />
+        </Suspense>
+      </div>
+    </div>
+  )
+}
 
 export interface InferenceWalkthroughProps {
   onClose: () => void
@@ -258,6 +366,11 @@ export default function InferenceWalkthrough({
   const [activeTab, setActiveTab] = useState<'tour' | 'live'>(() => initialTab ?? (spec ? 'tour' : 'live'))
   const [tourIndex, setTourIndex] = useState(0)
   const [animateSlice, setAnimateSlice] = useState(true)
+  const [tourView, setTourView] = useState<'3d' | 'cards'>('3d')
+  const [flowIdx, setFlowIdx] = useState(0)
+  const [flowPlaying, setFlowPlaying] = useState(false)
+  const [flowSpeed, setFlowSpeed] = useState(1)
+  const [focusTick, setFocusTick] = useState(0)
 
   const [prompt, setPrompt] = useState(EXAMPLE_PROMPT)
   const [trace, setTrace] = useState(() => traceInference(EXAMPLE_PROMPT))
@@ -278,6 +391,63 @@ export default function InferenceWalkthrough({
   useEffect(() => {
     setTourIndex(0)
   }, [spec?.name, tourSteps.length])
+
+  const flowTimeline = useMemo(() => {
+    if (!spec || !layout) return []
+    try {
+      return buildFlowTimeline(spec, tree, layout, {
+        prompt: DEFAULT_FLOW_PROMPT,
+        preset: 3,
+        selectedLayer,
+        selectedVisionLayer,
+      })
+    } catch {
+      return []
+    }
+  }, [spec, tree, layout, selectedLayer, selectedVisionLayer])
+
+  const chapters = useMemo<TourChapter[]>(() => {
+    if (!spec) return []
+    const tokens = tokenizeEffectivePrompt(DEFAULT_FLOW_PROMPT, spec).map(tk => tk.text)
+    const out: TourChapter[] = []
+    flowTimeline.forEach((stage, index) => {
+      const n = narrateStage(stage, { spec, tokens, grid: null, layer: selectedLayer, visionLayer: selectedVisionLayer })
+      const last = out[out.length - 1]
+      if (last && last.title === n.chapter) last.items.push({ index, stage, headline: n.headline })
+      else out.push({ title: n.chapter, items: [{ index, stage, headline: n.headline }] })
+    })
+    return out
+  }, [flowTimeline, spec, selectedLayer, selectedVisionLayer])
+
+  const has3dTour = Boolean(spec && layout && flowTimeline.length > 0)
+  const show3d = has3dTour && tourView === '3d'
+
+  useEffect(() => {
+    setFlowIdx(0)
+    setFlowPlaying(false)
+  }, [flowTimeline.length, spec?.name])
+
+  useEffect(() => {
+    if (!show3d || !flowPlaying || flowTimeline.length <= 1) return
+    const id = window.setInterval(() => {
+      setFlowIdx(prev => {
+        if (prev >= flowTimeline.length - 1) {
+          setFlowPlaying(false)
+          return prev
+        }
+        return prev + 1
+      })
+    }, Math.max(600, Math.round(2400 / flowSpeed)))
+    return () => window.clearInterval(id)
+  }, [show3d, flowPlaying, flowSpeed, flowTimeline.length])
+
+  const selectFlow = useCallback(
+    (i: number) => {
+      setFlowIdx(Math.max(0, Math.min(flowTimeline.length - 1, i)))
+      setFocusTick(n => n + 1)
+    },
+    [flowTimeline.length],
+  )
 
   useEffect(() => {
     const modal = dialog.current
@@ -310,12 +480,15 @@ export default function InferenceWalkthrough({
 
   const safeTourIndex = tourSteps.length > 0 ? Math.min(tourIndex, tourSteps.length - 1) : 0
   const isTourActive = activeTab === 'tour'
-  const navTotal = isTourActive ? (spec ? tourSteps.length : 0) : trace.steps.length
-  const navIndex = isTourActive ? safeTourIndex : stepIndex
-  const navStepTitle = isTourActive ? tourSteps[safeTourIndex]?.title : step.title
+  const navTotal = isTourActive ? (show3d ? flowTimeline.length : spec ? tourSteps.length : 0) : trace.steps.length
+  const navIndex = isTourActive ? (show3d ? flowIdx : safeTourIndex) : stepIndex
+  const navStepTitle = isTourActive ? (show3d ? flowTimeline[flowIdx]?.title : tourSteps[safeTourIndex]?.title) : step.title
 
   const handleNavPrev = () => {
-    if (isTourActive) {
+    if (isTourActive && show3d) {
+      setFlowPlaying(false)
+      selectFlow(flowIdx - 1)
+    } else if (isTourActive) {
       setTourIndex(Math.max(0, safeTourIndex - 1))
     } else {
       goTo(Math.max(0, stepIndex - 1))
@@ -323,7 +496,10 @@ export default function InferenceWalkthrough({
   }
 
   const handleNavNext = () => {
-    if (isTourActive) {
+    if (isTourActive && show3d) {
+      setFlowPlaying(false)
+      selectFlow(flowIdx + 1)
+    } else if (isTourActive) {
       setTourIndex(Math.min(tourSteps.length - 1, safeTourIndex + 1))
     } else {
       goTo(Math.min(trace.steps.length - 1, stepIndex + 1))
@@ -332,9 +508,23 @@ export default function InferenceWalkthrough({
 
   return (
     <dialog
-      className="inference-dialog"
+      className={`inference-dialog${show3d && isTourActive ? ' is-3d-tour' : ''}`}
       ref={dialog}
       onClose={onClose}
+      onKeyDown={event => {
+        const target = event.target as HTMLElement
+        if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return
+        if (event.key === 'ArrowRight') {
+          event.preventDefault()
+          handleNavNext()
+        } else if (event.key === 'ArrowLeft') {
+          event.preventDefault()
+          handleNavPrev()
+        } else if (event.key === ' ' && isTourActive && show3d) {
+          event.preventDefault()
+          setFlowPlaying(v => !v)
+        }
+      }}
       onClick={event => {
         if (event.target === dialog.current) dialog.current?.close()
       }}
@@ -393,14 +583,47 @@ export default function InferenceWalkthrough({
               {navStepTitle && <strong className="inference-nav-title">{navStepTitle}</strong>}
             </div>
             <div className="inference-step-buttons">
-              <button
-                type="button"
-                className={`toolbar-btn inference-animate-toggle ${animateSlice ? 'is-active' : ''}`}
-                aria-pressed={animateSlice}
-                onClick={() => setAnimateSlice(prev => !prev)}
-              >
-                {animateSlice ? 'Pause Slice' : 'Animate Slice'}
-              </button>
+              {isTourActive && has3dTour && (
+                <div className="inference-tabs tour-view-switch" role="group" aria-label="Tour view">
+                  <button type="button" className={tourView === '3d' ? 'is-active' : ''} aria-pressed={tourView === '3d'} onClick={() => setTourView('3d')}>
+                    3D walkthrough
+                  </button>
+                  <button type="button" className={tourView === 'cards' ? 'is-active' : ''} aria-pressed={tourView === 'cards'} onClick={() => setTourView('cards')}>
+                    Summary cards
+                  </button>
+                </div>
+              )}
+              {isTourActive && show3d ? (
+                <>
+                  <button
+                    type="button"
+                    className={`toolbar-btn inference-animate-toggle ${flowPlaying ? 'is-active' : ''}`}
+                    aria-pressed={flowPlaying}
+                    onClick={() => {
+                      if (!flowPlaying && flowIdx >= flowTimeline.length - 1) selectFlow(0)
+                      setFlowPlaying(v => !v)
+                    }}
+                  >
+                    {flowPlaying ? 'Pause' : flowIdx >= flowTimeline.length - 1 ? 'Replay' : 'Play tour'}
+                  </button>
+                  <div className="inference-tabs tour-speed" role="group" aria-label="Tour speed">
+                    {[0.5, 1, 2].map(s => (
+                      <button key={s} type="button" className={flowSpeed === s ? 'is-active' : ''} aria-pressed={flowSpeed === s} onClick={() => setFlowSpeed(s)}>
+                        {s}x
+                      </button>
+                    ))}
+                  </div>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  className={`toolbar-btn inference-animate-toggle ${animateSlice ? 'is-active' : ''}`}
+                  aria-pressed={animateSlice}
+                  onClick={() => setAnimateSlice(prev => !prev)}
+                >
+                  {animateSlice ? 'Pause Slice' : 'Animate Slice'}
+                </button>
+              )}
               <button
                 type="button"
                 className="toolbar-btn"
@@ -423,7 +646,24 @@ export default function InferenceWalkthrough({
       </div>
 
       <div className="inference-body">
-        {activeTab === 'tour' ? (
+        {activeTab === 'tour' && show3d && spec && layout ? (
+          <Tour3D
+            spec={spec}
+            layout={layout}
+            timeline={flowTimeline}
+            chapters={chapters}
+            index={flowIdx}
+            playing={flowPlaying}
+            speed={flowSpeed}
+            focusTick={focusTick}
+            selectedLayer={selectedLayer}
+            selectedVisionLayer={selectedVisionLayer}
+            onSelect={i => {
+              setFlowPlaying(false)
+              selectFlow(i)
+            }}
+          />
+        ) : activeTab === 'tour' ? (
           <TourTab
             spec={spec}
             steps={tourSteps}
@@ -570,7 +810,7 @@ export default function InferenceWalkthrough({
               spec.name,
               spec.modality === 'vision'
                 ? `Bidirectional (${spec.vision?.attention.kind ?? 'MHA'})`
-                : spec.attention.kind,
+                : (spec.attention?.kind ?? 'mixer'),
               `${spec.norm_type} (${spec.norm_mode})`,
               spec.kv_cache_note,
             ]

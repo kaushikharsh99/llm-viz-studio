@@ -97,7 +97,6 @@ interface Content {
   streams: Array<{ s: AtlasStream; mat: THREE.MeshBasicMaterial; op: number }>
   threads: Thread[]
   tileCursor: THREE.Mesh | null
-  caption: { key: string; group: THREE.Group; reg: ResourceRegistry } | null
   sections: Array<{ label: THREE.Group; mats: THREE.MeshBasicMaterial[]; lineMat: THREE.LineBasicMaterial; h: number }>
 }
 
@@ -345,7 +344,7 @@ function buildContent(atlas: AtlasLayout, preset: DetailPreset): Content {
     sections.push({ label, mats, lineMat, h: sec.top - sec.bottom })
   }
 
-  return { atlas, reg, root, blocks, pickables, arrows, texts, streams, threads, tileCursor, caption: null, sections }
+  return { atlas, reg, root, blocks, pickables, arrows, texts, streams, threads, tileCursor, sections }
 }
 
 function ensureHalo(c: Content, rt: BlockRuntime): THREE.Mesh {
@@ -410,6 +409,7 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
   } = props
 
   const containerRef = useRef<HTMLDivElement | null>(null)
+  const captionElRef = useRef<HTMLDivElement | null>(null)
   const engineRef = useRef<Engine | null>(null)
   const [webglUnavailable, setWebglUnavailable] = useState(false)
   const [contextLost, setContextLost] = useState(false)
@@ -887,49 +887,25 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
           }
         }
 
-        // Floating in-scene caption above the main tensor of the current step.
-        const capKey = stage && flow && spotlight ? `${stage.id}:${L.stageIdx}` : ''
-        if ((c.caption?.key ?? '') !== capKey) {
-          if (c.caption) {
-            c.root.remove(c.caption.group)
-            c.caption.reg.disposeAll()
-            c.caption = null
-          }
+        // Floating caption pinned above the main tensor of the current step (clamped to the free area).
+        const capEl = captionElRef.current
+        if (capEl) {
           const anchorId = flow?.pairs[0]?.dst ?? flow?.focus[0]
-          const anchor = anchorId ? c.atlas.blockById.get(anchorId) : undefined
-          if (stage && anchor && capKey) {
-            const creg = new ResourceRegistry()
-            const g = new THREE.Group()
-            const title = createTextPlane(creg, stage.title, { height: 1.5, color: '#ffffff', bg: '#0f172a', weight: 750, align: 'center' })
-            const formula = createTextPlane(creg, stage.formula.length > 64 ? `${stage.formula.slice(0, 62)}..` : stage.formula, {
-              height: 1.0,
-              color: '#065f46',
-              bg: 'rgba(240,253,244,0.96)',
-              border: '#86efac',
-              weight: 650,
-              mono: true,
-              align: 'center',
-            })
-            if (title) {
-              title.position.set(0, 1.25, 0)
-              title.renderOrder = 20
-              ;(title.material as THREE.Material).depthTest = false
-              g.add(title)
-            }
-            if (formula) {
-              formula.position.set(0, -0.15, 0)
-              formula.renderOrder = 20
-              ;(formula.material as THREE.Material).depthTest = false
-              g.add(formula)
-            }
-            g.position.set(anchor.x, anchor.y + anchor.dy / 2 + (anchor.dimX ? 5.2 : 3.6), anchor.z + anchor.dz / 2 + 1.5)
-            c.root.add(g)
-            c.caption = { key: capKey, group: g, reg: creg }
+          const anchor = anchorId && spotlight ? c.atlas.blockById.get(anchorId) : undefined
+          if (anchor && stage) {
+            tmpA.set(anchor.x, anchor.y + anchor.dy / 2 + (anchor.dimX ? 2.2 : 1.0), anchor.z + anchor.dz / 2).project(camera)
+            const capW = capEl.offsetWidth || 260
+            const capH = capEl.offsetHeight || 60
+            const minX = eng.panelPx + 12
+            let sx = (tmpA.x * 0.5 + 0.5) * eng.width - capW / 2
+            let sy = (-tmpA.y * 0.5 + 0.5) * eng.height - capH - 14
+            sx = Math.max(minX, Math.min(eng.width - capW - 12, sx))
+            sy = Math.max(10, Math.min(eng.height - capH - 10, sy))
+            capEl.style.transform = `translate3d(${Math.round(sx)}px, ${Math.round(sy)}px, 0)`
+            capEl.style.opacity = tmpA.z < 1 ? '1' : '0'
+          } else {
+            capEl.style.opacity = '0'
           }
-        }
-        if (c.caption) {
-          c.caption.group.quaternion.copy(camera.quaternion)
-          c.caption.group.scale.setScalar(Math.max(0.5, camera.position.distanceTo(c.caption.group.position) / 44))
         }
 
         // Token tile cursor follows the token being processed in input stages.
@@ -1039,7 +1015,6 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
       controls.dispose()
       if (eng.content) {
         scene.remove(eng.content.root)
-        eng.content.caption?.reg.disposeAll()
         eng.content.reg.disposeAll()
         eng.content = null
       }
@@ -1069,7 +1044,6 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
     eng.content = content
     if (old) {
       eng.scene.remove(old.root)
-      old.caption?.reg.disposeAll()
       old.reg.disposeAll()
     }
     eng.panelPx = guideOpen && eng.width > 760 ? GUIDE_W + 16 : 0
@@ -1187,6 +1161,15 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
   return (
     <div className="scene3d-root" style={{ position: 'relative', width: '100%', height: '100%', minHeight: 320, overflow: 'hidden', background: STUDIO_BG }}>
       <div ref={containerRef} className="scene3d-webgl-mount" style={{ width: '100%', height: '100%' }} />
+
+      <div ref={captionElRef} className="scene3d-caption" aria-hidden="true" style={{ opacity: 0 }}>
+        {activeStage && (
+          <>
+            <strong>{activeStage.title}</strong>
+            <code>{activeStage.formula}</code>
+          </>
+        )}
+      </div>
 
       {activeStage && narration && guideOpen && (
         <aside className="scene3d-stage-hud scene3d-guide" aria-label="Step-by-step explanation">
@@ -1356,6 +1339,19 @@ export function Scene3DCanvas(props: Scene3DCanvasProps) {
       )}
 
       <style>{`
+        .scene3d-caption {
+          position: absolute; left: 0; top: 0; z-index: 6; pointer-events: none; max-width: 420px;
+          display: flex; flex-direction: column; gap: 4px; align-items: flex-start;
+          transition: opacity 0.25s ease;
+        }
+        .scene3d-caption strong {
+          background: #0f172a; color: #fff; font-size: 14px; font-weight: 800; padding: 5px 11px; border-radius: 8px;
+          box-shadow: 0 6px 16px rgba(15,23,42,0.18); white-space: nowrap; max-width: 420px; overflow: hidden; text-overflow: ellipsis;
+        }
+        .scene3d-caption code {
+          background: rgba(240,253,244,0.97); color: #065f46; border: 1px solid #86efac; font: 650 12px ui-monospace, Menlo, monospace;
+          padding: 4px 9px; border-radius: 7px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        }
         .scene3d-guide {
           position: absolute; top: 12px; left: 12px; bottom: 12px; width: ${GUIDE_W}px;
           display: flex; flex-direction: column; z-index: 10;

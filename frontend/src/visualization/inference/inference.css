@@ -503,3 +503,35 @@
   .inference-step-heading { flex-wrap: wrap; gap: 6px; }
   .tour-metrics-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ---- Full Tour: 3D walkthrough ---- */
+.inference-dialog.is-3d-tour {
+  width: min(1560px, calc(100vw - 24px));
+  height: calc(100dvh - 24px);
+  max-height: none;
+}
+.inference-dialog.is-3d-tour .inference-body { padding: 0; overflow: hidden; }
+.tour-view-switch, .tour-speed { margin-right: 4px; }
+.tour3d { display: grid; grid-template-columns: 260px minmax(0, 1fr); height: 100%; min-height: 460px; }
+.tour3d-chapters { overflow-y: auto; border-right: 1px solid #d7e4ea; background: #fff; padding: 10px 8px 16px; }
+.tour3d-chapter { margin-bottom: 8px; }
+.tour3d-chapter-title { font-size: 10.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: #64748b; padding: 8px 8px 4px; }
+.tour3d-chapters button {
+  display: flex; gap: 9px; align-items: flex-start; width: 100%; text-align: left; border: 1px solid transparent;
+  background: transparent; border-radius: 8px; padding: 6px 8px; cursor: pointer; color: #1e293b;
+}
+.tour3d-chapters button:hover { background: #f1f5f9; }
+.tour3d-chapters button span {
+  flex: 0 0 22px; height: 22px; border-radius: 999px; display: inline-flex; align-items: center; justify-content: center;
+  font: 700 10.5px ui-monospace, Menlo, monospace; background: #eef2f6; color: #475569;
+}
+.tour3d-chapters button.is-done span { background: #e0f2fe; color: #0369a1; }
+.tour3d-chapters button[aria-current='step'] { background: #e0f2fe; border-color: #7dd3fc; }
+.tour3d-chapters button[aria-current='step'] span { background: #0284c7; color: #fff; }
+.tour3d-chapters button strong { display: block; font-size: 12.5px; line-height: 1.3; }
+.tour3d-chapters button small { display: block; font-size: 10.5px; color: #64748b; margin-top: 1px; }
+.tour3d-stage { position: relative; min-width: 0; min-height: 0; background: #f5f7fb; }
+@media (max-width: 860px) {
+  .tour3d { grid-template-columns: 1fr; grid-template-rows: 150px minmax(0, 1fr); }
+  .tour3d-chapters { border-right: 0; border-bottom: 1px solid #d7e4ea; }
+}
