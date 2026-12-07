@@ -1096,9 +1096,6 @@ export default function DiagramView({ model }: { model: string }) {
                 </button>
               ))}
             </div>
-            <span className="detail-mode-hint" title={DETAIL_MODE_META[preset].summary}>
-              {DETAIL_MODE_META[preset].summary}
-            </span>
             {isCustomExpanded && <span className="custom-indicator-tag">Custom</span>}
           </div>
 
@@ -1137,7 +1134,7 @@ export default function DiagramView({ model }: { model: string }) {
           {/* Vision Layer Selector (for Vision & VLM) */}
           {(isPureVision || isVlm) && visionLayersCount > 1 && (
             <div className="layer-picker">
-              <label htmlFor="diagram-vision-layer-select">Vision Layer:</label>
+              <label htmlFor="diagram-vision-layer-select" className="ui-visually-hidden">Vision Layer:</label>
               <select
                 id="diagram-vision-layer-select"
                 value={selectedVisionLayer}
@@ -1163,7 +1160,7 @@ export default function DiagramView({ model }: { model: string }) {
           {/* Text / Decoder Layer Selector (for LLM & VLM) */}
           {!isPureVision && textLayersCount > 1 && (
             <div className="layer-picker">
-              <label htmlFor="diagram-layer-select">{isVlm ? 'Text Layer:' : 'Layer:'}</label>
+              <label htmlFor="diagram-layer-select" className={isVlm ? 'ui-visually-hidden' : undefined}>{isVlm ? 'Text Layer:' : 'Layer:'}</label>
               <select
                 id="diagram-layer-select"
                 value={selectedLayer}
@@ -1264,25 +1261,36 @@ export default function DiagramView({ model }: { model: string }) {
           </button>
           <button
             type="button"
-            className="toolbar-btn btn-share"
+            className="toolbar-btn btn-share toolbar-icon-only"
             onClick={handleShareView}
-            title="Copy shareable link with current view state"
+            title={shareToast && !shareToast.isError ? 'Link copied' : 'Copy a shareable link to this view'}
+            aria-label={shareToast && !shareToast.isError ? 'Link copied' : 'Share view link'}
           >
-            <ShareIcon size={13} /> {shareToast && !shareToast.isError ? 'Copied!' : 'Share'}
+            {shareToast && !shareToast.isError ? <CheckIcon size={14} /> : <ShareIcon size={14} />}
           </button>
           <button
             type="button"
-            className="toolbar-btn"
+            className="toolbar-btn toolbar-icon-only"
             onClick={() => {
               if (spatial) setReset3dTrigger(n => n + 1)
               else fit()
             }}
-            title={spatial ? 'Reset 3D Camera' : 'Fit to Screen'}
+            title={spatial ? 'Reset 3D camera (R)' : 'Fit to screen'}
+            aria-label={spatial ? 'Reset 3D camera' : 'Fit to screen'}
           >
-            <FitIcon size={13} /> Fit
+            <FitIcon size={14} />
           </button>
           {!spatial && (
-            <>
+            <div className="toolbar-zoom-group" role="group" aria-label="Zoom">
+              <button
+                type="button"
+                className="toolbar-btn"
+                onClick={() => zoomFromCenter(1 / 1.2)}
+                title="Zoom Out"
+                aria-label="Zoom Out"
+              >
+                {'\u2212'}
+              </button>
               <button
                 type="button"
                 className="toolbar-btn"
@@ -1292,19 +1300,10 @@ export default function DiagramView({ model }: { model: string }) {
               >
                 +
               </button>
-              <button
-                type="button"
-                className="toolbar-btn"
-                onClick={() => zoomFromCenter(1 / 1.2)}
-                title="Zoom Out"
-                aria-label="Zoom Out"
-              >
-                -
-              </button>
-            </>
+            </div>
           )}
 
-          {/* Full Tour + Export Vertical Stack */}
+          {/* Full Tour + Export */}
           <div className="toolbar-export-stack">
             <button
               type="button"
@@ -1493,7 +1492,6 @@ export default function DiagramView({ model }: { model: string }) {
                   resetTrigger={reset3dTrigger}
                   onRegisterCapturePng={handleRegisterCapturePng}
                   mode="explore"
-                  onStartTour={() => setShowInference(true)}
                 />
               </Suspense>
             </div>
