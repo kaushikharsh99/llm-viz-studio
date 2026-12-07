@@ -222,6 +222,7 @@ export default function DiagramView({ model }: { model: string }) {
   const [imagePreset, setImagePreset] = useState<ImagePreset>('native')
   const [activeStageIndex, setActiveStageIndex] = useState(0)
   const [reset3dTrigger, setReset3dTrigger] = useState(0)
+  const [focus3dTrigger, setFocus3dTrigger] = useState(0)
   const capture3dPngRef = useRef<(() => Promise<Blob | null>) | null>(null)
   const handleRegisterCapturePng = useCallback((fn: (() => Promise<Blob | null>) | null) => {
     capture3dPngRef.current = fn
@@ -743,7 +744,8 @@ export default function DiagramView({ model }: { model: string }) {
     setActiveStage('all')
     setFocusedNodeId(null)
     setSelectedNodeId(null)
-    fit()
+    if (spatial) setReset3dTrigger(n => n + 1)
+    else fit()
   }
 
   // Index FULL semantic tree for in-diagram search (including collapsed children, MoE, MLA, Vision, Projector, Cross-Attn)
@@ -808,6 +810,10 @@ export default function DiagramView({ model }: { model: string }) {
     setSearchQuery('')
     setSearchHighlightIdx(-1)
 
+    if (spatial) {
+      setFocus3dTrigger(n => n + 1)
+      return
+    }
     const alreadyLaidOut = layout?.allNodes.get(node.id)
     if (alreadyLaidOut && node.default_detail_level <= preset && ancestors.every(a => layout?.allNodes.get(a)?.isExpanded !== false)) {
       panToNode(alreadyLaidOut)
@@ -1490,6 +1496,8 @@ export default function DiagramView({ model }: { model: string }) {
                   followCamera={false}
                   playbackSpeed={1}
                   resetTrigger={reset3dTrigger}
+                  focusTrigger={focus3dTrigger}
+                  stageFilter={activeStage}
                   onRegisterCapturePng={handleRegisterCapturePng}
                   mode="explore"
                 />

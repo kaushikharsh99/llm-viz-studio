@@ -158,6 +158,8 @@ function StepCard({
   tokens,
   index,
   total,
+  playing,
+  speed,
 }: {
   spec: ArchSpec
   stage: FlowStage
@@ -166,6 +168,8 @@ function StepCard({
   tokens: Array<{ text: string; tokenId: number }>
   index: number
   total: number
+  playing: boolean
+  speed: number
 }) {
   const attn = spec.attention ?? null
   const dims = {
@@ -180,7 +184,7 @@ function StepCard({
     <section key={`${stage.id}-${index}`} className="sc-card" aria-labelledby="tour-step-title">
       <div className="sc-hero">
         <div className="sc-visual">
-          <TourStepVisual stage={stage} tokens={tokens} dims={dims} />
+          <TourStepVisual stage={stage} tokens={tokens} dims={dims} playing={playing} speed={speed} />
         </div>
         <div className="sc-text">
           <span className="sc-eyebrow">
@@ -361,22 +365,22 @@ export default function InferenceWalkthrough({
     [total],
   )
 
-  // Auto-advance while playing: 3D waits for each compute sweep; cards leave time to read.
+  // Auto-advance while playing. One timer per step (restarted on every jump), so a manual jump
+  // never gets cut short and each 3D sweep (2.0 s x dwell / speed) finishes before the next step.
+  const dwell = Math.max(0.5, stage?.dwell ?? 1)
   useEffect(() => {
     if (!playing || total <= 1) return
-    const ms = show3d ? Math.max(700, Math.round(2600 / speed)) : Math.max(1600, Math.round(5600 / speed))
-    const id = window.setInterval(() => {
-      setIdx(prev => {
-        if (prev >= total - 1) {
-          setPlaying(false)
-          return prev
-        }
-        return prev + 1
-      })
+    if (current >= total - 1) {
+      setPlaying(false)
+      return
+    }
+    const ms = show3d ? Math.max(700, Math.round((2600 * dwell) / speed)) : Math.max(1600, Math.round(5600 / speed))
+    const id = window.setTimeout(() => {
+      setIdx(current + 1)
       setFocusTick(n => n + 1)
     }, ms)
-    return () => window.clearInterval(id)
-  }, [playing, speed, total, show3d])
+    return () => window.clearTimeout(id)
+  }, [playing, speed, total, show3d, current, dwell, focusTick])
 
   const togglePlay = () => {
     if (!playing && current >= total - 1) goTo(0)
@@ -407,6 +411,8 @@ export default function InferenceWalkthrough({
       onKeyDown={event => {
         const target = event.target as HTMLElement
         if (target.tagName === 'INPUT' || target.tagName === 'SELECT' || target.tagName === 'TEXTAREA') return
+        // A focused button already activates on Space; handling it here too would toggle twice.
+        if (event.key === ' ' && (target.tagName === 'BUTTON' || target.getAttribute('role') === 'tab')) return
         if (event.key === 'ArrowRight') {
           event.preventDefault()
           step(1)
@@ -576,6 +582,8 @@ export default function InferenceWalkthrough({
                   tokens={tokens.map(tk => ({ text: tk.text, tokenId: tk.tokenId }))}
                   index={current}
                   total={total}
+                  playing={playing}
+                  speed={speed}
                 />
               </div>
             )}

@@ -10,6 +10,8 @@ interface VisualProps {
   stage: FlowStage
   tokens: Array<{ text: string; tokenId: number }>
   dims: { H: number; I: number; V: number | null; dh: number; heads: number; kvHeads: number }
+  playing?: boolean
+  speed?: number
 }
 
 const C = {
@@ -28,14 +30,16 @@ const C = {
   empty: '#eef2f6',
 }
 
-function useTick(intervalMs: number, period: number): number {
+function useTick(intervalMs: number, period: number, active = true): number {
   const [t, setT] = useState(0)
   useEffect(() => {
     setT(0)
-    if (typeof window === 'undefined') return
+  }, [intervalMs, period])
+  useEffect(() => {
+    if (!active || typeof window === 'undefined') return
     const id = window.setInterval(() => setT(v => (v + 1) % period), intervalMs)
     return () => window.clearInterval(id)
-  }, [intervalMs, period])
+  }, [intervalMs, period, active])
   return t
 }
 
@@ -397,7 +401,84 @@ function BarsVisual({ items, title, color }: { items: Array<{ label: string; val
 
 /* ------------------------------------------------------------------------------------------------ */
 
-export default function TourStepVisual({ stage, tokens: tokenObjs, dims }: VisualProps) {
+/** Remaining layers: the residual stream passes down the stack one layer at a time. */
+function LayerStackVisual({
+  from,
+  to,
+  word,
+  H,
+  tok,
+  dwell = 1.5,
+  playing = true,
+  speed = 1,
+}: {
+  from: number
+  to: number
+  word: string
+  H: string
+  tok: string
+  dwell?: number
+  playing?: boolean
+  speed?: number
+}) {
+  const totalCount = Math.max(1, to - from + 1)
+  const stepMs = Math.max(110, Math.round((2350 * dwell) / Math.max(0.25, speed) / Math.max(2, totalCount + 1)))
+  const t = useTick(stepMs, totalCount + 2, playing)
+  const curLayerOffset = Math.min(totalCount - 1, t)
+  const activeLayer = from + curLayerOffset
+  const maxRows = 9
+  let winStart = 0
+  if (totalCount > maxRows) {
+    winStart = Math.max(0, Math.min(totalCount - maxRows, curLayerOffset - Math.floor(maxRows / 2)))
+  }
+  const winCount = Math.min(totalCount, maxRows)
+  const shown = Array.from({ length: winCount }, (_, i) => from + winStart + i)
+  const hiddenAbove = winStart
+  const hiddenBelow = Math.max(0, totalCount - (winStart + winCount))
+  const rowH = 24
+  const top = 36 + Math.max(0, (maxRows - shown.length) * rowH) / 2
+  return (
+    <svg viewBox="0 0 640 300" className="tsv-svg" role="img" aria-label={`Residual stream passing through ${word}s ${from} to ${to}`}>
+      <text x={320} y={18} textAnchor="middle" fontSize={11.5} fill={C.muted}>
+        {`layer ${activeLayer} active (${curLayerOffset + 1} of ${totalCount}, own weights per ${word.toLowerCase()})`}
+      </text>
+      {hiddenAbove > 0 && (
+        <text x={320} y={top - 6} textAnchor="middle" fontSize={10.5} fill={C.actDark} fontWeight={700}>
+          {`↑ ${hiddenAbove} earlier ${word.toLowerCase()}${hiddenAbove === 1 ? '' : 's'} completed`}
+        </text>
+      )}
+      {shown.map((l, i) => {
+        const y = top + i * rowH
+        const done = l < activeLayer
+        const active = l === activeLayer
+        const resFill = done ? C.act : active ? '#fde68a' : C.empty
+        return (
+          <g key={l}>
+            <text x={150} y={y + 15} textAnchor="end" fontSize={11} fontWeight={active ? 800 : 600} fill={active ? C.ink : C.muted}>
+              {word} {l}
+            </text>
+            <rect x={160} y={y + 3} width={120} height={rowH - 7} rx={4} fill={active ? C.weightDark : C.weight} opacity={done || active ? 1 : 0.45} />
+            <text x={220} y={y + 15} textAnchor="middle" fontSize={10} fill="#fff" fontWeight={700}>attention</text>
+            <rect x={290} y={y + 3} width={120} height={rowH - 7} rx={4} fill={active ? C.weightDark : C.weight} opacity={done || active ? 1 : 0.45} />
+            <text x={350} y={y + 15} textAnchor="middle" fontSize={10} fill="#fff" fontWeight={700}>MLP</text>
+            <line x1={410} y1={y + rowH / 2} x2={446} y2={y + rowH / 2} stroke={active ? C.hot : '#cbd5e1'} strokeWidth={active ? 2.2 : 1.2} />
+            <rect x={450} y={y + 2} width={40} height={rowH - 5} rx={3} fill={resFill} stroke={active ? C.hot : C.actDark} strokeWidth={active ? 2 : 0.8} />
+          </g>
+        )
+      })}
+      {hiddenBelow > 0 && (
+        <text x={320} y={top + shown.length * rowH + 15} textAnchor="middle" fontSize={10.5} fill={C.muted} fontWeight={600}>
+          {`↓ ${hiddenBelow} more ${word.toLowerCase()}${hiddenBelow === 1 ? '' : 's'} remaining`}
+        </text>
+      )}
+      <line x1={470} y1={top - 6} x2={470} y2={top + shown.length * rowH + 4} stroke={C.actDark} strokeWidth={1} strokeDasharray="3 3" opacity={0.5} />
+      <text x={505} y={top + 12} fontSize={10.5} fill={C.actDark} fontWeight={700}>residual</text>
+      <text x={505} y={top + 26} fontSize={10.5} fill={C.muted}>{`[${tok}, ${H}]`}</text>
+    </svg>
+  )
+}
+
+export default function TourStepVisual({ stage, tokens: tokenObjs, dims, playing = true, speed = 1 }: VisualProps) {
   const tokens = tokenObjs.map(t => t.text)
   const ids = tokenObjs.map(t => t.tokenId)
   const T = Math.max(1, tokens.length)
@@ -408,6 +489,21 @@ export default function TourStepVisual({ stage, tokens: tokenObjs, dims }: Visua
   const H = fmt(dims.H)
   const tok = isVision ? 'N' : 'T'
 
+  if (stage.layerRange) {
+    const isV = id.startsWith('vision')
+    return (
+      <LayerStackVisual
+        from={stage.layerRange[0]}
+        to={stage.layerRange[1]}
+        word={isV ? 'Vision layer' : 'Layer'}
+        H={stage.tensorShape.match(/(\d[\d,]*)\]\s*$/)?.[1] ?? H}
+        tok={isV ? 'N' : 'T'}
+        dwell={stage.dwell ?? 1.5}
+        playing={playing}
+        speed={speed}
+      />
+    )
+  }
   if (id === 'input_tokens' || id === 'tokenizer') {
     return <TokensVisual tokens={tokens} ids={ids} embed={false} />
   }
