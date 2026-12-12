@@ -37,7 +37,17 @@ VISION_MODEL_TYPES = {
     "pixtral",
     "intern_vit_6b",
     "internvl_vision",
+    # hierarchical (multi-stage / feature-pyramid) backbones
+    "convnext",
+    "convnextv2",
+    "swin",
+    "swinv2",
 }
+
+# Multi-stage backbones: no single (hidden_size, num_layers) pair describes them —
+# they carry a `depths` list plus either per-stage widths (ConvNeXt `hidden_sizes`)
+# or a base `embed_dim` that doubles per stage (Swin), and Swin adds per-stage heads.
+HIERARCHICAL_VISION_MODEL_TYPES = {"convnext", "convnextv2", "swin", "swinv2"}
 
 VISION_ARCHS = {
     "ViTModel",
@@ -51,6 +61,14 @@ VISION_ARCHS = {
     "Dinov2WithRegistersModel",
     "PixtralVisionModel",
     "InternVisionModel",
+    "ConvNextModel",
+    "ConvNextForImageClassification",
+    "ConvNextV2Model",
+    "ConvNextV2ForImageClassification",
+    "SwinModel",
+    "SwinForImageClassification",
+    "Swinv2Model",
+    "Swinv2ForImageClassification",
 }
 
 
@@ -155,6 +173,28 @@ class VisionAttention(BaseModel):
     bias: bool = True
 
 
+class VisionStage(BaseModel):
+    """One stage of a hierarchical (feature-pyramid) vision backbone.
+
+    ConvNeXt/Swin have no single hidden_size/num_layers pair: spatial resolution is
+    downsampled between stages while channels grow, so every stage needs its own
+    width, depth, heads and token count or the diagram would pretend the encoder is a
+    flat ViT with one uniform resolution.
+    """
+
+    index: int  # 1-based stage number
+    kind: str = "attention"  # attention (Swin) | conv (ConvNeXt depthwise-conv block)
+    width: int  # channels leaving the stage
+    depth: int  # blocks in the stage
+    heads: int | None = None  # per-stage heads (None for conv stages)
+    head_dim: int | None = None
+    mlp_ratio: float = 4.0
+    patch_size: int | None = None  # patch/stem size at stage entry
+    window_size: int | None = None  # local window (Swin)
+    stride: int = 1  # cumulative stride vs. the input image
+    tokens: int | None = None  # spatial tokens (H/stride * W/stride) leaving the stage
+
+
 class VisionSpec(BaseModel):
     model_type: str
     hidden_size: int
@@ -179,6 +219,9 @@ class VisionSpec(BaseModel):
     post_norm: bool = True
     layerscale: bool = False
     attention: VisionAttention
+    mixer: str = "attention"  # attention | depthwise_conv (ConvNeXt block has no Q/K/V)
+    is_hierarchical: bool = False
+    stages: list[VisionStage] | None = None  # populated for multi-stage backbones
     intermediate_layers_indices: list[int] | None = None
     vision_output_dim: int | None = None
     max_num_tiles: int | None = None
@@ -303,7 +346,134 @@ def _compute_num_patches(image_size: int | list[int] | None, patch_size: int | N
     return None
 
 
+def _stage_tokens(image_size: Any, stride: int) -> int | None:
+    if image_size is None or not stride:
+        return None
+    if isinstance(image_size, (list, tuple)) and len(image_size) >= 2:
+        return (int(image_size[0]) // stride) * (int(image_size[1]) // stride)
+    if isinstance(image_size, (int, float)):
+        side = int(image_size) // stride
+        return side * side
+    return None
+
+
+def _hierarchical_stage_layout(
+    vcfg: dict, v_mt: str, image_size: Any
+) -> list[VisionStage] | None:
+    """Build the stage pyramid for ConvNeXt/Swin-style encoders.
+
+    Returns None for flat (single-resolution) encoders. A `depths` list is the
+    structural signal: hierarchical configs never carry a single num_hidden_layers, so
+    without this the parser would either crash or fabricate a flat ViT footprint.
+    """
+    depths = vcfg.get("depths")
+    is_known = v_mt in HIERARCHICAL_VISION_MODEL_TYPES
+    if not isinstance(depths, list) or not depths or not all(isinstance(d, int) for d in depths):
+        if is_known:
+            raise SystemExit(
+                f"hierarchical vision config for model_type={v_mt!r} has no usable 'depths' list."
+            )
+        return None
+
+    widths = vcfg.get("hidden_sizes") or vcfg.get("dims")
+    if not isinstance(widths, list) or len(widths) != len(depths):
+        embed = _get(vcfg, "embed_dim", "hidden_size")
+        if not isinstance(embed, int):
+            if is_known:
+                raise SystemExit(
+                    f"hierarchical vision config for model_type={v_mt!r} has neither "
+                    f"'hidden_sizes' nor 'embed_dim'."
+                )
+            return None
+        # Swin convention: width doubles per stage, starting from embed_dim
+        widths = [int(embed) * (2**i) for i in range(len(depths))]
+    stage_kind = "conv" if v_mt.startswith("convnext") else "attention"
+    head_list = vcfg.get("num_heads") if isinstance(vcfg.get("num_heads"), list) else None
+    patch_size = int(_get(vcfg, "patch_size", "stem_patch_size", default=4) or 4)
+    window = vcfg.get("window_size")
+    try:
+        mlp_ratio = float(vcfg.get("mlp_ratio") or 4.0)
+    except (TypeError, ValueError):
+        mlp_ratio = 4.0
+
+    stages: list[VisionStage] = []
+    stride = patch_size
+    for i, (depth, width) in enumerate(zip(depths, widths), start=1):
+        if i > 1:
+            stride *= 2
+        heads = int(head_list[i - 1]) if head_list and len(head_list) >= i else None
+        stages.append(
+            VisionStage(
+                index=i,
+                kind=stage_kind,
+                width=int(width),
+                depth=int(depth),
+                heads=heads,
+                head_dim=(int(width) // heads) if heads else None,
+                mlp_ratio=mlp_ratio,
+                patch_size=patch_size,
+                window_size=int(window) if (stage_kind == "attention" and window) else None,
+                stride=stride,
+                tokens=_stage_tokens(image_size, stride),
+            )
+        )
+    return stages
+
+
+def _estimate_hierarchical_vision_params(v: VisionSpec) -> int:
+    """Per-stage parameter estimate for feature-pyramid encoders."""
+    stages = v.stages or []
+    if not stages:
+        return 0
+    first = stages[0]
+    p = first.patch_size or 4
+    stem = first.width * v.num_channels * p * p + first.width
+    if first.kind == "conv":
+        stem += 2 * first.width  # stem LayerNorm
+    else:
+        stem += 2 * first.width  # patch-embed LayerNorm (pre-norm blocks)
+
+    total = stem
+    prev_width: int | None = None
+    for idx, st in enumerate(stages):
+        w = int(st.width)
+        hid = round(w * st.mlp_ratio)
+        if idx > 0 and prev_width is not None:
+            # patch merging / downsampling conv (2x2, stride 2) + pre-LN
+            total += prev_width * w * 2 * 2 + w + 2 * prev_width
+        if st.kind == "conv":
+            # ConvNeXt block: depthwise 7x7 conv, LN, 4x pointwise expand, LN, project, layer-scale
+            per_block = (
+                w * 7 * 7 + w
+                + 2 * w
+                + w * hid + hid
+                + 2 * hid
+                + hid * w + w
+                + 2 * w
+            )
+        else:
+            heads = st.heads or max(w // 32, 1)
+            win = st.window_size or 7
+            per_block = (
+                3 * w * w + 3 * w  # QKV projection + bias
+                + (2 * win - 1) ** 2 * heads  # relative position bias table
+                + w * w + w  # output projection
+                + 4 * w  # two LayerNorms around attention/MLP
+                + w * hid + hid + hid * w + w  # MLP
+            )
+        total += int(st.depth) * per_block
+        prev_width = w
+
+    last_width = int(stages[-1].width)
+    total += 2 * last_width  # final LayerNorm
+    if v.head_type == "classifier" and v.num_labels:
+        total += last_width * v.num_labels + v.num_labels
+    return total
+
+
 def _estimate_vision_params(v: VisionSpec) -> int:
+    if v.stages:
+        return _estimate_hierarchical_vision_params(v)
     d = v.hidden_size
     p = v.patch_size or 0
     tp = v.temporal_patch_size or 1
@@ -360,31 +530,45 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
     vcfg = raw_cfg.get("vision_config") if isinstance(raw_cfg.get("vision_config"), dict) else raw_cfg
     v_mt = str(vcfg.get("model_type") or outer_mt or "vit").lower()
 
+    # Hierarchical backbones describe themselves with a `depths` list, not a single
+    # (hidden_size, num_layers) pair: resolve the stage pyramid first and summarize it.
+    image_size = vcfg.get("image_size")
+    num_channels = int(_get(vcfg, "num_channels", "in_chans", "in_channels", default=3))
+    stages = _hierarchical_stage_layout(vcfg, v_mt, image_size)
+
     hidden = _get(vcfg, "hidden_size", "embed_dim", "d_model", "dim")
     layers = _get(vcfg, "num_hidden_layers", "depth", "num_layers", "n_layer")
+    if stages:
+        hidden = stages[-1].width
+        layers = sum(s.depth for s in stages)
     if hidden is None or layers is None:
         raise SystemExit(
             f"vision config for '{name}' has no recognizable hidden_size/num_hidden_layers "
             f"(model_type={v_mt!r})."
         )
     global_layers = int(_get(vcfg, "num_global_layers", default=0) or 0)
-    heads = _get(vcfg, "num_attention_heads", "num_heads", "n_head")
-    if heads is None:
-        heads = max(hidden // 64, 1)
-    kv_heads = _get(vcfg, "num_key_value_heads", "num_kv_heads", default=heads)
-    head_dim = _get(vcfg, "head_dim", default=hidden // heads)
+    if stages:
+        # Per-stage heads: Swin declares the list, ConvNeXt has no heads at all, so use a
+        # nominal grouping only for tensor labelling (mixer=depthwise_conv marks the truth).
+        heads = stages[-1].heads or max(hidden // 64, 1)
+        kv_heads = heads
+        head_dim = stages[-1].head_dim or max(hidden // heads, 1)
+    else:
+        heads = _get(vcfg, "num_attention_heads", "num_heads", "n_head")
+        if heads is None:
+            heads = max(hidden // 64, 1)
+        kv_heads = _get(vcfg, "num_key_value_heads", "num_kv_heads", default=heads)
+        head_dim = _get(vcfg, "head_dim", default=hidden // heads)
 
     inter = _get(vcfg, "intermediate_size", "ffn_dim")
     if inter is None:
-        mlp_ratio = vcfg.get("mlp_ratio")
+        mlp_ratio = vcfg.get("mlp_ratio") or (stages[-1].mlp_ratio if stages else None)
         inter = round(hidden * float(mlp_ratio)) if mlp_ratio else 4 * hidden
 
     patch_size = vcfg.get("patch_size")
     temporal_patch_size = vcfg.get("temporal_patch_size")
     patch_embed_kind = "conv3d" if temporal_patch_size is not None else "conv2d"
 
-    image_size = vcfg.get("image_size")
-    num_channels = int(_get(vcfg, "num_channels", "in_chans", "in_channels", default=3))
     num_patches = _compute_num_patches(image_size, patch_size)
 
     if vcfg.get("class_token") is not None:
@@ -400,9 +584,16 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
         has_cls = True
 
     reg_tokens = int(vcfg.get("num_register_tokens") or 0)
+    if stages:
+        # ConvNeXt/Swin emit feature maps only — no CLS token, no absolute pos-embed table.
+        has_cls = False
+        reg_tokens = 0
     num_vision_tokens = (
         (1 if has_cls else 0) + reg_tokens + num_patches if num_patches is not None else None
     )
+    if stages and stages[-1].tokens is not None:
+        # The encoder hands downstream consumers the *last* stage's resolution, not stage 1.
+        num_vision_tokens = stages[-1].tokens
 
     if v_mt in ("qwen2_vl", "qwen2_5_vl", "qwen3_vl", "qwen3_vl_moe", "qwen4_moe", "qwen4_moe_vision", "pixtral") or outer_mt in (
         "qwen2_vl",
@@ -418,6 +609,9 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
         positional = "gated_tile_learned"
     else:
         positional = "learned_abs"
+    if stages:
+        # ConvNeXt/Swin keep no absolute pos-embed table (Swin uses relative position bias).
+        positional = "none"
 
     mlp_type = (
         "swiglu"
@@ -460,6 +654,11 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
         or vcfg.get("layer_scale_init_value") is not None
         or v_mt in ("dinov2", "dinov2_with_registers", "intern_vit_6b", "internvl_vision")
     )
+    if stages:
+        # Pre-norm blocks; ConvNeXt additionally applies a per-channel layer-scale.
+        pre_norm = True
+        post_norm = False
+        layerscale = stages[-1].kind == "conv"
 
     window_size = vcfg.get("window_size")
     fullatt_indexes = vcfg.get("fullatt_block_indexes")
@@ -469,11 +668,17 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
         attn_mode = "block_diagonal"
     else:
         attn_mode = "bidirectional"
+    if stages:
+        # Swin attends inside local windows for every stage (no global/full blocks) —
+        # reporting "windowed_plus_full" would claim blocks this config does not have.
+        attn_mode = "windowed" if stages[-1].kind == "attention" else "bidirectional"
 
     qkv_fused = bool(
         v_mt in ("qwen2_vl", "qwen2_5_vl", "qwen3_vl", "qwen3_vl_moe", "qwen4_moe", "qwen4_moe_vision", "intern_vit_6b", "internvl_vision")
         or outer_mt in ("qwen2_vl", "qwen2_5_vl", "qwen3_vl", "qwen3_vl_moe", "qwen4_moe", "internvl_chat", "internvl")
     )
+    if stages and stages[-1].kind == "attention":
+        qkv_fused = True  # Swin packs Q/K/V into one projection
     qk_norm = bool(vcfg.get("qk_normalization") or vcfg.get("qk_norm"))
     attn_bias = bool(vcfg.get("qkv_bias", vcfg.get("attention_bias", v_mt != "pixtral")))
 
@@ -536,6 +741,9 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
             qkv_fused=qkv_fused,
             bias=attn_bias,
         ),
+        mixer="depthwise_conv" if (stages and stages[-1].kind == "conv") else "attention",
+        is_hierarchical=bool(stages),
+        stages=stages,
         intermediate_layers_indices=vcfg.get("intermediate_layers_indices"),
         vision_output_dim=vcfg.get("vision_output_dim"),
         max_num_tiles=vcfg.get("max_num_tiles"),
