@@ -40,6 +40,19 @@ export const VISION_MODEL_TYPES = new Set([
   'pixtral',
   'intern_vit_6b',
   'internvl_vision',
+  'convnext',
+  'convnextv2',
+  'swin',
+  'swinv2',
+])
+
+// Multi-stage "feature pyramid" backbones: no single (hidden_size, num_layers) pair and no
+// absolute position table, so their structure must come from per-stage widths/depths.
+export const HIERARCHICAL_VISION_MODEL_TYPES = new Set([
+  'convnext',
+  'convnextv2',
+  'swin',
+  'swinv2',
 ])
 
 export const VISION_ARCHITECTURES = new Set([
@@ -54,6 +67,14 @@ export const VISION_ARCHITECTURES = new Set([
   'Dinov2WithRegistersModel',
   'PixtralVisionModel',
   'InternVisionModel',
+  'ConvNextModel',
+  'ConvNextForImageClassification',
+  'ConvNextV2Model',
+  'ConvNextV2ForImageClassification',
+  'SwinModel',
+  'SwinForImageClassification',
+  'Swinv2Model',
+  'Swinv2ForImageClassification',
 ])
 
 export const DUAL_ENCODER_ARCHITECTURES = new Set([
@@ -135,6 +156,20 @@ export interface MoE {
   mlp_only_layers?: number[]
 }
 
+export interface VisionStage {
+  index: number
+  kind: 'attention' | 'conv'
+  width: number
+  depth: number
+  heads: number | null
+  head_dim: number | null
+  mlp_ratio: number | null
+  patch_size: number | null
+  window_size: number | null
+  stride: number | null
+  tokens: number | null
+}
+
 export interface VisionSpec {
   model_type: string
   hidden_size: number
@@ -158,13 +193,16 @@ export interface VisionSpec {
   pre_norm: boolean
   post_norm: boolean
   layerscale: boolean
+  mixer: 'attention' | 'depthwise_conv'
+  is_hierarchical: boolean
+  stages: VisionStage[] | null
   attention: {
     kind: 'MHA' | 'GQA'
     num_heads: number
     num_kv_heads: number
     head_dim: number
     is_causal: false
-    attention_mode: 'bidirectional' | 'windowed_plus_full' | 'block_diagonal'
+    attention_mode: 'bidirectional' | 'windowed_plus_full' | 'block_diagonal' | 'windowed'
     window_size: number | null
     fullatt_block_indexes: number[] | null
     qk_norm: boolean
@@ -470,7 +508,123 @@ function estimateTextParams(s: ArchSpec, dtypeBytes: number, dtypeName: string |
   s.kv_cache_note = buildKvCacheNote(s, dtypeBytes, dtypeName, dtypeAssumed)
 }
 
+function stageTokens(imageSize: number | [number, number] | null, stride: number | null): number | null {
+  if (imageSize === null || !stride) return null
+  if (Array.isArray(imageSize)) {
+    return Math.floor(imageSize[0] / stride) * Math.floor(imageSize[1] / stride)
+  }
+  const side = Math.floor(imageSize / stride)
+  return side * side
+}
+
+function hierarchicalStageLayout(
+  vcfg: Record<string, any>,
+  vmt: string,
+  imageSize: number | [number, number] | null
+): VisionStage[] | null {
+  const depths = vcfg.depths
+  const isKnown = HIERARCHICAL_VISION_MODEL_TYPES.has(vmt)
+  const depthsOk =
+    Array.isArray(depths) && depths.length > 0 && depths.every((d: any) => Number.isInteger(d))
+  if (!depthsOk) {
+    if (isKnown) {
+      throw new Error(`hierarchical vision config for model_type='${vmt}' has no usable 'depths' list`)
+    }
+    return null
+  }
+  let widths: number[] | null = Array.isArray(vcfg.hidden_sizes)
+    ? vcfg.hidden_sizes
+    : Array.isArray(vcfg.dims)
+      ? vcfg.dims
+      : null
+  if (widths === null || widths.length !== depths.length) {
+    const embed = getVal<number>(vcfg, 'embed_dim', 'hidden_size')
+    if (embed === null) {
+      if (isKnown) {
+        throw new Error(
+          `hierarchical vision config for model_type='${vmt}' has neither 'hidden_sizes' nor 'embed_dim'`
+        )
+      }
+      return null
+    }
+    widths = depths.map((_: number, i: number) => embed * 2 ** i)
+  }
+  const kind: VisionStage['kind'] = vmt.startsWith('convnext') ? 'conv' : 'attention'
+  const headList: number[] | null = Array.isArray(vcfg.num_heads) ? vcfg.num_heads : null
+  const patchSize = getVal<number>(vcfg, 'patch_size', 'stem_patch_size') ?? 4
+  const windowSize = getVal<number>(vcfg, 'window_size')
+  const mlpRatio = typeof vcfg.mlp_ratio === 'number' ? vcfg.mlp_ratio : 4
+  const stages: VisionStage[] = []
+  let stride = patchSize
+  depths.forEach((depth: number, i: number) => {
+    const width = Number(widths![i])
+    if (i > 0) stride *= 2
+    const heads = headList !== null && headList.length > i ? headList[i] : null
+    stages.push({
+      index: i + 1,
+      kind,
+      width,
+      depth,
+      heads,
+      head_dim: heads ? Math.floor(width / heads) : null,
+      mlp_ratio: mlpRatio,
+      patch_size: patchSize,
+      window_size: kind === 'attention' ? windowSize : null,
+      stride,
+      tokens: stageTokens(imageSize, stride),
+    })
+  })
+  return stages
+}
+
+function estimateHierarchicalVisionParams(v: VisionSpec): number {
+  const stages = v.stages ?? []
+  if (stages.length === 0) return 0
+  const first = stages[0]
+  const p = first.patch_size ?? 4
+  // stem conv + bias + stem normalization
+  let total = first.width * v.num_channels * p * p + first.width + 2 * first.width
+  let prevWidth: number | null = null
+  stages.forEach((st, idx) => {
+    const w = st.width
+    const hid = Math.round(w * (st.mlp_ratio ?? 4))
+    if (idx > 0 && prevWidth !== null) {
+      // downsampling: stride-2 spatial conv (+norm) or patch-merge projection
+      total += prevWidth * w * 4 + w + 2 * prevWidth
+    }
+    let perBlock: number
+    if (st.kind === 'conv') {
+      perBlock = w * 7 * 7 + w + 2 * w + w * hid + hid + 2 * hid + hid * w + w + 2 * w
+    } else {
+      const heads = st.heads ?? Math.max(Math.floor(w / 32), 1)
+      const win = st.window_size ?? 7
+      perBlock =
+        3 * w * w +
+        3 * w +
+        (2 * win - 1) ** 2 * heads +
+        w * w +
+        w +
+        4 * w +
+        w * hid +
+        hid +
+        hid * w +
+        w
+    }
+    total += st.depth * perBlock
+    prevWidth = w
+  })
+  const lastWidth = stages[stages.length - 1].width
+  total += 2 * lastWidth
+  if (v.head_type === 'classifier' && v.num_labels) {
+    total += lastWidth * v.num_labels + v.num_labels
+  }
+  return total
+}
+
 function estimateVisionParams(v: VisionSpec): number {
+  if (v.stages && v.stages.length > 0) {
+    return estimateHierarchicalVisionParams(v)
+  }
   const D = v.hidden_size
   const I = v.intermediate_size
   const L = v.num_layers + v.num_global_layers
@@ -573,6 +727,18 @@ function parseVisionConfig(
       diffDefaultsApplied = true
     }
   }
+  // Multi-stage backbones (ConvNeXt / Swin) carry no single hidden/layers pair, so the feature
+  // pyramid is resolved first and the flat-ViT fallback below can never fabricate their shapes.
+  const stages = hierarchicalStageLayout(
+    vcfg,
+    vmt,
+    getVal<number | [number, number]>(vcfg, 'image_size')
+  )
+  const lastStage: VisionStage | null = stages && stages.length > 0 ? stages[stages.length - 1] : null
+  if (lastStage !== null) {
+    hidden = lastStage.width
+    layers = stages!.reduce((acc, st) => acc + st.depth, 0)
+  }
   if (hidden === null || layers === null) {
     throw new Error(`vision config has no recognizable hidden_size/num_layers (model_type='${vmt}')`)
   }
@@ -583,7 +749,7 @@ function parseVisionConfig(
     heads = 12
     diffDefaultsApplied = true
   }
-  heads = heads ?? Math.max(Math.floor(hidden / 64), 1)
+  heads = lastStage?.heads ?? heads ?? Math.max(Math.floor(hidden / 64), 1)
   const kvHeads = getVal<number>(vcfg, 'num_key_value_heads', 'num_kv_heads') ?? heads
   const headDim = getVal<number>(vcfg, 'head_dim') ?? Math.floor(hidden / heads)
 
@@ -649,9 +815,13 @@ function parseVisionConfig(
     'pixtral',
   ])
   const explicitCls = getVal<boolean>(vcfg, 'class_token', 'use_cls_token')
-  const hasCls = explicitCls !== null ? explicitCls : !noClsTypes.has(vmt)
+  const hasCls = stages !== null ? false : explicitCls !== null ? explicitCls : !noClsTypes.has(vmt)
   const numReg = getVal<number>(vcfg, 'num_register_tokens') ?? (vmt === 'dinov2_with_registers' ? 4 : 0)
-  const numVisionTokens = numPatches !== null ? (hasCls ? 1 : 0) + numReg + numPatches : null
+  let numVisionTokens = numPatches !== null ? (hasCls ? 1 : 0) + numReg + numPatches : null
+  if (lastStage !== null && lastStage.tokens !== null) {
+    // A pyramid's downstream token count is the last stage's grid, not the stem's patch grid.
+    numVisionTokens = lastStage.tokens
+  }
 
   const ropeTheta = getVal<number>(vcfg, 'rope_theta')
   let positional: VisionPositionalKind = 'learned_abs'
@@ -661,6 +831,10 @@ function parseVisionConfig(
     positional = 'gated_tile_learned'
   } else if (ropeTheta !== null) {
     positional = 'rope_2d'
+  }
+  if (stages !== null) {
+    // Neither ConvNeXt nor Swin keeps an absolute position table (Swin uses relative bias).
+    positional = 'none'
   }
 
   const activation =
@@ -692,25 +866,36 @@ function parseVisionConfig(
   const qkvFused =
     QWEN_VL_MODEL_TYPES.has(vmt) ||
     vmt === 'intern_vit_6b' ||
-    vmt === 'internvl_vision'
+    vmt === 'internvl_vision' ||
+    (lastStage !== null && lastStage.kind === 'attention')
 
   const windowSize = getVal<number>(vcfg, 'window_size')
   const fullattBlocks = Array.isArray(vcfg.fullatt_block_indexes) ? vcfg.fullatt_block_indexes : null
-  const attentionMode: 'bidirectional' | 'windowed_plus_full' | 'block_diagonal' =
-    windowSize !== null && fullattBlocks !== null
-      ? 'windowed_plus_full'
-      : vmt === 'pixtral'
-        ? 'block_diagonal'
+  const attentionMode: 'bidirectional' | 'windowed_plus_full' | 'block_diagonal' | 'windowed' =
+    lastStage !== null
+      ? lastStage.kind === 'attention'
+        ? 'windowed'
         : 'bidirectional'
+      : windowSize !== null && fullattBlocks !== null
+        ? 'windowed_plus_full'
+        : vmt === 'pixtral'
+          ? 'block_diagonal'
+          : 'bidirectional'
 
-  const preNorm = vmt.startsWith('clip') || vmt === 'pixtral' || vmt === 'mllama' || vmt === 'mllama_vision_model'
-  const postNorm =
-    vmt === 'vit' ||
+  const preNorm =
+    lastStage !== null ||
     vmt.startsWith('clip') ||
-    vmt.startsWith('siglip') ||
-    vmt.startsWith('dinov2') ||
+    vmt === 'pixtral' ||
     vmt === 'mllama' ||
     vmt === 'mllama_vision_model'
+  const postNorm =
+    lastStage === null &&
+    (vmt === 'vit' ||
+      vmt.startsWith('clip') ||
+      vmt.startsWith('siglip') ||
+      vmt.startsWith('dinov2') ||
+      vmt === 'mllama' ||
+      vmt === 'mllama_vision_model')
 
   const numLabels =
     outerCfg.id2label && typeof outerCfg.id2label === 'object'
@@ -754,6 +939,9 @@ function parseVisionConfig(
     pre_norm: preNorm,
     post_norm: postNorm,
     layerscale,
+    mixer: lastStage?.kind === 'conv' ? 'depthwise_conv' : 'attention',
+    is_hierarchical: stages !== null,
+    stages,
     attention: {
       kind: kvHeads < heads ? 'GQA' : 'MHA',
       num_heads: heads,

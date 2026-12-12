@@ -86,6 +86,63 @@ def test_pure_vision_fixtures_and_invariants():
         assert not any(n.id.startswith("vision_block:0:") for n in g_cfg.nodes)
 
 
+# --- 1b. Hierarchical (multi-stage) vision backbones ---
+
+
+def test_hierarchical_vision_backbones_convnext_and_swin():
+    """ConvNeXt/Swin describe themselves with per-stage `depths`, not one hidden/layers pair."""
+    convnext = parse_config(_load("convnext_base_224.json"), name="convnext-base")
+    assert convnext.modality == "vision"
+    assert convnext.vision is not None
+    v = convnext.vision
+    assert v.is_hierarchical is True
+    assert v.mixer == "depthwise_conv"
+    assert [s.kind for s in v.stages] == ["conv"] * 4
+    assert [s.width for s in v.stages] == [128, 256, 512, 1024]
+    assert [s.depth for s in v.stages] == [3, 3, 27, 3]
+    assert [s.stride for s in v.stages] == [4, 8, 16, 32]
+    assert [s.tokens for s in v.stages] == [3136, 784, 196, 49]  # 56x56 -> 7x7
+    assert all(s.heads is None for s in v.stages)  # depthwise-conv stages have no heads
+    # Summary figures come from the pyramid; nothing is faked into a flat ViT shape.
+    assert v.hidden_size == 1024
+    assert v.num_layers == 36
+    assert v.num_patches == 3136  # stem grid stays available ...
+    assert v.num_vision_tokens == 49  # ... while downstream sees the last stage
+    assert v.has_cls_token is False
+    assert v.positional == "none"
+    assert v.attention.is_causal is False
+    assert v.attention.attention_mode == "bidirectional"
+    assert v.pre_norm is True and v.post_norm is False
+    assert v.layerscale is True  # ConvNeXt keeps layer-scale
+    # 88.59M published weights include a 1000-way head; this fixture has 2 labels.
+    assert 86.0e6 < v.estimated_params < 88.0e6
+    assert convnext.total_params == v.estimated_params
+
+    swin = parse_config(_load("swin_base_patch4_window7_224.json"), name="swin-base")
+    s_cfg = swin.vision
+    assert swin.modality == "vision"
+    assert s_cfg is not None
+    assert s_cfg.is_hierarchical is True
+    assert s_cfg.mixer == "attention"
+    assert [s.kind for s in s_cfg.stages] == ["attention"] * 4
+    assert [s.depth for s in s_cfg.stages] == [2, 2, 18, 2]
+    assert [s.width for s in s_cfg.stages] == [128, 256, 512, 1024]  # embed_dim doubling
+    assert [s.heads for s in s_cfg.stages] == [4, 8, 16, 32]
+    assert [s.window_size for s in s_cfg.stages] == [7, 7, 7, 7]
+    assert s_cfg.hidden_size == 1024 and s_cfg.num_layers == 24
+    assert s_cfg.attention.num_heads == 32
+    assert s_cfg.attention.head_dim == 32
+    assert s_cfg.attention.attention_mode == "windowed"  # no full-attention blocks to claim
+    assert s_cfg.attention.qkv_fused is True
+    assert s_cfg.attention.window_size == 7
+    assert s_cfg.has_cls_token is False
+    assert s_cfg.positional == "none"
+    assert s_cfg.pre_norm is True and s_cfg.post_norm is False
+    assert s_cfg.layerscale is False
+    assert 85.0e6 < s_cfg.estimated_params < 88.0e6
+    assert swin.total_params == s_cfg.estimated_params
+
+
 # --- 2. VLM Architectures ---
 
 
