@@ -35,3 +35,84 @@ def test_family_traits_json_matches_python() -> None:
     assert set(traits["visionModelTypes"]) == VISION_MODEL_TYPES
     assert set(traits["visionArchitectures"]) == VISION_ARCHS
     assert set(traits["moeTypes"]) == MOE_TYPES
+
+
+def test_batch_c_seq2seq_and_florence2_parity() -> None:
+    from app.engine.spec import parse_config
+    from app.graph.mapping import map_tensor_full
+
+    t5 = parse_config(
+        {
+            "model_type": "t5",
+            "architectures": ["T5ForConditionalGeneration"],
+            "is_encoder_decoder": True,
+            "d_model": 512,
+            "d_ff": 2048,
+            "d_kv": 64,
+            "num_heads": 8,
+            "num_layers": 6,
+            "vocab_size": 32128,
+            "relative_attention_num_buckets": 32,
+        },
+        "google-t5/t5-small",
+    )
+    assert t5.modality == "encoder_decoder"
+    assert t5.encoder_decoder is not None
+    assert t5.encoder_decoder.encoder_layers == 6
+    assert t5.encoder_decoder.decoder_layers == 6
+    assert t5.total_params == 60_506_112
+    assert t5.kv_cache_per_token_bytes == 6 * 2 * 8 * 64 * 2
+
+    c2 = parse_config(
+        {
+            "model_type": "t5",
+            "architectures": ["Chronos2Model"],
+            "d_model": 768,
+            "d_ff": 3072,
+            "d_kv": 64,
+            "num_heads": 12,
+            "num_layers": 12,
+            "rope_theta": 10000.0,
+            "vocab_size": 2,
+        },
+        "autogluon/chronos-2",
+    )
+    assert c2.modality == "encoder_only"
+    assert c2.kv_cache_per_token_bytes == 0
+
+    fl = parse_config(
+        {
+            "model_type": "florence2",
+            "architectures": ["Florence2ForConditionalGeneration"],
+            "projection_dim": 768,
+            "vision_config": {
+                "model_type": "davit",
+                "dim_embed": [128, 256, 512, 1024],
+                "depths": [1, 1, 9, 1],
+                "num_heads": [4, 8, 16, 32],
+                "patch_size": [7, 3, 3, 3],
+                "window_size": 12,
+            },
+            "text_config": {
+                "is_encoder_decoder": True,
+                "d_model": 768,
+                "encoder_layers": 6,
+                "decoder_layers": 6,
+                "encoder_attention_heads": 12,
+                "decoder_attention_heads": 12,
+                "encoder_ffn_dim": 3072,
+                "decoder_ffn_dim": 3072,
+                "vocab_size": 51289,
+                "max_position_embeddings": 1024,
+                "normalize_before": False,
+            },
+        },
+        "microsoft/Florence-2-base",
+    )
+    assert fl.modality == "encoder_decoder"
+    assert fl.vision is not None and fl.vision.num_layers == 12
+    assert fl.projector is not None and fl.projector.in_dim == 1024 and fl.projector.out_dim == 768
+
+    assert map_tensor_full("decoder.block.0.layer.1.EncDecAttention.k.weight")[:3] == ("decoder", 0, "cross_attention")
+    assert map_tensor_full("encoder.block.0.layer.0.SelfAttention.q.weight")[:3] == ("encoder", 0, "attention")
+    assert map_tensor_full("language_model.model.decoder.layers.0.encoder_attn.k_proj.weight")[:3] == ("decoder", 0, "cross_attention")

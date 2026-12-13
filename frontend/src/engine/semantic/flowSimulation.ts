@@ -1,6 +1,7 @@
 import { deltaSteps } from './delta'
 import { tableAt, deltaAt, usesRope } from '../spec'
 import { isLayerMoe, type ArchSpec, type VisionSpec, type ProjectorSpec } from '../spec'
+import { buildArchitectureIR } from '../ir/architectureIR'
 import type { DetailPreset, DiagramLayout, SemanticNode } from './types'
 
 export type FlowTokenRole = 'text' | 'vision_patch' | 'cls' | 'register' | 'special'
@@ -1896,6 +1897,9 @@ const STAGE_ANIMATION_KIND_MAP: Record<string, FlowAnimationKind> = {
   o_proj: 'qkv',
   vision_rope_2d: 'rope',
   rope: 'rope',
+  enc_input: 'embed',
+  enc_attention: 'softmax',
+  enc_ffn: 'swiglu',
   vision_attention: 'softmax',
   vision_attn_scores_softmax: 'softmax',
   vision_attn_context: 'softmax',
@@ -1954,11 +1958,12 @@ export function buildFlowTimeline(
   const Lv = spec.vision
     ? Math.max(0, Math.min(Math.max(0, spec.vision.num_layers - 1), options.selectedVisionLayer || 0))
     : 0
+  const ir = buildArchitectureIR(spec, { selectedLayer: L, selectedVisionLayer: Lv })
   const resolver = createIdResolver(tree, layout)
 
   let allStages: RawFlowStage[] = []
 
-  if (spec.modality === 'structural' && spec.structural) {
+  if (ir.isStructural && spec.structural) {
     const comps = spec.structural.root.children.length > 0 ? spec.structural.root.children : [spec.structural.root]
     allStages = comps.map((comp, idx) => ({
       id: `struct_comp_${idx}`,
@@ -1975,35 +1980,30 @@ export function buildFlowTimeline(
     return allStages.map(stage => ({ ...stage, animationKind: resolveAnimationKind(stage) }))
   }
 
-  if (spec.modality === 'vision' && spec.vision) {
-    const grid = buildVisionPatches(spec, options.imagePreset)
-    allStages = buildVisionStages({
+  let visionStages: RawFlowStage[] = []
+  const projStages: RawFlowStage[] = []
+  let grid: VisionPatchGrid | null = null
+
+  if (ir.hasVision && spec.vision) {
+    grid = buildVisionPatches(spec, options.imagePreset)
+    visionStages = buildVisionStages({
       spec,
       vision: spec.vision,
       grid,
       Lv,
-      isStandalone: true,
-      resolver,
-    })
-  } else if (spec.modality === 'vlm' && spec.vision && spec.fusion) {
-    const grid = buildVisionPatches(spec, options.imagePreset)
-    const visionStages = buildVisionStages({
-      spec,
-      vision: spec.vision,
-      grid,
-      Lv,
-      isStandalone: false,
+      isStandalone: ir.modality === 'vision',
       resolver,
     })
 
-    const projStages: RawFlowStage[] = []
-    if (spec.projector) {
+    if (ir.hasProjector && spec.projector) {
       const p = spec.projector
       const pInfo = projectorDesc(p, grid)
       const projAfter =
-        spec.fusion.strategy === 'cross_attention'
-          ? resolver.pick([`layer_${L}_cross_attention`, `layer_${L}_attention`])
-          : resolver.pick(['mm_fusion'])
+        ir.isEncoderDecoder
+          ? resolver.pick(['enc_embed_tokens'])
+          : spec.fusion?.strategy === 'cross_attention'
+            ? resolver.pick([`layer_${L}_cross_attention`, `layer_${L}_attention`])
+            : resolver.pick(['mm_fusion'])
 
       projStages.push({
         id: 'projector_merger',
@@ -2087,7 +2087,100 @@ export function buildFlowTimeline(
         })
       }
     }
+  }
 
+  if (ir.modality === 'vision') {
+    allStages = visionStages
+  } else if (ir.isEncoderDecoder && ir.encoderTower && ir.decoderTower) {
+    const encL = ir.encoderTower.selectedLayer
+    const encLabels = tokens.slice(0, 6).map(t => t.text)
+    const encMatrix = buildAttentionMatrix({
+      size: Math.max(2, encLabels.length),
+      mask: 'bidirectional',
+      seed: fnv1a32(`${spec.name}:enc:${encL}:${prompt}`),
+      rowLabels: encLabels.length >= 2 ? encLabels : ['t0', 't1'],
+      colLabels: encLabels.length >= 2 ? encLabels : ['t0', 't1'],
+    })
+    const crossCol = encLabels.length >= 2 ? encLabels.map((_, i) => `e${i}`) : ['e0', 'e1']
+    const crossMatrix = buildAttentionMatrix({
+      size: Math.max(2, encLabels.length),
+      mask: 'cross_attention',
+      seed: fnv1a32(`${spec.name}:encdec_cross:${L}:${prompt}`),
+      rowLabels: encLabels.length >= 2 ? encLabels : ['t0', 't1'],
+      colLabels: crossCol,
+    })
+    const encStages: RawFlowStage[] = [
+      {
+        id: 'enc_input',
+        title: spec.encoder_decoder?.chronos ? 'Chronos Patch Input' : 'Encoder Source Tokens',
+        subtitle: `Bidirectional encoder embeds source sequence into H=${ir.encoderTower.hiddenSize}`,
+        formula: `X_enc = E[src_ids] ∈ ℝ^{B × S_enc × ${ir.encoderTower.hiddenSize}}`,
+        role: 'input',
+        targetNodeIds: resolver.pick(['enc_embed_tokens', 'enc_tokens_io']),
+        edgeFlowFromIds: [],
+        edgeFlowToIds: resolver.pick([`enc_layer_${encL}_norm1`, `enc_layer_${encL}_attention`]),
+        tensorShape: `[1, ${Math.max(1, tokens.length)}, ${ir.encoderTower.hiddenSize}]`,
+        minPreset: 1,
+      },
+      {
+        id: 'enc_attention',
+        title: `Encoder Self-Attention (${ir.encoderTower.attention.kind}, Bidirectional)`,
+        subtitle: `${ir.encoderTower.layers} × bidirectional encoder blocks attend across all source positions`,
+        formula: 'Attn_enc(Q, K, V) = Softmax((Q · K^T) / √d) · V (No Causal Mask)',
+        role: 'aggregate',
+        targetNodeIds: resolver.pick([`enc_layer_${encL}_attention`]),
+        edgeFlowFromIds: resolver.pick(['enc_embed_tokens']),
+        edgeFlowToIds: resolver.pick([`enc_layer_${encL}_ffn`]),
+        tensorShape: `[1, ${Math.max(1, tokens.length)}, ${ir.encoderTower.hiddenSize}]`,
+        attentionMatrix: encMatrix,
+        minPreset: 1,
+      },
+      {
+        id: 'enc_ffn',
+        title: 'Encoder Feed-Forward & Memory',
+        subtitle: `Produces contextualized encoder memory H_enc [S_enc, ${ir.encoderTower.hiddenSize}]`,
+        formula: `H_enc = EncNorm(EncStack(X_enc))`,
+        role: 'weights',
+        targetNodeIds: resolver.pick([`enc_layer_${encL}_ffn`, 'enc_final_norm']),
+        edgeFlowFromIds: resolver.pick([`enc_layer_${encL}_attention`]),
+        edgeFlowToIds: resolver.pick([`layer_${L}_cross_attention`]),
+        tensorShape: `[1, ${Math.max(1, tokens.length)}, ${ir.encoderTower.hiddenSize}]`,
+        minPreset: 1,
+      },
+      {
+        id: 'cross_attention',
+        title: `Decoder Cross-Attention (${ir.decoderTower.layers} layers)`,
+        subtitle: 'Each decoder layer queries full encoder memory H_enc for conditioning',
+        formula: 'CrossAttn(Q_dec, K_enc, V_enc) = Softmax((Q_dec · K_enc^T) / √d) · V_enc',
+        role: 'adapter',
+        targetNodeIds: resolver.pick([`layer_${L}_cross_attention`], [`layer_${L}_attention`]),
+        edgeFlowFromIds: resolver.pick(['enc_final_norm', `enc_layer_${encL}_ffn`]),
+        edgeFlowToIds: resolver.pick([`layer_${L}_ffn`]),
+        tensorShape: `[1, ${Math.max(1, tokens.length)}, ${ir.decoderTower.hiddenSize}]`,
+        attentionMatrix: crossMatrix,
+        minPreset: 1,
+      },
+    ]
+    const textInputStages = buildTextStreamInputStages({
+      spec,
+      tokens,
+      prompt,
+      resolver,
+      afterEmbedTargets: resolver.pick([`layer_${L}_norm1`, `layer_${L}_attention`]),
+    })
+    const decoderStages = buildDecoderLayerAndHeadStages({
+      spec,
+      tokens,
+      prompt,
+      L,
+      seqLen: Math.max(1, tokens.length),
+      incomingNodeIds: resolver.pick(['embed_tokens']),
+      isVlmPrefixBidir: false,
+      prefixLen: 0,
+      resolver,
+    })
+    allStages = [...visionStages, ...projStages, ...encStages, ...textInputStages, ...decoderStages]
+  } else if (ir.modality === 'vlm' && spec.fusion && grid) {
     const isCrossAttn = spec.fusion.strategy === 'cross_attention'
     const textAfterEmbed = isCrossAttn
       ? resolver.pick([`layer_${L}_norm1`])
@@ -2165,7 +2258,6 @@ export function buildFlowTimeline(
 
     allStages = [...visionStages, ...projStages, ...textInputStages, ...fusionStages, ...decoderStages]
   } else {
-    // Standard LLM
     const textInputStages = buildTextStreamInputStages({
       spec,
       tokens,
@@ -2211,7 +2303,7 @@ function insertLayerStackStages(
 ): RawFlowStage[] {
   const out = [...stages]
   const add = (opts: {
-    prefix: '' | 'vision_'
+    prefix: '' | 'vision_' | 'enc_'
     count: number
     selected: number
     container: string
@@ -2233,7 +2325,7 @@ function insertLayerStackStages(
         title: n === 1 ? `${word} ${from}` : `${word}s ${from}-${to}`,
         subtitle: `${n} ${n === 1 ? word.toLowerCase() : `${word.toLowerCase()}s`} with the same structure as ${word.toLowerCase()} ${selected}, each with its own weights ${shape}`,
         formula: n === 1 ? `x_${to + 1} = Block_${from}(x_${from})` : `x_{l+1} = Block_l(x_l),  l = ${from}..${to}`,
-        role: prefix ? 'vision' : 'activation',
+        role: prefix === 'vision_' ? 'vision' : prefix === 'enc_' ? 'aggregate' : 'activation',
         targetNodeIds: resolver.pick([container], ref?.targetNodeIds ?? []),
         edgeFlowFromIds: [],
         edgeFlowToIds: [],
@@ -2259,16 +2351,32 @@ function insertLayerStackStages(
       word: 'Vision layer',
     })
   }
+  if (spec.modality === 'encoder_decoder' && spec.encoder_decoder) {
+    const ed = spec.encoder_decoder
+    add({
+      prefix: 'enc_',
+      count: ed.encoder_layers,
+      selected: Math.min(L, Math.max(0, ed.encoder_layers - 1)),
+      container: 'enc_layers_container',
+      firstIds: ['enc_attention'],
+      lastId: 'enc_ffn',
+      width: ed.encoder_hidden_size,
+      word: 'Encoder layer',
+    })
+  }
   if (spec.modality !== 'vision') {
+    const decCount = spec.modality === 'encoder_decoder' && spec.encoder_decoder
+      ? spec.encoder_decoder.decoder_layers
+      : spec.num_layers
     add({
       prefix: '',
-      count: spec.num_layers,
-      selected: L,
+      count: decCount,
+      selected: Math.min(L, Math.max(0, decCount - 1)),
       container: 'layers_container',
       firstIds: ['ngram_table', 'norm_1', 'attention'],
       lastId: 'residual_2',
       width: spec.hidden_size,
-      word: 'Layer',
+      word: spec.modality === 'encoder_decoder' ? 'Decoder layer' : 'Layer',
     })
   }
   return out

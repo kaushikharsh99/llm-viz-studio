@@ -141,8 +141,24 @@ def _hybrid_note(cfg: dict, layers: int) -> str | None:
 class ModelModality(StrEnum):
     LLM = "llm"
     ENCODER_ONLY = "encoder_only"
+    ENCODER_DECODER = "encoder_decoder"
     VISION = "vision"
     VLM = "vlm"
+
+
+class EncoderDecoderSpec(BaseModel):
+    encoder_layers: int
+    decoder_layers: int
+    encoder_hidden_size: int
+    decoder_hidden_size: int
+    encoder_heads: int
+    decoder_heads: int
+    encoder_kv_heads: int
+    decoder_kv_heads: int
+    encoder_intermediate_size: int
+    decoder_intermediate_size: int
+    relative_attention_num_buckets: int | None = None
+    chronos: dict[str, Any] | None = None
 
 
 class ParamSource(StrEnum):
@@ -237,6 +253,7 @@ class VisionSpec(BaseModel):
     head_type: str = "none"  # none | classifier | projection | map_head | pooler
     num_labels: int | None = None
     projection_dim: int | None = None
+    stages: list[dict[str, int]] | None = None
     estimated_params: int = 0
 
 
@@ -365,6 +382,7 @@ class ArchSpec(BaseModel):
     vision: VisionSpec | None = None
     projector: ProjectorSpec | None = None
     fusion: FusionSpec | None = None
+    encoder_decoder: EncoderDecoderSpec | None = None
     metadata_note: str | None = None
 
     @property
@@ -390,6 +408,10 @@ def _is_dual_encoder_contrastive(cfg: dict, outer_arch: str, outer_mt: str) -> b
 
 
 def _classify_modality(cfg: dict, outer_arch: str, outer_mt: str) -> str:
+    text_sub = cfg.get("text_config") if isinstance(cfg.get("text_config"), dict) else {}
+    if cfg.get("is_encoder_decoder") is True or text_sub.get("is_encoder_decoder") is True or outer_mt == "florence2":
+        return ModelModality.ENCODER_DECODER.value
+
     if _is_dual_encoder_contrastive(cfg, outer_arch, outer_mt):
         return ModelModality.VISION.value
 
@@ -413,6 +435,9 @@ def _classify_modality(cfg: dict, outer_arch: str, outer_mt: str) -> str:
         )
     ):
         return ModelModality.VISION.value
+
+    if outer_arch in ("Chronos2Model", "T5EncoderModel"):
+        return ModelModality.ENCODER_ONLY.value
 
     if (
         cfg.get("is_decoder") is not True
@@ -495,7 +520,16 @@ def _estimate_vision_params(v: VisionSpec) -> int:
     ls_per_layer = 2 * d if v.layerscale else 0
 
     total_layers = v.num_layers + v.num_global_layers
-    blocks = total_layers * (attn_per_layer + mlp_per_layer + norms_per_layer + ls_per_layer)
+    if v.stages:
+        blocks = 0
+        for st in v.stages:
+            s_d = int(st["hidden"])
+            s_i = s_d * 4
+            s_attn = 4 * s_d * s_d + (4 * s_d if a.bias else 0)
+            s_mlp = 2 * s_d * s_i + ((s_i + s_d) if a.bias else 0)
+            blocks += int(st["layers"]) * (2 * norm_mult * s_d + s_attn + s_mlp)
+    else:
+        blocks = total_layers * (attn_per_layer + mlp_per_layer + norms_per_layer + ls_per_layer)
 
     pre = norm_mult * d if v.pre_norm else 0
     post = norm_mult * d if v.post_norm else 0
@@ -518,9 +552,21 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
     v_mt = str(vcfg.get("model_type") or outer_mt or "vit").lower()
     is_siglip_diff = v_mt in ("siglip_vision_model", "siglip2_vision_model", "siglip", "siglip2")
     diff_defaults_applied = False
+    davit_stages: list[dict[str, int]] | None = None
 
-    hidden = _get(vcfg, "hidden_size", "embed_dim", "d_model", "dim")
-    layers = _get(vcfg, "num_hidden_layers", "depth", "num_layers", "n_layer")
+    if v_mt == "davit":
+        dims = [int(x) for x in (vcfg.get("dim_embed") or [128, 256, 512, 1024]) if isinstance(x, (int, float))]
+        depths = [int(x) for x in (vcfg.get("depths") or [1, 1, 9, 1]) if isinstance(x, (int, float))]
+        dheads = [int(x) for x in (vcfg.get("num_heads") or [4, 8, 16, 32]) if isinstance(x, (int, float))]
+        hidden = dims[-1] if dims else 1024
+        layers = sum(depths) if depths else 12
+        davit_stages = [
+            {"hidden": dims[i], "layers": depths[i] if i < len(depths) else 1, "heads": dheads[i] if i < len(dheads) else 8}
+            for i in range(len(dims))
+        ]
+    else:
+        hidden = _get(vcfg, "hidden_size", "embed_dim", "d_model", "dim")
+        layers = _get(vcfg, "num_hidden_layers", "depth", "num_layers", "n_layer")
     if is_siglip_diff:
         # HF PretrainedConfig.to_diff_dict() omits fields matching SiglipVisionConfig/Siglip2VisionConfig defaults
         if hidden is None:
@@ -737,6 +783,7 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
         head_type=head_type,
         num_labels=num_labels,
         projection_dim=proj_dim,
+        stages=davit_stages,
     )
     v_spec.estimated_params = _estimate_vision_params(v_spec)
     diff_note = "Base SiglipVisionConfig defaults applied for omitted HF diff_dict fields" if diff_defaults_applied else None
@@ -745,6 +792,19 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
 
 def _parse_projector_spec(raw_cfg: dict, vision: VisionSpec, text_hidden: int, outer_mt: str) -> ProjectorSpec:
     vcfg = raw_cfg.get("vision_config") if isinstance(raw_cfg.get("vision_config"), dict) else {}
+
+    if outer_mt == "florence2":
+        out_dim = int(raw_cfg.get("projection_dim") or text_hidden)
+        in_dim = vision.hidden_size
+        return ProjectorSpec(
+            kind="linear",
+            in_dim=in_dim,
+            out_dim=out_dim,
+            spatial_merge_size=1,
+            tokens_per_image=vision.num_vision_tokens or 577,
+            has_norm=True,
+            estimated_params=in_dim * out_dim + 2 * out_dim,
+        )
 
     if outer_mt in QWEN_VL_TYPES:
         merge = int(_get(vcfg, "spatial_merge_size", default=_get(raw_cfg, "spatial_merge_size", default=2)))
@@ -924,9 +984,12 @@ def _parse_text_spec(
     modality: str,
 ) -> ArchSpec:
     model_type = str(cfg.get("model_type") or outer_mt or "unknown").lower()
+    is_t5_like = model_type in ("t5", "mt5", "umt5") or outer_mt in ("t5", "mt5", "umt5") or "Chronos" in outer_arch
+    is_florence_or_bart = model_type in ("florence2", "bart", "mbart") or outer_mt in ("florence2", "bart", "mbart") or "Bart" in outer_arch or "Florence2" in outer_arch
+
     hidden = _get(cfg, "hidden_size", "n_embd", "n_embed", "d_model", "dim", "hidden_dim")
-    layers = _get(cfg, "num_hidden_layers", "n_layer", "num_layers", "n_layers")
-    heads = _get(cfg, "num_attention_heads", "n_head", "num_heads", "n_heads")
+    layers = _get(cfg, "num_decoder_layers", "decoder_layers", "num_hidden_layers", "n_layer", "num_layers", "n_layers")
+    heads = _get(cfg, "decoder_attention_heads", "encoder_attention_heads", "num_attention_heads", "n_head", "num_heads", "n_heads")
     if hidden is None or layers is None:
         raise SystemExit(
             f"config for '{name}' has no recognizable hidden-size/layer fields "
@@ -937,7 +1000,7 @@ def _parse_text_spec(
     kv_heads = _get(cfg, "num_key_value_heads", "num_kv_heads", "n_kv_heads", default=heads)
     if cfg.get("multi_query"):
         kv_heads = 1
-    head_dim = _get(cfg, "head_dim", default=hidden // heads)
+    head_dim = _get(cfg, "head_dim", "d_kv", default=hidden // heads)
     vocab = _get(cfg, "vocab_size", "padded_vocab_size")
     if vocab is None:
         vocab = _get(outer_cfg, "vocab_size", "padded_vocab_size")
@@ -952,17 +1015,28 @@ def _parse_text_spec(
         "model_max_length",
         default=0,
     )
-    inter_keys = ("intermediate_size", "n_inner", "ffn_hidden_size", "ffn_dim", "block_ff_dim")
+    inter_keys = ("intermediate_size", "n_inner", "ffn_hidden_size", "ffn_dim", "decoder_ffn_dim", "encoder_ffn_dim", "d_ff", "block_ff_dim")
     if model_type == "distilbert":
         inter_keys = (*inter_keys, "hidden_dim")
     inter = _get(cfg, *inter_keys, default=4 * hidden)
-    act = _get(
-        cfg,
-        "hidden_act",
-        "hidden_activation",
-        "activation_function",
-        default="silu" if cfg.get("block_use_swiglu") else "gelu",
-    )
+    if is_t5_like:
+        ffn_proj = str(cfg.get("feed_forward_proj") or cfg.get("dense_act_fn") or "relu").lower()
+        t5_gated = bool(cfg.get("is_gated_act")) or ffn_proj.startswith("gated-")
+        act = ffn_proj.removeprefix("gated-")
+        if t5_gated and act in ("gelu", "gelu_new"):
+            act = "geglu"
+        elif t5_gated and act == "silu":
+            act = "swiglu"
+        elif not t5_gated and act == "relu":
+            act = "relu"
+    else:
+        act = _get(
+            cfg,
+            "hidden_act",
+            "hidden_activation",
+            "activation_function",
+            default="silu" if cfg.get("block_use_swiglu") else "gelu",
+        )
     if model_type in ("gte", "modernbert") and act in ("gelu", "gelu_new"):
         act = "geglu"
     elif model_type == "nomic_bert" and str(cfg.get("activation_function") or "").lower() == "swiglu":
@@ -1011,12 +1085,16 @@ def _parse_text_spec(
     )
     qk_norm_per_head = model_type not in POST_NORM_MODEL_TYPES
 
-    encoder_bias_default = modality == ModelModality.ENCODER_ONLY.value and model_type not in ("modernbert", "nomic_bert")
+    encoder_bias_default = (modality == ModelModality.ENCODER_ONLY.value and model_type not in ("modernbert", "nomic_bert") and not is_t5_like) or is_florence_or_bart
     # Qwen2 / Qwen2.5 / Qwen2-VL / Qwen2.5-VL have bias on Q/K/V projections only (not O_proj)
     if model_type in ("qwen2", "qwen2_vl", "qwen2_5_vl") or outer_mt in ("qwen2", "qwen2_vl", "qwen2_5_vl"):
         qkv_bias = bool(cfg.get("attention_bias", True))
         o_proj_bias = False
         att_bias = qkv_bias
+    elif is_t5_like:
+        att_bias = bool(cfg.get("attention_bias", False))
+        qkv_bias = att_bias
+        o_proj_bias = bool(cfg.get("o_proj_bias", att_bias))
     else:
         att_bias = bool(
             cfg.get("attention_bias", cfg.get("qkv_bias", model_type in ("gpt2", "bloom") or encoder_bias_default))
@@ -1077,6 +1155,10 @@ def _parse_text_spec(
         positional = "alibi"
     elif theta is not None:
         positional = "rope"
+    elif is_florence_or_bart:
+        positional = "learned"
+    elif is_t5_like:
+        positional = "relative_bias"
     elif "alibi" in cfg or cfg.get("rotary"):
         positional = "rope"  # falcon-style: rotary unless alibi
         theta = 10000.0
@@ -1088,32 +1170,39 @@ def _parse_text_spec(
         positional = "nope"
 
     is_ln = (
-        (
-            "layer_norm_epsilon" in cfg
-            or "layer_norm_eps" in cfg
-            or model_type in ("gpt2", "opt", "bloom")
-            or modality == ModelModality.ENCODER_ONLY.value
+        is_florence_or_bart
+        or (
+            not is_t5_like
+            and (
+                "layer_norm_epsilon" in cfg
+                or "layer_norm_eps" in cfg
+                or model_type in ("gpt2", "opt", "bloom")
+                or modality == ModelModality.ENCODER_ONLY.value
+            )
+            and "rms_norm_eps" not in cfg
         )
-        and "rms_norm_eps" not in cfg
     )
     norm_type = "layernorm" if is_ln else "rmsnorm"
 
     norm_mode_mt = model_type if model_type in (POST_NORM_MODEL_TYPES | SANDWICH_NORM_MODEL_TYPES) else outer_mt
-    encoder_post_norm = modality == ModelModality.ENCODER_ONLY.value and model_type != "modernbert" and not cfg.get("pre_layernorm")
+    encoder_post_norm = modality == ModelModality.ENCODER_ONLY.value and model_type != "modernbert" and not is_t5_like and not cfg.get("pre_layernorm")
+    florence_post_norm = is_florence_or_bart and cfg.get("normalize_before") is not True
     norm_mode = (
         "post"
-        if norm_mode_mt in POST_NORM_MODEL_TYPES or encoder_post_norm
+        if norm_mode_mt in POST_NORM_MODEL_TYPES or encoder_post_norm or florence_post_norm
         else "sandwich" if norm_mode_mt in SANDWICH_NORM_MODEL_TYPES else "pre"
     )
 
     gated = act in ("silu", "swiglu", "geglu", "reglu") or "gelu_pytorch_tanh" in act
     raw_mlp_bias = cfg.get("mlp_bias")
-    mlp_bias = bool(raw_mlp_bias) if raw_mlp_bias is not None else (not gated)
+    mlp_bias = False if is_t5_like else (bool(raw_mlp_bias) if raw_mlp_bias is not None else (not gated))
 
     encoder_head_type = None
     num_labels = None
     if modality == ModelModality.ENCODER_ONLY.value:
-        if any(tag in outer_arch for tag in ("MaskedLM", "LMHead", "ForPreTraining")):
+        if outer_arch == "Chronos2Model":
+            encoder_head_type = "pooler"
+        elif any(tag in outer_arch for tag in ("MaskedLM", "LMHead", "ForPreTraining")):
             encoder_head_type = "masked_lm"
         elif any(
             tag in outer_arch
@@ -1123,6 +1212,29 @@ def _parse_text_spec(
             num_labels = cfg.get("num_labels") or len(cfg["id2label"])
         else:
             encoder_head_type = "pooler"
+
+    enc_dec_spec = None
+    if modality == ModelModality.ENCODER_DECODER.value:
+        enc_layers = int(_get(cfg, "encoder_layers", "num_hidden_layers", "num_layers", default=layers))
+        dec_layers = int(_get(cfg, "num_decoder_layers", "decoder_layers", "num_hidden_layers", "num_layers", default=layers))
+        enc_heads = int(_get(cfg, "encoder_attention_heads", "num_heads", "num_attention_heads", default=heads))
+        dec_heads = int(_get(cfg, "decoder_attention_heads", "num_heads", "num_attention_heads", default=enc_heads))
+        enc_inter = int(_get(cfg, "encoder_ffn_dim", "d_ff", "intermediate_size", default=inter))
+        dec_inter = int(_get(cfg, "decoder_ffn_dim", "d_ff", "intermediate_size", default=enc_inter))
+        enc_dec_spec = EncoderDecoderSpec(
+            encoder_layers=enc_layers,
+            decoder_layers=dec_layers,
+            encoder_hidden_size=hidden,
+            decoder_hidden_size=hidden,
+            encoder_heads=enc_heads,
+            decoder_heads=dec_heads,
+            encoder_kv_heads=int(_get(cfg, "num_key_value_heads", default=enc_heads)),
+            decoder_kv_heads=int(_get(cfg, "num_key_value_heads", default=dec_heads)),
+            encoder_intermediate_size=enc_inter,
+            decoder_intermediate_size=dec_inter,
+            relative_attention_num_buckets=cfg.get("relative_attention_num_buckets"),
+            chronos=cfg.get("chronos_config") or outer_cfg.get("chronos_config"),
+        )
 
     tied_val = cfg.get("tie_word_embeddings")
     if tied_val is None:
@@ -1165,9 +1277,11 @@ def _parse_text_spec(
         parallel_block=bool(cfg.get("parallel_attn")),
         tied_embeddings=tied_embeddings,
         mlp_bias=mlp_bias,
+        encoder_decoder=enc_dec_spec,
     )
+    extra_attn = 1 if outer_arch == "Chronos2Model" else 0
     try:
-        _estimate_params(spec)
+        _estimate_params(spec, extra_attn_sublayers=extra_attn)
     except (TypeError, ZeroDivisionError):  # exotic config beyond the estimator; render anyway
         spec.total_params = spec.active_params = 0
     return spec
@@ -1237,7 +1351,7 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
         )
         return spec
 
-    if modality == ModelModality.VLM.value:
+    if modality in (ModelModality.VLM.value, ModelModality.ENCODER_DECODER.value) and isinstance(cfg.get("vision_config"), dict):
         if isinstance(cfg.get("text_config"), dict):
             text_raw = {**cfg["text_config"]}
         elif isinstance(cfg.get("llm_config"), dict):
@@ -1247,7 +1361,7 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
         if "architectures" not in text_raw and "architectures" in cfg:
             text_raw["architectures"] = cfg["architectures"]
 
-        text_spec = _parse_text_spec(text_raw, cfg, name, outer_arch, outer_mt, ModelModality.VLM.value)
+        text_spec = _parse_text_spec(text_raw, cfg, name, outer_arch, outer_mt, modality)
         vision, vision_diff_note = _parse_vision_spec(cfg, outer_mt, outer_arch, is_vlm=True, name=name)
         projector = _parse_projector_spec(cfg, vision, text_spec.hidden_size, outer_mt)
         fusion = _parse_fusion_spec(cfg, text_raw, outer_mt)
@@ -1255,9 +1369,11 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
         text_spec.vision = vision
         text_spec.projector = projector
         text_spec.fusion = fusion
-        cross_params = _estimate_cross_attn_params(text_spec, fusion)
+        cross_params = 0 if modality == ModelModality.ENCODER_DECODER.value else _estimate_cross_attn_params(text_spec, fusion)
         text_spec.total_params += vision.estimated_params + projector.estimated_params + cross_params
         text_spec.active_params += vision.estimated_params + projector.estimated_params + cross_params
+        if vision_diff_note:
+            text_spec.metadata_note = f"{text_spec.metadata_note} · {vision_diff_note}" if text_spec.metadata_note else vision_diff_note
         return text_spec
 
     # Encoder-only or LLM (preserve text_config fallback if a wrapper has only text_config)
@@ -1335,7 +1451,7 @@ def _is_moe_layer(m: MoE, layer_idx: int) -> bool:
     return not (m.decoder_sparse_step > 1 and (layer_idx + 1) % m.decoder_sparse_step != 0)
 
 
-def _estimate_params(s: ArchSpec) -> None:
+def _estimate_params(s: ArchSpec, extra_attn_sublayers: int = 0) -> None:
     h = s.hidden_size
     vocab = s.vocab_size or 0
     embed = vocab * h + (s.context_length * h if s.positional == "learned" else 0)
@@ -1353,13 +1469,28 @@ def _estimate_params(s: ArchSpec) -> None:
     norms_per_layer = norms_per_block * norm_mult * h
     final_norm = norm_mult * h
 
-    full = _attn_params(s) + (h * s.attention.num_heads * s.attention.head_dim if s.delta else 0)
+    if s.modality == ModelModality.ENCODER_DECODER.value and s.encoder_decoder is not None:
+        ed = s.encoder_decoder
+        dh = s.attention.head_dim
+        enc_h, dec_h = ed.encoder_hidden_size, ed.decoder_hidden_size
+        enc_attn = enc_h * (ed.encoder_heads * dh) + 2 * enc_h * (ed.encoder_kv_heads * dh) + (ed.encoder_heads * dh) * enc_h
+        dec_attn = dec_h * (ed.decoder_heads * dh) + 2 * dec_h * (ed.decoder_kv_heads * dh) + (ed.decoder_heads * dh) * dec_h
+        enc_block = enc_attn + norms_per_block * norm_mult * enc_h + _ffn_params(s, ed.encoder_intermediate_size)
+        dec_block = 2 * dec_attn + 3 * norm_mult * dec_h + _ffn_params(s, ed.decoder_intermediate_size)
+        total = embed + head + ed.encoder_layers * enc_block + ed.decoder_layers * dec_block + norm_mult * enc_h + norm_mult * dec_h
+        s.embed_params = embed
+        s.total_params = s.active_params = total
+        s.kv_cache_per_token_bytes = 2 * ed.decoder_layers * 2 * ed.decoder_kv_heads * dh
+        return
+
+    full = _attn_params(s) * (1 + extra_attn_sublayers) + (h * s.attention.num_heads * s.attention.head_dim if s.delta else 0)
     types = s.layer_types or []
     total = active = 0
+    extra_norm_params = extra_attn_sublayers * norm_mult * h
     for layer in range(s.num_layers):
         attn = s.delta.params(h) if s.delta and layer < len(types) and types[layer] == "linear_attention" else full
-        total += attn + norms_per_layer
-        active += attn + norms_per_layer
+        total += attn + norms_per_layer + extra_norm_params
+        active += attn + norms_per_layer + extra_norm_params
         if s.moe and _is_moe_layer(s.moe, layer):
             m = s.moe
             router = h * m.num_experts

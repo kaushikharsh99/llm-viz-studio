@@ -1,6 +1,6 @@
 import { SVG, escapeHtml } from '../render/svg'
 import { textWidth } from '../render/widths'
-import { type ArchSpec } from '../spec'
+import { type ArchSpec, type ModelModality } from '../spec'
 import type {
   DetailPreset,
   DiagramLayout,
@@ -47,7 +47,7 @@ export interface TensorVolumeBlockSpec {
 
 export interface TensorSceneSpec {
   preset: DetailPreset
-  modality: 'llm' | 'encoder_only' | 'vision' | 'vlm' | 'structural'
+  modality: ModelModality
   maskMode: MaskMode
   blocks: TensorVolumeBlockSpec[]
   totalNodes: number

@@ -1,5 +1,6 @@
 import { tableAt, type NgramTable, deltaAt, usesRope, type DeltaSpec } from '../../../engine/spec'
 import { isLayerMoe, type ArchSpec } from '../../../engine/spec'
+import { type IRTower } from '../../../engine/ir/architectureIR'
 import type { FlowMoeRouting } from '../../../engine/semantic/flowSimulation'
 import { MASK, type AtlasOptions } from './core'
 import { applyArchPlugins } from './plugins'
@@ -83,33 +84,34 @@ export function visionStageKey(name: string): string {
  * Generic decoder-layer config straight from the parsed spec. Architecture-specific rules (masks,
  * MLA widths, parallel blocks, ...) are applied afterwards by arch plugins (see builtins.ts).
  */
-export function textLayerCfg(spec: ArchSpec, T: number, layer: number, opts: AtlasOptions, prefixLen = 0): LayerCfg {
+export function textLayerCfg(spec: ArchSpec, T: number, layer: number, opts: AtlasOptions, prefixLen = 0, towerOverride?: IRTower): LayerCfg {
   const attn = spec.attention ?? null
-  const H = spec.hidden_size
-  const nh = Math.max(1, attn?.num_heads ?? 1)
-  const nkv = Math.max(1, Math.min(nh, attn?.num_kv_heads ?? nh))
-  const dh = attn?.head_dim ?? Math.max(1, Math.floor(H / nh))
-  const isMoe = Boolean(spec.moe) && isLayerMoe(spec, layer)
-  const act = (spec.activation || 'silu').toLowerCase()
-  const gated = spec.is_gated_mlp ?? (act.includes('silu') || act.includes('swiglu') || act.includes('geglu') || act.includes('gelu_pytorch_tanh'))
-  const delta = deltaAt(spec, layer)
+  const H = towerOverride?.hiddenSize ?? spec.hidden_size
+  const nh = Math.max(1, towerOverride?.attention.numHeads ?? attn?.num_heads ?? 1)
+  const nkv = Math.max(1, Math.min(nh, towerOverride?.attention.numKvHeads ?? attn?.num_kv_heads ?? nh))
+  const dh = towerOverride?.attention.headDim ?? attn?.head_dim ?? Math.max(1, Math.floor(H / nh))
+  const isSeq2SeqEnc = towerOverride?.id === 'encoder' && spec.modality === 'encoder_decoder'
+  const isMoe = !isSeq2SeqEnc && Boolean(spec.moe) && isLayerMoe(spec, layer)
+  const act = (towerOverride?.ffn.activation ?? spec.activation ?? 'silu').toLowerCase()
+  const gated = towerOverride?.ffn.gated ?? spec.is_gated_mlp ?? (act.includes('silu') || act.includes('swiglu') || act.includes('geglu') || act.includes('gelu_pytorch_tanh'))
+  const delta = isSeq2SeqEnc ? null : deltaAt(spec, layer)
   const base: LayerCfg = {
     delta,
-    table: tableAt(spec, layer),
-    streams: spec.delta?.streams,
-    gatedQuery: Boolean(spec.delta && !delta),
-    indexBudget: delta ? null : spec.delta?.indexBudget,
+    table: isSeq2SeqEnc ? undefined : tableAt(spec, layer),
+    streams: isSeq2SeqEnc ? undefined : spec.delta?.streams,
+    gatedQuery: Boolean(!isSeq2SeqEnc && spec.delta && !delta),
+    indexBudget: delta || isSeq2SeqEnc ? null : spec.delta?.indexBudget,
     stream: 'text',
-    prefix: 't',
+    prefix: isSeq2SeqEnc ? 'e' : 't',
     sk: textStageKey,
     T,
     H,
     nh: delta?.valueHeads ?? nh,
     nkv: delta?.keyHeads ?? nkv,
     dh: delta?.valueDim ?? dh,
-    I: spec.intermediate_size || H * 4,
+    I: towerOverride?.intermediateSize ?? (spec.intermediate_size || H * 4),
     gated,
-    actName: act.includes('gelu') ? 'GELU' : 'SiLU',
+    actName: act.includes('gelu') ? 'GELU' : act.includes('relu') ? 'ReLU' : 'SiLU',
     normName: spec.norm_type === 'layernorm' ? 'LayerNorm' : 'RMSNorm',
     isRms: spec.norm_type !== 'layernorm',
     moe:
@@ -125,10 +127,10 @@ export function textLayerCfg(spec: ArchSpec, T: number, layer: number, opts: Atl
             routing: opts.routing,
           }
         : null,
-    mask: MASK.causal,
+    mask: isSeq2SeqEnc ? MASK.none : MASK.causal,
     maskParam: 0,
     qkNorm: !delta && Boolean(attn?.qk_norm),
-    skipRope: spec.rope_layers?.[layer] === false,
+    skipRope: isSeq2SeqEnc || spec.rope_layers?.[layer] === false,
     rope: usesRope(spec, layer) ? (spec.fusion?.mrope_section ? 'mrope' : 'rope') : 'none',
     headsShown: Math.min(nh, opts.preset >= 3 ? 4 : 3),
     hasAttention: !delta && Boolean(attn) && nh > 0,
@@ -138,9 +140,10 @@ export function textLayerCfg(spec: ArchSpec, T: number, layer: number, opts: Atl
     prefixLen,
     normMode: spec.norm_mode,
     slidingWindow: null,
-    layerType: spec.layer_types?.[layer] ?? null,
+    layerType: isSeq2SeqEnc ? null : (spec.layer_types?.[layer] ?? null),
   }
-  return applyArchPlugins('text', base, spec, layer)
+  const applied = applyArchPlugins('text', base, spec, layer)
+  return isSeq2SeqEnc ? { ...applied, mask: MASK.none, prefix: 'e' } : applied
 }
 
 /** Generic vision-encoder layer config; arch plugins refine it (e.g. windowed attention). */

@@ -6,6 +6,7 @@ import { olmoSmolFamily } from './olmoSmol'
 import { classicAndParallelFamily } from './classicAndParallel'
 import { encodersFamily } from './encoders'
 import { visionVlmFamily } from './visionVlm'
+import { t5AndSeq2SeqFamily } from './t5AndSeq2Seq'
 
 export const QK_NORM_MODEL_TYPES = new Set<string>(traits.qkNormModelTypes)
 export const POST_NORM_MODEL_TYPES = new Set<string>(traits.postNormModelTypes)
@@ -21,6 +22,7 @@ registerArchFamily(olmoSmolFamily)
 registerArchFamily(gemmaFamily)
 registerArchFamily(qwenFamily)
 registerArchFamily(encodersFamily)
+registerArchFamily(t5AndSeq2SeqFamily)
 registerArchFamily(visionVlmFamily)
 
 export * from './types'

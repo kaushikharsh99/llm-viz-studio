@@ -2,6 +2,7 @@ import { deltaSteps } from './delta'
 import { completeTable, tableAt, deltaAt, deltaParams, usesRope } from '../spec'
 import type { ArchSpec, FusionSpec, ProjectorSpec, VisionSpec, ParamSource } from '../spec'
 import { isLayerMoe } from '../spec'
+import { buildArchitectureIR, type IRTower } from '../ir/architectureIR'
 import type { ModelComponent, TensorInfo, TensorRef } from '../../graph/types'
 import { annotate } from '../../graph/mapping'
 import { buildStructuralSemanticTree } from '../structural/structuralSemantic'
@@ -76,9 +77,151 @@ function linearShapeStr(
 }
 
 function findAny(idx: TensorIndex, layer: number | null, moduleOrCat: string, component?: ModelComponent): TensorInfo[] {
+  if (component === 'encoder' || component === 'decoder') {
+    const scoped = idx.find(layer, moduleOrCat, component)
+    if (scoped.length > 0) return scoped
+    return idx.find(layer, moduleOrCat, 'text')
+  }
   const scoped = component ? idx.find(layer, moduleOrCat, component) : []
   if (scoped.length > 0) return scoped
   return idx.find(layer, moduleOrCat)
+}
+
+interface TextStackOpts {
+  role: 'encoder' | 'decoder' | 'text'
+  tower?: IRTower
+  idPrefix?: string
+  includeHead?: boolean
+  crossOverEncoder?: boolean
+}
+
+function buildSeq2SeqCrossAttentionNode(
+  spec: ArchSpec,
+  idx: TensorIndex,
+  L: number,
+  tower?: IRTower
+): SemanticNode {
+  const h = tower?.hiddenSize ?? spec.hidden_size
+  const qHeads = tower?.crossAttention?.numHeads ?? spec.attention.num_heads
+  const kvHeads = tower?.crossAttention?.numKvHeads ?? spec.attention.num_kv_heads
+  const headDim = tower?.crossAttention?.headDim ?? spec.attention.head_dim
+  const qDim = qHeads * headDim
+  const kvDim = kvHeads * headDim
+  const bias = tower?.attention.bias ?? spec.attention.attention_bias
+  const qBias = bias ? qDim : 0
+  const kvBias = bias ? kvDim : 0
+  const oBias = bias ? h : 0
+  const crossTs = findAny(idx, L, 'cross_attention', 'decoder')
+  const qTs = crossTs.filter(t => t.name.includes('.q'))
+  const kTs = crossTs.filter(t => t.name.includes('.k'))
+  const vTs = crossTs.filter(t => t.name.includes('.v'))
+  const oTs = crossTs.filter(t => t.name.includes('.o') || t.name.includes('out_proj'))
+  const crossEst = h * qDim + qBias + 2 * (h * kvDim + kvBias) + qDim * h + oBias
+
+  return {
+    id: `layer_${L}_cross_attention`,
+    kind: 'cross_attention',
+    label: 'Cross-Attention (Q_dec · K_encᵀ)',
+    sublabel: `${qHeads} Q_dec heads · ${kvHeads} K,V_enc groups`,
+    badge: 'CROSS-ATTN',
+    layerIndex: L,
+    is_causal: false,
+    component: 'decoder',
+    tensors: crossTs.map(tref),
+    ...resolveParamInfo(crossTs, crossEst),
+    is_expandable: true,
+    default_detail_level: 1,
+    children: [
+      {
+        id: `layer_${L}_cross_q_proj`,
+        kind: 'q_proj',
+        label: 'Cross-Attn Query (Q_dec)',
+        sublabel: `${h} → ${qDim} (${qHeads} × ${headDim})`,
+        badge: 'LINEAR',
+        layerIndex: L,
+        component: 'decoder',
+        tensors: qTs.map(tref),
+        ...resolveParamInfo(qTs, h * qDim + qBias),
+        in_dim: h,
+        out_dim: qDim,
+        shape_str: linearShapeStr(qTs, h, qDim),
+        is_expandable: false,
+        default_detail_level: 2,
+        description: 'Projects decoder hidden state into queries that attend over encoder outputs.',
+        evidence: qTs[0]?.name || `decoder.block.${L}.layer.1.EncDecAttention.q.weight`,
+      },
+      {
+        id: `layer_${L}_cross_k_proj`,
+        kind: 'k_proj',
+        label: 'Encoder Key Projection (K_enc)',
+        sublabel: `${h} → ${kvDim} (${kvHeads} × ${headDim})`,
+        badge: 'LINEAR',
+        layerIndex: L,
+        component: 'decoder',
+        tensors: kTs.map(tref),
+        ...resolveParamInfo(kTs, h * kvDim + kvBias),
+        in_dim: h,
+        out_dim: kvDim,
+        shape_str: linearShapeStr(kTs, h, kvDim),
+        is_expandable: false,
+        default_detail_level: 2,
+        description: 'Projects encoder final memory states into cross-attention keys.',
+        evidence: kTs[0]?.name || `decoder.block.${L}.layer.1.EncDecAttention.k.weight`,
+      },
+      {
+        id: `layer_${L}_cross_v_proj`,
+        kind: 'v_proj',
+        label: 'Encoder Value Projection (V_enc)',
+        sublabel: `${h} → ${kvDim} (${kvHeads} × ${headDim})`,
+        badge: 'LINEAR',
+        layerIndex: L,
+        component: 'decoder',
+        tensors: vTs.map(tref),
+        ...resolveParamInfo(vTs, h * kvDim + kvBias),
+        in_dim: h,
+        out_dim: kvDim,
+        shape_str: linearShapeStr(vTs, h, kvDim),
+        is_expandable: false,
+        default_detail_level: 2,
+        description: 'Projects encoder final memory states into cross-attention values.',
+        evidence: vTs[0]?.name || `decoder.block.${L}.layer.1.EncDecAttention.v.weight`,
+      },
+      {
+        id: `layer_${L}_cross_scores`,
+        kind: 'attn_scores',
+        label: 'Cross Scores Softmax (Q_dec · K_encᵀ / √d)',
+        sublabel: 'Bidirectional over full encoder memory',
+        badge: 'SOFTMAX',
+        layerIndex: L,
+        component: 'decoder',
+        is_causal: false,
+        shape_str: `[${qHeads}, S_dec, S_enc]`,
+        is_expandable: false,
+        default_detail_level: 3,
+        description: 'Every decoder step attends without masking to all encoder tokens.',
+      },
+      {
+        id: `layer_${L}_cross_o_proj`,
+        kind: 'o_proj',
+        label: 'Cross-Attn Output (o_proj)',
+        sublabel: `${qDim} → ${h}`,
+        badge: 'LINEAR',
+        layerIndex: L,
+        component: 'decoder',
+        tensors: oTs.map(tref),
+        ...resolveParamInfo(oTs, qDim * h + oBias),
+        in_dim: qDim,
+        out_dim: h,
+        shape_str: linearShapeStr(oTs, qDim, h),
+        is_expandable: false,
+        default_detail_level: 2,
+        description: 'Projects attended encoder context back into decoder residual dimension.',
+        evidence: oTs[0]?.name || `decoder.block.${L}.layer.1.EncDecAttention.o.weight`,
+      },
+    ],
+    description: 'Cross-attention connecting decoder queries to bidirectional encoder memory states.',
+    evidence: crossTs[0]?.name || `decoder.block.${L}.layer.1.EncDecAttention`,
+  }
 }
 
 function buildNormNode(opts: {
@@ -124,15 +267,19 @@ function buildNormNode(opts: {
 function buildTextAttentionNode(
   spec: ArchSpec,
   idx: TensorIndex,
-  L: number
+  L: number,
+  stackOpts?: TextStackOpts
 ): SemanticNode {
-  const h = spec.hidden_size
-  const qHeads = spec.attention?.num_heads || 32
-  const headDim = spec.attention?.head_dim || Math.floor(h / qHeads)
-  const kvHeads = spec.attention?.num_kv_heads || qHeads
+  const comp: ModelComponent = stackOpts?.role ?? 'text'
+  const prefix = stackOpts?.idPrefix ?? ''
+  const isSeq2SeqEnc = stackOpts?.role === 'encoder'
+  const h = stackOpts?.tower?.hiddenSize ?? spec.hidden_size
+  const qHeads = stackOpts?.tower?.attention.numHeads ?? spec.attention?.num_heads ?? 32
+  const headDim = stackOpts?.tower?.attention.headDim ?? spec.attention?.head_dim ?? Math.floor(h / qHeads)
+  const kvHeads = stackOpts?.tower?.attention.numKvHeads ?? spec.attention?.num_kv_heads ?? qHeads
   const isGpt2 = spec.model_type.toLowerCase() === 'gpt2'
   const isBloom = spec.model_type.toLowerCase() === 'bloom'
-  const isMLA = spec.attention?.kind === 'MLA' && spec.attention.mla !== null
+  const isMLA = spec.attention?.kind === 'MLA' && spec.attention.mla !== null && !isSeq2SeqEnc
   const isCrossLayer =
     spec.modality === 'vlm' &&
     spec.fusion?.strategy === 'cross_attention' &&
@@ -347,13 +494,14 @@ function buildTextAttentionNode(
   }
 
   // Standard / MLA Self-Attention
-  const qTs = findAny(idx, L, 'q_proj', 'text')
-  const kTs = findAny(idx, L, 'k_proj', 'text')
-  const vTs = findAny(idx, L, 'v_proj', 'text')
-  const oTs = findAny(idx, L, 'o_proj', 'text')
-  const qkvFusedTs = findAny(idx, L, 'attention_qkv_fused', 'text')
-  const qNormTs = findAny(idx, L, 'q_norm', 'text')
-  const kNormTs = findAny(idx, L, 'k_norm', 'text')
+  const qTs = findAny(idx, L, 'q_proj', comp)
+  const kTs = findAny(idx, L, 'k_proj', comp)
+  const vTs = findAny(idx, L, 'v_proj', comp)
+  const oTs = findAny(idx, L, 'o_proj', comp)
+  const qkvFusedTs = findAny(idx, L, 'attention_qkv_fused', comp)
+  const qNormTs = findAny(idx, L, 'q_norm', comp)
+  const kNormTs = findAny(idx, L, 'k_norm', comp)
+  const attnRawTs = findAny(idx, L, 'attention', comp)
 
   const attnChildren: SemanticNode[] = []
   let attnAllTs: TensorInfo[] = []
@@ -732,7 +880,7 @@ function buildTextAttentionNode(
     }
 
     const layerType = spec.layer_types?.[L]
-    const isEncoder = spec.modality === 'encoder_only'
+    const isEncoder = spec.modality === 'encoder_only' || isSeq2SeqEnc
     const isPrefixBidir = Boolean(spec.modality === 'vlm' && spec.fusion?.image_token_bidirectional)
     const isSliding = Boolean(
       spec.attention?.sliding_window && (!spec.layer_types || layerType === 'sliding_attention')
@@ -843,7 +991,7 @@ function buildTextAttentionNode(
       (hasQkNorm ? (spec.attention?.qk_norm_per_head !== false ? 2 * headDim : qDim + kvDim) : 0)
   }
 
-  const isEncoderOnly = spec.modality === 'encoder_only'
+  const isEncoderOnly = spec.modality === 'encoder_only' || isSeq2SeqEnc
   const attnKindLabel = spec.delta?.indexBudget ? 'Indexed grouped-query attention' : isMLA
     ? 'Multi-head Latent Attention'
     : isEncoderOnly
@@ -868,7 +1016,8 @@ function buildTextAttentionNode(
           ? spec.delta?.indexBudget ? ` · Index budget ${spec.delta.indexBudget}` : ' · Full Global'
           : ''
 
-  return {
+  const scopedAttnTs = attnAllTs.length > 0 ? attnAllTs : attnRawTs
+  const attnNode: SemanticNode = {
     id: `layer_${L}_attention`,
     kind: 'attention',
     label: attnKindLabel,
@@ -876,34 +1025,47 @@ function buildTextAttentionNode(
     badge: 'ATTENTION',
     layerIndex: L,
     is_causal: !isEncoderOnly,
-    component: 'text',
-    tensors: attnAllTs.map(tref),
-    ...resolveParamInfo(attnAllTs, attnEstParams),
+    component: comp,
+    tensors: scopedAttnTs.map(tref),
+    ...resolveParamInfo(scopedAttnTs, attnEstParams),
     is_expandable: true,
     default_detail_level: 1,
     children: attnChildren,
     description: `${isEncoderOnly ? 'Bidirectional' : 'Causal'} self-attention with ${qHeads} query heads and ${kvHeads} KV groups.`,
-    evidence: attnAllTs[0]?.name || `model.layers.${L}.self_attn`,
+    evidence: scopedAttnTs[0]?.name || `model.layers.${L}.self_attn`,
+  }
+  return prefix ? scopeNode(attnNode, prefix, comp) : attnNode
+}
+
+function scopeNode(node: SemanticNode, prefix: string, comp: ModelComponent): SemanticNode {
+  return {
+    ...node,
+    id: node.id.startsWith(prefix) ? node.id : `${prefix}${node.id}`,
+    component: comp,
+    children: node.children?.map(c => scopeNode(c, prefix, comp)),
   }
 }
 
 /**
- * Build the Dense FFN or Sparse MoE node for a text decoder layer.
+ * Build the Dense FFN or Sparse MoE node for a text/encoder/decoder layer.
  */
 function buildTextFfnNode(
   spec: ArchSpec,
   idx: TensorIndex,
-  L: number
+  L: number,
+  stackOpts?: TextStackOpts
 ): SemanticNode {
-  const h = spec.hidden_size
-  const intermediate = spec.intermediate_size
+  const comp: ModelComponent = stackOpts?.role ?? 'text'
+  const prefix = stackOpts?.idPrefix ?? ''
+  const h = stackOpts?.tower?.hiddenSize ?? spec.hidden_size
+  const intermediate = stackOpts?.tower?.intermediateSize ?? spec.intermediate_size
   const isGpt2 = spec.model_type.toLowerCase() === 'gpt2'
   const isBloom = spec.model_type.toLowerCase() === 'bloom'
 
   if (isLayerMoe(spec, L)) {
     const m = spec.moe!
-    const routerTs = findAny(idx, L, 'moe_router', 'text')
-    const layerMoeTs = idx.byLayer(L, 'text').filter(t => t.category === 'moe')
+    const routerTs = findAny(idx, L, 'moe_router', comp)
+    const layerMoeTs = idx.byLayer(L, comp).filter(t => t.category === 'moe')
     const expertTs = layerMoeTs.filter(t => t.expert !== null || t.module.startsWith('moe_expert'))
     const sharedTs = layerMoeTs.filter(t => t.module.startsWith('moe_shared'))
     const numExperts = m.num_experts
@@ -1044,31 +1206,58 @@ function buildTextFfnNode(
 
     const allMoeTs = [...routerTs, ...expertTs, ...sharedTs]
     const totalMoeEst = h * numExperts + numExperts * perExpertEst + sharedEst
-    return {
-      id: `layer_${L}_moe`,
-      kind: 'moe',
-      label: 'MoE',
-      sublabel: `${numExperts} experts (top-${topK} active)`,
-      badge: 'MOE',
-      layerIndex: L,
-      component: 'text',
-      tensors: allMoeTs.map(tref),
-      ...resolveParamInfo(allMoeTs, totalMoeEst),
-      is_expandable: true,
-      default_detail_level: 1,
-      children: moeChildren,
-      description: `Sparse Mixture-of-Experts layer (${numExperts} routed, top-${topK}${m.shared_experts ? `, +${m.shared_experts} shared` : ''}).`,
-      evidence: routerTs[0]?.name || `model.layers.${L}.mlp`,
-    }
+    return prefix
+      ? scopeNode(
+          {
+            id: `layer_${L}_moe`,
+            kind: 'moe',
+            label: 'MoE',
+            sublabel: `${numExperts} experts (top-${topK} active)`,
+            badge: 'MOE',
+            layerIndex: L,
+            component: comp,
+            tensors: allMoeTs.map(tref),
+            ...resolveParamInfo(allMoeTs, totalMoeEst),
+            is_expandable: true,
+            default_detail_level: 1,
+            children: moeChildren,
+            description: `Sparse Mixture-of-Experts layer (${numExperts} routed, top-${topK}${m.shared_experts ? `, +${m.shared_experts} shared` : ''}).`,
+            evidence: routerTs[0]?.name || `model.layers.${L}.mlp`,
+          },
+          prefix,
+          comp
+        )
+      : {
+          id: `layer_${L}_moe`,
+          kind: 'moe',
+          label: 'MoE',
+          sublabel: `${numExperts} experts (top-${topK} active)`,
+          badge: 'MOE',
+          layerIndex: L,
+          component: comp,
+          tensors: allMoeTs.map(tref),
+          ...resolveParamInfo(allMoeTs, totalMoeEst),
+          is_expandable: true,
+          default_detail_level: 1,
+          children: moeChildren,
+          description: `Sparse Mixture-of-Experts layer (${numExperts} routed, top-${topK}${m.shared_experts ? `, +${m.shared_experts} shared` : ''}).`,
+          evidence: routerTs[0]?.name || `model.layers.${L}.mlp`,
+        }
   }
 
   // Dense FFN (Fused Gate-Up | Gated SwiGLU/GeGLU | Standard 2-layer MLP)
-  const gateTs = findAny(idx, L, 'gate_proj', 'text')
-  const upTs = findAny(idx, L, 'up_proj', 'text')
-  const downTs = findAny(idx, L, 'down_proj', 'text')
-  const fusedGateUpTs = findAny(idx, L, 'mlp_gate_up_fused', 'text')
-  const fc1Ts = findAny(idx, L, 'fc1', 'text')
-  const fc2Ts = findAny(idx, L, 'fc2', 'text')
+  const mlpGenericTs = findAny(idx, L, 'mlp', comp)
+  const gateTs = findAny(idx, L, 'gate_proj', comp)
+  const upTs = findAny(idx, L, 'up_proj', comp)
+  const downTs = findAny(idx, L, 'down_proj', comp)
+  if (gateTs.length === 0) gateTs.push(...mlpGenericTs.filter(t => t.name.includes('.wi_0.')))
+  if (upTs.length === 0) upTs.push(...mlpGenericTs.filter(t => t.name.includes('.wi_1.')))
+  if (downTs.length === 0 && gateTs.length > 0) downTs.push(...mlpGenericTs.filter(t => t.name.includes('.wo.')))
+  const fusedGateUpTs = findAny(idx, L, 'mlp_gate_up_fused', comp)
+  const fc1Ts = findAny(idx, L, 'fc1', comp)
+  const fc2Ts = findAny(idx, L, 'fc2', comp)
+  if (fc1Ts.length === 0) fc1Ts.push(...mlpGenericTs.filter(t => t.name.includes('.wi.')))
+  if (fc2Ts.length === 0 && gateTs.length === 0) fc2Ts.push(...mlpGenericTs.filter(t => t.name.includes('.wo.')))
 
   const isGated = spec.is_gated_mlp !== false
   const actLabel = prettyActivation(spec.activation || (isGated ? 'silu' : 'gelu'))
@@ -1143,14 +1332,14 @@ function buildTextFfnNode(
       },
     ]
 
-    return {
+    const ffnRes: SemanticNode = {
       id: `layer_${L}_ffn`,
       kind: 'ffn',
       label: 'Feed forward',
       sublabel: `2-Layer MLP (${actLabel}): ${h} → ${intermediate} → ${h}`,
       badge: 'MLP',
       layerIndex: L,
-      component: 'text',
+      component: comp,
       tensors: mlpTs.map(tref),
       ...resolveParamInfo(mlpTs, 2 * h * intermediate + bias1 + bias2),
       is_expandable: true,
@@ -1159,6 +1348,7 @@ function buildTextFfnNode(
       description: `Standard 2-layer feed-forward network (fc1 → ${actLabel} → fc2).`,
       evidence: fc1Ts[0]?.name || `model.layers.${L}.mlp`,
     }
+    return prefix ? scopeNode(ffnRes, prefix, comp) : ffnRes
   }
 
   if (fusedGateUpTs.length > 0 && gateTs.length === 0) {
@@ -1323,14 +1513,14 @@ function buildTextFfnNode(
     },
   ]
 
-  return {
+  const ffnRes: SemanticNode = {
     id: `layer_${L}_ffn`,
     kind: 'ffn',
     label: 'Feed forward',
     sublabel: `Gated (${actLabel}): ${h} → ${intermediate} → ${h}`,
     badge: 'FFN',
     layerIndex: L,
-    component: 'text',
+    component: comp,
     tensors: mlpTs.map(tref),
     ...resolveParamInfo(mlpTs, 3 * h * intermediate + 2 * gateBias + downBias),
     is_expandable: true,
@@ -1339,15 +1529,17 @@ function buildTextFfnNode(
     description: `Gated feed-forward network (${actLabel}(gate) ⊗ up → down).`,
     evidence: gateTs[0]?.name || `model.layers.${L}.mlp`,
   }
+  return prefix ? scopeNode(ffnRes, prefix, comp) : ffnRes
 }
 
 /**
- * Build a full Text Decoder block (supporting Pre-LN, Post-LN, Sandwich 4-norm, Parallel, and Cross-Attn).
+ * Build a full Text Encoder or Decoder block (supporting Pre-LN, Post-LN, Sandwich 4-norm, Parallel, and Cross-Attn).
  */
 function buildTextDecoderNodes(
   spec: ArchSpec,
   idx: TensorIndex,
-  L: number
+  L: number,
+  stackOpts?: TextStackOpts
 ): {
   embNode: SemanticNode
   posEmbNode?: SemanticNode
@@ -1355,21 +1547,35 @@ function buildTextDecoderNodes(
   finNormNode?: SemanticNode
   lmHeadNode: SemanticNode
 } {
-  const h = spec.hidden_size
+  const comp: ModelComponent = stackOpts?.role ?? 'text'
+  const prefix = stackOpts?.idPrefix ?? ''
+  const isSeq2SeqEnc = stackOpts?.role === 'encoder'
+  const isSeq2SeqDec = stackOpts?.role === 'decoder' && Boolean(stackOpts?.crossOverEncoder)
+  const numLayersInStack = stackOpts?.tower?.layers ?? spec.num_layers
+  const h = stackOpts?.tower?.hiddenSize ?? spec.hidden_size
   const v = spec.vocab_size
   const isGpt2 = spec.model_type.toLowerCase() === 'gpt2'
   const isBloom = spec.model_type.toLowerCase() === 'bloom'
+  const chronos = spec.encoder_decoder?.chronos
 
-  // 1. Token Embeddings
-  const embTs = findAny(idx, null, 'embedding', 'text')
+  // 1. Token / Patch Embeddings
+  const embTs = [
+    ...findAny(idx, null, 'embedding', comp),
+    ...(comp !== 'text' ? idx.find(null, 'embedding', 'text') : []),
+  ]
   const embEst = v != null ? v * h : null
-  const embNode: SemanticNode = {
+  const embLabel = chronos && isSeq2SeqEnc ? 'Chronos Patch Input' : isSeq2SeqDec ? 'Decoder Token Embed' : isSeq2SeqEnc ? 'Encoder Token Embed' : 'Token embedding layer'
+  const embNodeRaw: SemanticNode = {
     id: 'embed_tokens',
     kind: 'embedding',
-    label: 'Token embedding layer',
-    sublabel: v != null ? `Vocabulary: ${v.toLocaleString()} tokens → ${h} hidden` : `Vocabulary: unknown → ${h} hidden`,
+    label: embLabel,
+    sublabel: chronos && isSeq2SeqEnc
+      ? `Patch ${chronos.input_patch_size ?? 16} → ${h} hidden (ctx ${chronos.context_length ?? 'L'})`
+      : v != null
+        ? `Vocabulary: ${v.toLocaleString()} tokens → ${h} hidden`
+        : `Vocabulary: unknown → ${h} hidden`,
     badge: 'EMBED',
-    component: 'text',
+    component: comp,
     tensors: embTs.map(tref),
     ...resolveParamInfo(embTs, embEst),
     in_dim: v,
@@ -1378,9 +1584,10 @@ function buildTextDecoderNodes(
     dtype: embTs[0]?.dtype || null,
     is_expandable: true,
     default_detail_level: 1,
-    description: 'Maps discrete input token IDs to dense hidden vectors.',
+    description: 'Maps discrete input token IDs or patches to dense hidden vectors.',
     evidence: embTs[0]?.name || (isGpt2 ? 'transformer.wte.weight' : isBloom ? 'word_embeddings.weight' : 'model.embed_tokens.weight'),
   }
+  const embNode = prefix ? scopeNode(embNodeRaw, prefix, comp) : embNodeRaw
 
   let posEmbNode: SemanticNode | undefined
   if (spec.positional === 'learned') {
@@ -1409,13 +1616,13 @@ function buildTextDecoderNodes(
 
   // 2. Active Text Layer Block
   const normLabelBase = spec.norm_type === 'layernorm' ? 'LayerNorm' : 'RMSNorm'
-  const norm1Ts = findAny(idx, L, spec.delta?.streams ? 'attn_hyper' : 'input_layernorm', 'text')
-  const norm2Ts = findAny(idx, L, spec.delta?.streams ? 'mlp_hyper' : 'post_attention_layernorm', 'text')
-  const preFfnNormTs = findAny(idx, L, 'pre_feedforward_layernorm', 'text')
-  const postFfnNormTs = findAny(idx, L, 'post_feedforward_layernorm', 'text')
+  const norm1Ts = findAny(idx, L, spec.delta?.streams ? 'attn_hyper' : 'input_layernorm', comp)
+  const norm2Ts = findAny(idx, L, spec.delta?.streams ? 'mlp_hyper' : 'post_attention_layernorm', comp)
+  const preFfnNormTs = findAny(idx, L, 'pre_feedforward_layernorm', comp)
+  const postFfnNormTs = findAny(idx, L, 'post_feedforward_layernorm', comp)
 
-  const attnNode = buildTextAttentionNode(spec, idx, L)
-  const ffnNode = buildTextFfnNode(spec, idx, L)
+  const attnNode = buildTextAttentionNode(spec, idx, L, stackOpts)
+  const ffnNode = buildTextFfnNode(spec, idx, L, stackOpts)
 
   const res1Node: SemanticNode = {
     id: `layer_${L}_res1`,
@@ -1600,6 +1807,48 @@ function buildTextDecoderNodes(
     blockChildren.push(norm1, attnNode, res1Node, norm2, ffnNode, res2Node)
   }
 
+  if (isSeq2SeqDec) {
+    const crossNormTs = findAny(idx, L, 'cross_attn_norm', comp)
+    const crossAttnNode = buildSeq2SeqCrossAttentionNode(spec, idx, L, stackOpts?.tower)
+    const crossNorm = buildNormNode({
+      id: `layer_${L}_cross_norm`,
+      kind: 'norm_2',
+      label: `Cross-Attn ${normLabelBase}`,
+      sublabel: `Enc-Dec Norm [${h}]`,
+      h,
+      normType: spec.norm_type,
+      layerIndex: L,
+      component: comp,
+      ts: crossNormTs,
+      fallbackEvidence: `decoder.block.${L}.layer.1.layer_norm.weight`,
+      description: 'Normalization applied to decoder cross-attention.',
+    })
+    const resCrossNode: SemanticNode = {
+      id: `layer_${L}_res_cross`,
+      kind: 'residual_add_1',
+      label: '⊕ Residual (Cross-Attn)',
+      sublabel: 'Added to Cross-Attention output',
+      badge: 'RESIDUAL',
+      layerIndex: L,
+      component: comp,
+      shape_str: `[B, seq, ${h}]`,
+      is_expandable: false,
+      default_detail_level: 1,
+      description: 'Residual connection after cross-attention.',
+    }
+    const r1Idx = blockChildren.indexOf(res1Node)
+    const spliceAt = r1Idx >= 0 ? r1Idx + 1 : 3
+    const crossItems =
+      spec.norm_mode === 'post'
+        ? [crossAttnNode, crossNorm, resCrossNode]
+        : [crossNorm, crossAttnNode, resCrossNode]
+    blockChildren.splice(spliceAt, 0, ...crossItems)
+    blockOrderLabel =
+      spec.norm_mode === 'post'
+        ? 'SelfAttn → Norm → Res → CrossAttn → Norm → Res → FFN → Norm → Res'
+        : 'Norm → SelfAttn → Res → Norm → CrossAttn → Res → Norm → FFN → Res'
+  }
+
   const table = tableAt(spec, L)
   if (table) {
     const ts = findAny(idx, L, 'ple', 'text')
@@ -1620,46 +1869,50 @@ function buildTextDecoderNodes(
     })
   }
 
-  const isEncoder = spec.modality === 'encoder_only'
-  const layerBlockNode: SemanticNode = {
+  const isEncoder = spec.modality === 'encoder_only' || isSeq2SeqEnc
+  const layerBlockNodeRaw: SemanticNode = {
     id: `layer_${L}_block`,
     kind: 'layer_block',
-    label: `${isEncoder ? 'Encoder' : 'Transformer'} Block (Layer ${L})`,
+    label: `${isEncoder ? 'Encoder' : isSeq2SeqDec ? 'Decoder' : 'Transformer'} Block (Layer ${L})`,
     sublabel: blockOrderLabel,
     badge: 'BLOCK',
     layerIndex: L,
-    component: 'text',
+    component: comp,
     is_expandable: true,
     default_detail_level: 1,
     children: blockChildren,
   }
 
   const layersContainer: SemanticNode = {
-    id: 'layers_container',
+    id: prefix ? `${prefix}layers_container` : 'layers_container',
     kind: 'layers_container',
-    label: isEncoder ? `${spec.num_layers} × Encoder Blocks` : `${spec.num_layers} × Repeated Transformer Blocks`,
-    badge: `×${spec.num_layers}`,
-    component: 'text',
+    label: isEncoder
+      ? `${numLayersInStack} × Encoder Blocks`
+      : isSeq2SeqDec
+        ? `${numLayersInStack} × Decoder Blocks`
+        : `${numLayersInStack} × Repeated Transformer Blocks`,
+    badge: `×${numLayersInStack}`,
+    component: comp,
     is_expandable: true,
     default_detail_level: 1,
-    children: [layerBlockNode],
+    children: [prefix ? scopeNode(layerBlockNodeRaw, prefix, comp) : layerBlockNodeRaw],
     description: isEncoder
-      ? `Sequence of ${spec.num_layers} bidirectional Transformer encoder layers.`
-      : `Sequence of ${spec.num_layers} Transformer decoder layers.`,
+      ? `Sequence of ${numLayersInStack} bidirectional Transformer encoder layers.`
+      : `Sequence of ${numLayersInStack} Transformer decoder layers.`,
   }
 
   // Final Norm (optional on post-LN encoders without final_norm tensor)
-  const finTs = findAny(idx, null, 'final_norm', 'text')
+  const finTs = findAny(idx, null, 'final_norm', comp)
   const includeFinNorm = !isEncoder || finTs.length > 0 || spec.norm_mode === 'pre'
   const finNormNode = includeFinNorm
     ? buildNormNode({
-        id: 'final_norm',
+        id: prefix ? `${prefix}final_norm` : 'final_norm',
         kind: 'final_norm',
-        label: `Final ${normLabelBase}`,
+        label: isSeq2SeqEnc ? `Encoder Final ${normLabelBase}` : `Final ${normLabelBase}`,
         sublabel: `Final Output Normalization [${h}]`,
         h,
         normType: spec.norm_type,
-        component: 'text',
+        component: comp,
         ts: finTs,
         fallbackEvidence: isGpt2 ? 'transformer.ln_f.weight' : isBloom ? 'ln_f.weight' : 'model.norm.weight',
         description: isEncoder
@@ -2975,8 +3228,10 @@ export function buildSemanticTree(
   const tensors = needsAnnotate ? annotate(rawTensors) : rawTensors
   const idx = indexTensors(tensors)
 
+  const ir = buildArchitectureIR(spec, { selectedLayer, selectedVisionLayer })
+
   // 0. Universal Structural SafeTensors Graph
-  if (spec.modality === 'structural' && spec.structural) {
+  if (ir.isStructural && spec.structural) {
     return buildStructuralSemanticTree(spec)
   }
 
@@ -2999,6 +3254,72 @@ export function buildSemanticTree(
         verified_params: spec.verified_params,
         estimated_params: spec.estimated_params,
         vision: spec.vision,
+      },
+    }
+  }
+
+  // 1b. Encoder-Decoder (with optional Vision + Projector, e.g. Florence-2, T5, Chronos-Bolt)
+  if (ir.isEncoderDecoder && ir.encoderTower && ir.decoderTower) {
+    const rootChildren: SemanticNode[] = []
+    if (ir.hasVision && spec.vision) {
+      rootChildren.push(...buildVisionNodes(spec.vision, idx, selectedVisionLayer, false))
+      if (spec.projector) {
+        const projNode = buildProjectorNode(spec.projector, spec.vision, idx)
+        if (projNode) rootChildren.push(projNode)
+      }
+    }
+    const enc = buildTextDecoderNodes(spec, idx, ir.encoderTower.selectedLayer, {
+      role: 'encoder',
+      tower: ir.encoderTower,
+      idPrefix: 'enc_',
+      includeHead: false,
+    })
+    const dec = buildTextDecoderNodes(spec, idx, ir.decoderTower.selectedLayer, {
+      role: 'decoder',
+      tower: ir.decoderTower,
+      idPrefix: '',
+      includeHead: true,
+      crossOverEncoder: true,
+    })
+    rootChildren.push(enc.embNode)
+    if (enc.posEmbNode) rootChildren.push(scopeNode(enc.posEmbNode, 'enc_', 'encoder'))
+    rootChildren.push(enc.layersContainer)
+    if (enc.finNormNode) rootChildren.push(enc.finNormNode)
+    rootChildren.push(dec.embNode)
+    if (dec.posEmbNode) rootChildren.push(dec.posEmbNode)
+    rootChildren.push(dec.layersContainer)
+    if (dec.finNormNode) rootChildren.push(dec.finNormNode)
+    if (spec.encoder_decoder?.chronos) {
+      dec.lmHeadNode.label = 'Quantile Forecast Head'
+      dec.lmHeadNode.badge = 'FORECAST'
+      const cc = spec.encoder_decoder.chronos
+      dec.lmHeadNode.sublabel = `Predict ${cc.prediction_length ?? 'H'} steps × ${cc.num_quantiles ?? 'Q'} quantiles`
+    }
+    rootChildren.push(dec.lmHeadNode)
+
+    return {
+      id: 'model_root',
+      kind: 'model',
+      label: spec.name,
+      badge: spec.architecture,
+      is_causal: true,
+      is_expandable: true,
+      default_detail_level: 1,
+      children: rootChildren,
+      details: {
+        modality: 'encoder_decoder',
+        total_params: spec.total_params,
+        active_params: spec.active_params,
+        verified_params: spec.verified_params,
+        estimated_params: spec.estimated_params,
+        num_layers: spec.num_layers,
+        hidden_size: spec.hidden_size,
+        vocab_size: spec.vocab_size,
+        context_length: spec.context_length,
+        attention: spec.attention,
+        encoder_decoder: spec.encoder_decoder,
+        vision: spec.vision,
+        projector: spec.projector,
       },
     }
   }

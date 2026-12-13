@@ -2,7 +2,7 @@ import type { ModelModality, ParamSource, SpecVerificationResult } from '../engi
 
 export type GraphLevel = 0 | 1 | 2 | 3
 
-export type ModelComponent = 'vision' | 'projector' | 'text' | 'head' | 'unknown'
+export type ModelComponent = 'vision' | 'projector' | 'encoder' | 'decoder' | 'text' | 'head' | 'unknown'
 
 export type NodeKind =
   | 'embedding'

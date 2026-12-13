@@ -435,7 +435,7 @@ export default function InferenceWalkthrough({
             <h2 id="inference-title">{spec ? `Architecture Tour · ${spec.name}` : 'Architecture Tour'}</h2>
             <p>
               {spec
-                ? `${spec.modality === 'encoder_only' ? 'ENCODER-ONLY' : spec.modality.toUpperCase()} · ${fmtParams(spec.total_params)} params · ${spec.modality === 'structural' ? `${spec.structural?.componentNames.length ?? 1} components` : `${spec.num_layers} layers · H=${spec.hidden_size}`} · ${total} steps`
+                ? `${spec.modality === 'encoder_only' ? 'ENCODER-ONLY' : spec.modality === 'encoder_decoder' ? 'ENCODER-DECODER' : spec.modality.toUpperCase()} · ${fmtParams(spec.total_params)} params · ${spec.modality === 'structural' ? `${spec.structural?.componentNames.length ?? 1} components` : spec.encoder_decoder ? `${spec.encoder_decoder.encoder_layers}+${spec.encoder_decoder.decoder_layers} layers · H=${spec.hidden_size}` : `${spec.num_layers} layers · H=${spec.hidden_size}`} · ${total} steps`
                 : 'Load a model to start the tour'}
             </p>
           </div>

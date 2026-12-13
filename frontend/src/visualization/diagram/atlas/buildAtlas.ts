@@ -1,11 +1,12 @@
 import * as THREE from 'three'
 import type { ArchSpec } from '../../../engine/spec'
+import { buildArchitectureIR } from '../../../engine/ir/architectureIR'
 import type { VisionPatchGrid } from '../../../engine/semantic/flowSimulation'
 import { AtlasBuilder, GAP_X, GAP_Y, featLen, fmtNum, seqLen, type AtlasBlock, type AtlasLayout, type AtlasOptions, type AtlasSection, type ColumnState } from './core'
 import { textLayerCfg, visionLayerCfg } from './layerConfig'
 import { buildLayerStack } from './layer'
 import { resolveProjector, resolveVision } from './plugins'
-import { buildTextInput, buildTextOutput } from './sections'
+import { buildEncoderMemoryOutput, buildTextInput, buildTextOutput } from './sections'
 import { buildStructuralAtlas } from './structuralAtlas'
 import './builtins'
 
@@ -47,7 +48,11 @@ function blocksMaxX(b: AtlasBuilder, from: number, to: number): number {
 }
 
 export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout {
-  if (spec.modality === 'structural' && spec.structural) {
+  const ir = buildArchitectureIR(spec, {
+    selectedLayer: opts.selectedLayer,
+    selectedVisionLayer: opts.selectedVisionLayer,
+  })
+  if (ir.isStructural && spec.structural) {
     return buildStructuralAtlas(spec, opts)
   }
   const b = new AtlasBuilder()
@@ -55,8 +60,9 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
   const detailed = opts.preset >= 2
   const heroIds: string[] = []
 
-  const hasVision = Boolean(spec.vision) && (spec.modality === 'vision' || spec.modality === 'vlm')
+  const hasVision = ir.hasVision && Boolean(spec.vision)
   let projOut: AtlasBlock | null = null
+  let encOut: AtlasBlock | null = null
   let imageTokens = 0
   let columnLabels: string[] = tokens.map(t => t.text)
   let columnTokenIds: number[] = tokens.map(t => t.tokenId)
@@ -108,11 +114,41 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
     if (spec.modality === 'vlm' && spec.projector && spec.fusion?.strategy !== 'cross_attention') {
       imageTokens = Math.max(1, grid.mergedTokens || 1)
     }
-    if (spec.modality === 'vlm' && spec.projector) {
+    if (spec.projector) {
       const pjStart = b.blocks.length
       const pj = resolveProjector(spec).build(st, spec, grid, Tv, vout.bottom - GAP_Y, vout.post)
       b.section('projector', 'Projector', 'image features -> text space', b.blocks.slice(pjStart).map(x => x.id), '#a22e66')
       projOut = pj.out
+    }
+  }
+
+  if (ir.isEncoderDecoder && ir.encoderTower) {
+    const Te = tokens.length
+    const stEnc: ColumnState = { b, WT: seqLen(Te), tokenLabels: columnLabels, stream: 'text', sectionPrefix: 'enc', word: 'Encoder layer' }
+    const startEncBlock = b.blocks.length
+    const startEncArrow = b.arrows.length
+    const startEncText = b.texts.length
+    const startEncStream = b.streams.length
+    const einStart = b.blocks.length
+    const ein = buildTextInput(stEnc, spec, tokens, tokens.map(() => 1), Te, 0, 0, 'enc_')
+    b.section('enc_input', 'Encoder input', `${Te} source tokens · ${Te} × ${fmtNum(ir.encoderTower.hiddenSize)}`, b.blocks.slice(einStart).map(x => x.id), '#0f766e')
+    const encNL = Math.max(1, ir.encoderTower.layers)
+    const encSel = ir.encoderTower.selectedLayer
+    const encCfgFor = (l: number) => textLayerCfg(spec, Te, l, opts, 0, ir.encoderTower!)
+    const encStack = buildLayerStack(stEnc, encNL, encSel, ein.bottom - GAP_Y, ein.res0, detailed, encCfgFor, null)
+    const eoutStart = b.blocks.length
+    const eout = buildEncoderMemoryOutput(stEnc, spec, Te, encStack.bottom - 1, encStack.residOut)
+    b.section('enc_output', 'Encoder memory', `K_enc, V_enc -> cross-attention`, b.blocks.slice(eoutStart).map(x => x.id), '#0f766e')
+    encOut = eout.out
+    if (hasVision && startEncBlock > 0) {
+      const prevMaxX = blocksMaxX(b, 0, startEncBlock)
+      const curMinX = blocksMinX(b, startEncBlock, b.blocks.length)
+      const dx = prevMaxX - curMinX + 34
+      const dy = (projOut?.y ?? 0) - ein.res0.y
+      shiftBlocks(b, startEncBlock, startEncArrow, startEncText, startEncStream, dx, dy)
+      if (projOut) {
+        b.arrow('a_proj_enc', [projOut.x + projOut.dx / 2 + 0.3, projOut.y], [ein.res0.x - ein.res0.dx / 2 - 2, ein.res0.y], '#c24a84', ['projector_merger', 'mm_fusion'], 1.4)
+      }
     }
   }
 
@@ -133,16 +169,18 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
     const tin = buildTextInput(st, spec, tiles, spans, T, 0, imageTokens)
     b.section('text_input', 'Token embedding', `${T} tokens · ${T} × ${fmtNum(spec.hidden_size)}`, b.blocks.slice(tinStart).map(x => x.id), '#17714f')
     heroIds.push('tokens_row', 'token_ids', 'w_embed', 'resid0')
-    const nL = Math.max(1, spec.num_layers)
+    const nL = Math.max(1, ir.decoderTower?.layers ?? spec.num_layers)
     const sel = Math.max(0, Math.min(nL - 1, opts.selectedLayer))
-    const cfgFor = (l: number) => textLayerCfg(spec, T, l, opts, imageTokens)
+    const cfgFor = (l: number) => textLayerCfg(spec, T, l, opts, imageTokens, ir.primaryTextTower ?? undefined)
     const stack = buildLayerStack(st, nL, sel, tin.bottom - GAP_Y, tin.res0, detailed, cfgFor, null)
     if (spec.modality !== 'vlm') heroIds.push(...stack.openedIds.slice(0, 18))
     const toutStart = b.blocks.length
     buildTextOutput(st, spec, T, stack.bottom - 1, stack.residOut, opts.predictions ?? [])
     const textOutSub =
       spec.modality !== 'encoder_only'
-        ? `${fmtNum(spec.vocab_size ?? 0)} vocabulary logits`
+        ? spec.encoder_decoder?.chronos
+          ? `quantile forecast output`
+          : `${fmtNum(spec.vocab_size ?? 0)} vocabulary logits`
         : spec.encoder_head_type === 'masked_lm'
           ? `${fmtNum(spec.vocab_size ?? 0)} masked LM logits`
           : spec.encoder_head_type === 'classifier'
@@ -153,29 +191,36 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
             : `${T} × ${fmtNum(spec.hidden_size)} contextual embeddings`
     b.section('text_output', 'Output head', textOutSub, b.blocks.slice(toutStart).map(x => x.id), '#9a5a0b')
 
-    if (hasVision && projOut) {
-      // Place the text column to the right of the vision column, starting where the projector ends.
-      const visMaxX = blocksMaxX(b, 0, startBlock)
+    const leftOut = encOut ?? (hasVision ? projOut : null)
+    if (leftOut && startBlock > 0) {
+      const leftMaxX = blocksMaxX(b, 0, startBlock)
       const textMinX = blocksMinX(b, startBlock, b.blocks.length)
-      const dx = visMaxX - textMinX + 26
-      const dy = projOut.y - (b.blockById.get('resid0')!.y)
+      const dx = leftMaxX - textMinX + 34
+      const dy = leftOut.y - (b.blockById.get('resid0')!.y)
       shiftBlocks(b, startBlock, startArrow, startText, startStream, dx, dy)
       const r0 = b.blockById.get('resid0')!
-      b.flow('mm_fusion', 'add', [{ dst: r0.id, a: projOut.id, b: 'token_ids' }])
-      b.flow('cross_attention', 'map', [{ dst: r0.id, a: projOut.id }])
-      b.arrow('a_proj_text', [projOut.x + projOut.dx / 2 + 0.3, projOut.y], [r0.x - r0.dx / 2 - featLen(spec.vocab_size ?? 32000) - GAP_X - 1.2, projOut.y], '#c24a84', ['mm_fusion', 'cross_attention', 'projector_merger'], 1.4)
+      b.flow('mm_fusion', 'add', [{ dst: r0.id, a: leftOut.id, b: 'token_ids' }])
+      b.flow('cross_attention', 'map', [{ dst: r0.id, a: leftOut.id }])
+      b.arrow(
+        'a_proj_text',
+        [leftOut.x + leftOut.dx / 2 + 0.3, leftOut.y],
+        [r0.x - r0.dx / 2 - featLen(spec.vocab_size ?? 32000) - GAP_X - 1.2, leftOut.y],
+        encOut ? '#0f766e' : '#c24a84',
+        ['mm_fusion', 'cross_attention', 'projector_merger'],
+        1.4
+      )
       b.text({
         id: 'fusion_note',
-        text: 'image tokens join the text sequence',
-        x: projOut.x + projOut.dx / 2 + 2,
-        y: projOut.y + 2.2,
+        text: encOut ? 'encoder K_enc, V_enc -> decoder cross-attn' : 'image tokens join the text sequence',
+        x: leftOut.x + leftOut.dx / 2 + 2,
+        y: leftOut.y + 2.2,
         z: 0.6,
         size: 1.1,
         weight: 650,
-        color: '#a22e66',
+        color: encOut ? '#0f766e' : '#a22e66',
         stages: ['mm_fusion', 'cross_attention'],
       })
-      heroIds.push('p_out', 'w_proj')
+      heroIds.push(leftOut.id)
     }
   }
 

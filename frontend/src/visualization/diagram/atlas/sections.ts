@@ -14,6 +14,7 @@ export function buildTextInput(
   T: number,
   top: number,
   imageTokens: number,
+  idPrefix = '',
 ) {
   const { b, WT } = st
   const H = spec.hidden_size
@@ -22,8 +23,8 @@ export function buildTextInput(
   const textOnly = tokens.slice(imageTokens > 0 ? 1 : 0)
   sectionHeader(
     b,
-    'emb_hdr',
-    'Input and embedding',
+    `${idPrefix}emb_hdr`,
+    idPrefix ? 'Encoder input and embedding' : 'Input and embedding',
     imageTokens > 0
       ? `${imageTokens} image tokens + "${textOnly.map(t => t.text).join('')}" (${textOnly.length} text tokens) -> ${T} vectors of ${fmtNum(H)}`
       : `"${tokens.map(t => t.text).join('')}" -> ${T} tokens -> ${T} vectors of ${fmtNum(H)} numbers`,
@@ -32,9 +33,9 @@ export function buildTextInput(
     ['input_tokens', 'embed_tokens'],
   )
   const tiles = b.mk({
-    id: 'tokens_row',
-    name: 'Input tokens',
-    desc: 'The prompt split into sub-word tokens. Each column of every tensor below belongs to one of these tokens.',
+    id: `${idPrefix}tokens_row`,
+    name: idPrefix ? 'Encoder tokens' : 'Input tokens',
+    desc: 'Tokens processed into sequence vectors.',
     role: 'io',
     render: 'tokens',
     xc: 0,
@@ -50,7 +51,7 @@ export function buildTextInput(
     label: null,
   })
   const ids = b.mk({
-    id: 'token_ids',
+    id: `${idPrefix}token_ids`,
     name: 'Token IDs',
     desc: `Each token is replaced by its integer index in the ${fmtNum(V)}-entry vocabulary.`,
     role: 'io',
@@ -67,7 +68,7 @@ export function buildTextInput(
   })
   const yE = ids.y - ids.dy / 2 - GAP_Y
   const we = b.mk({
-    id: 'w_embed',
+    id: `${idPrefix}w_embed`,
     name: 'Token embedding W_E',
     desc: `A learned table with one ${fmtNum(H)}-dim row per vocabulary entry (${fmtNum(V)} rows). Looking up a token ID copies its row.`,
     role: 'weight',
@@ -82,8 +83,8 @@ export function buildTextInput(
     stream: 'text',
   })
   const res0 = b.mk({
-    id: 'resid0',
-    name: 'Input embeddings X0',
+    id: `${idPrefix}resid0`,
+    name: idPrefix ? 'Encoder embeddings X0' : 'Input embeddings X0',
     desc: 'One column per token: the token\u2019s embedding vector. This tensor is the start of the residual stream that runs through every layer.',
     role: 'act',
     xc: 0,
@@ -100,11 +101,11 @@ export function buildTextInput(
   b.flow('input_tokens', 'focus', [], [tiles.id])
   b.flow('tokenizer', 'map', [{ dst: ids.id }], [tiles.id])
   b.flow('embed_tokens', 'lookup', [{ dst: res0.id, a: ids.id, b: we.id }])
-    b.arrow('a_ids_res', [0, ids.y - ids.dy / 2 - 0.2], [0, yE + 0.4], ACT_COLOR, ['embed_tokens'])
-  b.arrow('a_we_res', [-WT / 2 - GAP_X + 0.2, yE - fH * 0.5], [-WT / 2 - 0.4, yE - fH * 0.5], WEIGHT_COLOR, ['embed_tokens'])
+  b.arrow(`${idPrefix}a_ids_res`, [0, ids.y - ids.dy / 2 - 0.2], [0, yE + 0.4], ACT_COLOR, ['embed_tokens'])
+  b.arrow(`${idPrefix}a_we_res`, [-WT / 2 - GAP_X + 0.2, yE - fH * 0.5], [-WT / 2 - 0.4, yE - fH * 0.5], WEIGHT_COLOR, ['embed_tokens'])
   if (spec.positional === 'learned') {
     const pe = b.mk({
-      id: 'w_pos',
+      id: `${idPrefix}w_pos`,
       name: 'Position embedding',
       desc: 'A learned vector per position, added so the model knows token order.',
       role: 'weight',
@@ -118,9 +119,37 @@ export function buildTextInput(
       stream: 'text',
     })
     b.flow('embed_tokens', 'lookup', [{ dst: res0.id, a: ids.id, b: pe.id }])
-    b.arrow('a_pe_res', [WT / 2 + GAP_X - 0.2, yE - fH * 0.5], [WT / 2 + 0.4, yE - fH * 0.5], WEIGHT_COLOR, ['embed_tokens'])
+    b.arrow(`${idPrefix}a_pe_res`, [WT / 2 + GAP_X - 0.2, yE - fH * 0.5], [WT / 2 + 0.4, yE - fH * 0.5], WEIGHT_COLOR, ['embed_tokens'])
   }
   return { res0, bottom: yE - fH }
+}
+
+export function buildEncoderMemoryOutput(st: ColumnState, spec: ArchSpec, T: number, top: number, residIn: AtlasBlock) {
+  const { b, WT } = st
+  const H = spec.hidden_size
+  const fH = featLen(H)
+  const normName = spec.norm_type === 'layernorm' ? 'LayerNorm' : 'RMSNorm'
+  sectionHeader(b, 'enc_out_hdr', 'Encoder memory H_enc', `K_enc, V_enc memory [${T}, ${fmtNum(H)}] -> Decoder cross-attention`, WT / 2 + 4, top + 0.4, ['final_norm', 'cross_attention'])
+  const y = top - 3.2
+  const mem = b.mk({
+    id: 'enc_memory',
+    name: `Encoder ${normName} H_enc`,
+    desc: 'Final bidirectional encoder hidden states held as static cross-attention keys and values for all decoder layers.',
+    role: 'agg',
+    xc: 0,
+    w: WT,
+    top: y,
+    h: fH,
+    cells: [T, H, 1],
+    shape: `[${T}, ${fmtNum(H)}]`,
+    dimX: `T_enc = ${T}`,
+    dimY: `C = ${fmtNum(H)}`,
+    tokenAxis: 'x',
+    stream: 'text',
+  })
+  b.flow('final_norm', 'map', [{ dst: mem.id, a: residIn.id }])
+  b.arrow('a_enc_res_mem', [0, y + 0.4], [0, y + GAP_Y], ACT_COLOR, ['final_norm'])
+  return { out: mem, bottom: y - fH }
 }
 
 export function buildTextOutput(st: ColumnState, spec: ArchSpec, T: number, top: number, residIn: AtlasBlock, predictions: FlowPrediction[]) {
