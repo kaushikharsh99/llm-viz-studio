@@ -6,17 +6,62 @@
     "priority": "P1",
     "status": "supported",
     "usesNativeTransformerRenderer": true,
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
     "modelTypes": [
-      "llama", "qwen2", "qwen2_5", "qwen3", "gemma2", "gemma3_text", "olmo2", "olmo3", "smollm3",
-      "mistral", "phi3", "phi4", "bloom", "gpt2", "opt",
-      "gpt_neo", "gpt_neox_japanese", "gpt_bigcode", "openai-gpt", "ctrl", "xglm",
-      "mpt", "persimmon", "stablelm", "starcoder2", "biogpt", "gpt-sw3", "cpmant",
-      "glm4", "arcee", "cohere2", "helium", "internlm3", "exaone", "exaone4",
-      "ernie4_5", "hunyuan_v1_dense", "seed_oss", "apertus", "ministral", "ministral3",
-      "jais2", "iquestcoder", "vaultgemma", "gemma3n_text", "cwm", "nanochat",
-      "granite_swa", "solar_open"
+      "llama",
+      "qwen2",
+      "qwen2_5",
+      "qwen3",
+      "gemma2",
+      "gemma3_text",
+      "olmo2",
+      "olmo3",
+      "smollm3",
+      "mistral",
+      "phi3",
+      "phi4",
+      "bloom",
+      "gpt2",
+      "opt",
+      "gpt_neo",
+      "gpt_neox_japanese",
+      "gpt_bigcode",
+      "openai-gpt",
+      "ctrl",
+      "xglm",
+      "mpt",
+      "persimmon",
+      "stablelm",
+      "starcoder2",
+      "biogpt",
+      "gpt-sw3",
+      "cpmant",
+      "glm4",
+      "arcee",
+      "cohere2",
+      "helium",
+      "internlm3",
+      "exaone",
+      "exaone4",
+      "ernie4_5",
+      "hunyuan_v1_dense",
+      "seed_oss",
+      "apertus",
+      "ministral",
+      "ministral3",
+      "jais2",
+      "iquestcoder",
+      "vaultgemma",
+      "gemma3n_text",
+      "cwm",
+      "nanochat",
+      "granite_swa",
+      "solar_open"
     ]
   },
   {
@@ -26,9 +71,20 @@
     "priority": "P1",
     "status": "supported",
     "usesNativeTransformerRenderer": true,
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["falcon", "gpt_neox", "gptj", "codegen", "phi", "cohere"]
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "falcon",
+      "gpt_neox",
+      "gptj",
+      "codegen",
+      "phi",
+      "cohere"
+    ]
   },
   {
     "id": "text.causal_moe",
@@ -37,17 +93,53 @@
     "priority": "P1",
     "status": "supported",
     "usesNativeTransformerRenderer": true,
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": [
-      "qwen3_moe", "mixtral", "glm4_moe", "gpt_oss", "minicpm5_moe", "dbrx", "arctic",
-      "qwen2_moe", "olmoe", "flex_olmo", "granitemoe", "granitemoeshared", "phimoe",
-      "ernie4_5_moe", "hunyuan_v1_moe", "hy_v3", "hy_v4", "dots1", "exaone_moe",
-      "minimax_m2", "longcat_flash", "mimo_v2_flash", "param2moe", "glm4_moe_lite",
-      "step3p5", "afmoe", "laguna", "ergo", "flint", "kolibri1", "mellum", "zaya",
-      "cohere2_moe", "doge"
+    "generativeParadigms": [
+      "generative.autoregressive"
     ],
-    "configKeys": ["num_local_experts", "num_experts", "n_routed_experts"]
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "qwen3_moe",
+      "mixtral",
+      "glm4_moe",
+      "gpt_oss",
+      "minicpm5_moe",
+      "dbrx",
+      "arctic",
+      "qwen2_moe",
+      "olmoe",
+      "flex_olmo",
+      "granitemoe",
+      "granitemoeshared",
+      "phimoe",
+      "ernie4_5_moe",
+      "hunyuan_v1_moe",
+      "hy_v3",
+      "hy_v4",
+      "dots1",
+      "exaone_moe",
+      "minimax_m2",
+      "longcat_flash",
+      "mimo_v2_flash",
+      "param2moe",
+      "glm4_moe_lite",
+      "step3p5",
+      "afmoe",
+      "laguna",
+      "ergo",
+      "flint",
+      "kolibri1",
+      "mellum",
+      "zaya",
+      "cohere2_moe",
+      "doge"
+    ],
+    "configKeys": [
+      "num_local_experts",
+      "num_experts",
+      "n_routed_experts"
+    ]
   },
   {
     "id": "text.causal_mla",
@@ -56,10 +148,24 @@
     "priority": "P1",
     "status": "supported",
     "usesNativeTransformerRenderer": true,
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["deepseek_v2", "deepseek_v3", "minicpm3", "sarvam_mla", "axk1", "youtu"],
-    "configKeys": ["kv_lora_rank", "qk_nope_head_dim"]
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "deepseek_v2",
+      "deepseek_v3",
+      "minicpm3",
+      "sarvam_mla",
+      "axk1",
+      "youtu"
+    ],
+    "configKeys": [
+      "kv_lora_rank",
+      "qk_nope_head_dim"
+    ]
   },
   {
     "id": "text.encoder_only_postln",
@@ -68,10 +174,23 @@
     "priority": "P1",
     "status": "supported",
     "usesNativeTransformerRenderer": true,
-    "trainingObjectives": ["objective.masked_token_prediction"],
+    "trainingObjectives": [
+      "objective.masked_token_prediction"
+    ],
     "modelTypes": [
-      "bert", "roberta", "xlm-roberta", "xlm_roberta", "deberta", "deberta-v2",
-      "deberta_v2", "mpnet", "distilbert", "albert", "electra", "ernie", "camembert"
+      "bert",
+      "roberta",
+      "xlm-roberta",
+      "xlm_roberta",
+      "deberta",
+      "deberta-v2",
+      "deberta_v2",
+      "mpnet",
+      "distilbert",
+      "albert",
+      "electra",
+      "ernie",
+      "camembert"
     ]
   },
   {
@@ -81,12 +200,25 @@
     "priority": "P1",
     "status": "supported",
     "usesNativeTransformerRenderer": true,
-    "trainingObjectives": ["objective.masked_token_prediction"],
+    "trainingObjectives": [
+      "objective.masked_token_prediction"
+    ],
     "modelTypes": [
-      "modernbert", "nomic_bert", "gte",
-      "eurobert", "ultrabert", "modernbert-decoder", "jina_embeddings_v3",
-      "embedding_gemma2", "roberta-prelayernorm", "megatron-bert", "rembert",
-      "flaubert", "roc_bert", "splinter", "data2vec-text"
+      "modernbert",
+      "nomic_bert",
+      "gte",
+      "eurobert",
+      "ultrabert",
+      "modernbert-decoder",
+      "jina_embeddings_v3",
+      "embedding_gemma2",
+      "roberta-prelayernorm",
+      "megatron-bert",
+      "rembert",
+      "flaubert",
+      "roc_bert",
+      "splinter",
+      "data2vec-text"
     ]
   },
   {
@@ -96,13 +228,33 @@
     "priority": "P1",
     "status": "supported",
     "usesNativeTransformerRenderer": true,
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.span_corruption"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.span_corruption"
+    ],
     "modelTypes": [
-      "t5", "mt5", "umt5", "bart", "mbart",
-      "pegasus", "pegasus_x", "bigbird_pegasus", "led", "longt5", "prophetnet",
-      "plbart", "mvp", "blenderbot", "blenderbot-small", "marian", "m2m_100",
-      "fsmt", "bert-generation", "seamless_m4t_v2"
+      "t5",
+      "mt5",
+      "umt5",
+      "bart",
+      "mbart",
+      "pegasus",
+      "pegasus_x",
+      "bigbird_pegasus",
+      "led",
+      "longt5",
+      "prophetnet",
+      "plbart",
+      "mvp",
+      "blenderbot",
+      "blenderbot-small",
+      "marian",
+      "m2m_100",
+      "fsmt",
+      "bert-generation",
+      "seamless_m4t_v2"
     ]
   },
   {
@@ -112,10 +264,20 @@
     "priority": "P1",
     "status": "supported",
     "usesNativeTransformerRenderer": true,
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["deepseek_v32", "deepseek_v4"],
-    "configKeys": ["index_topk", "index_head_dim"]
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "deepseek_v32",
+      "deepseek_v4"
+    ],
+    "configKeys": [
+      "index_topk",
+      "index_head_dim"
+    ]
   },
   {
     "id": "text.hybrid_linear_attention",
@@ -124,10 +286,26 @@
     "priority": "P1",
     "status": "supported",
     "usesNativeTransformerRenderer": true,
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["qwen3_5", "qwen3_5_text", "qwen4_moe", "qwen4_moe_text", "qwen3_next", "kimi_linear", "olmo_hybrid", "lara_mini"],
-    "configKeys": ["linear_conv_kernel_dim", "linear_num_value_heads"]
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "qwen3_5",
+      "qwen3_5_text",
+      "qwen4_moe",
+      "qwen4_moe_text",
+      "qwen3_next",
+      "kimi_linear",
+      "olmo_hybrid",
+      "lara_mini"
+    ],
+    "configKeys": [
+      "linear_conv_kernel_dim",
+      "linear_num_value_heads"
+    ]
   },
   {
     "id": "text.pure_ssm_mamba",
@@ -135,54 +313,112 @@
     "title": "Selective State-Space Sequence Model (Mamba / Mamba-2 / Hyena)",
     "priority": "P3",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["mamba", "mamba2", "falcon_mamba", "striped_hyena"],
-    "architectures": ["MambaForCausalLM", "Mamba2ForCausalLM", "FalconMambaForCausalLM", "StripedHyenaForCausalLM"],
-    "configKeys": ["state_size", "conv_kernel"],
-    "tensorPatterns": ["mixer\\.A_log", "mixer\\.dt_proj", "mixer\\.in_proj", "mixer\\.conv1d"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["mamba", "falcon-mamba", "stripedhyena"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "mamba",
+      "mamba2",
+      "falcon_mamba",
+      "striped_hyena"
+    ],
+    "architectures": [
+      "MambaForCausalLM",
+      "Mamba2ForCausalLM",
+      "FalconMambaForCausalLM",
+      "StripedHyenaForCausalLM"
+    ],
+    "configKeys": [
+      "state_size",
+      "conv_kernel"
+    ],
+    "tensorPatterns": [
+      "mixer\\.A_log",
+      "mixer\\.dt_proj",
+      "mixer\\.in_proj",
+      "mixer\\.conv1d"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "mamba",
+      "falcon-mamba",
+      "stripedhyena"
+    ],
     "stages": [
       {
         "id": "ssm_embed",
-        "label": "Token Embedding & Zero-Position Stream",
-        "badge": "NO-POS EMBED",
+        "label": "Token Embedding & Pre-RMSNorm",
+        "badge": "SSM EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D]",
-        "formula": "h_0 = E_tok[x_{1:L}]",
-        "summary": "Maps vocabulary tokens into continuous model width; sequence order is encoded implicitly by causal 1D convolutions and recurrent state scans.",
-        "subModules": ["Vocab Token Embedding", "Pre-RMSNorm Residual Stream"],
-        "tensorPatterns": ["embeddings"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "X_0 = RMSNorm(Embed_tokens[ids])",
+        "summary": "Maps token IDs to continuous embeddings without explicit additive positional vectors; sequence order arises from causal convolution and recurrent scan decay.",
+        "subModules": [
+          "Vocab Embedding Table",
+          "Pre-Scan RMSNorm"
+        ],
+        "tensorPatterns": [
+          "embeddings",
+          "embed_tokens"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "ssm_scan",
-        "label": "Selective SSM (Conv1d + Hardware Parallel Scan)",
-        "badge": "O(N) SSM SCAN",
+        "label": "Selective State-Space Scan Block (Mamba / Mamba-2)",
+        "badge": "SELECTIVE SSM",
         "opKind": "ssm",
+        "componentKind": "ssm_scan",
         "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 48,
-        "shapeExpr": "[B, L, E*D] + State [B, D_in, N]",
-        "formula": "h_t = A_bar(dt_t) * h_{t-1} + B_bar(x_t) * x_t; y_t = C(x_t) h_t + D * x_t",
-        "summary": "Projects tokens through gated parallel linear branches with causal depthwise Conv1d and input-dependent discretized A_bar, B_bar, C selective state scans.",
-        "subModules": ["In-Proj Split (x, z gate)", "Causal Depthwise Conv1d + SiLU", "Input-Dependent Delta/B/C Scan", "D Skip & Out-Proj"],
-        "tensorPatterns": ["mixer\\.A_log", "mixer\\.D", "mixer\\.dt_proj", "mixer\\.x_proj", "mixer\\.out_proj"],
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "h_t = exp(Delta_t * A) * h_{t-1} + Delta_t * B_t * x_t; y_t = C_t * h_t",
+        "summary": "Splits input into data & gate branches, applies short Conv1D, computes input-dependent discretization (Delta, B, C), and scans O(N) recurrent state without KV cache.",
+        "subModules": [
+          "Linear In-Proj Split (x, z)",
+          "Causal Depthwise Conv1D (k=4)",
+          "Discretizer & Recurrent Scan h_t",
+          "SiLU Gate Output Projection"
+        ],
+        "tensorPatterns": [
+          "in_proj",
+          "conv1d",
+          "A_log",
+          "dt_proj",
+          "out_proj"
+        ],
         "previewKind": "sliding_window",
-        "edgesFrom": ["ssm_embed"]
+        "edgesFrom": [
+          "ssm_embed"
+        ]
       },
       {
         "id": "ssm_head",
-        "label": "Final RMSNorm & Tied LM Head",
+        "label": "Final RMSNorm & LM Logits Head",
         "badge": "LM HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
         "formula": "logits = W_lm * RMSNorm(h_L)",
-        "summary": "Decodes constant-memory recurrent state trajectories back into next-token vocabulary logits.",
-        "subModules": ["Final RMSNorm", "LM Vocabulary Head"],
-        "tensorPatterns": ["norm_f", "lm_head"],
+        "summary": "Applies final RMSNorm and projects linear-scan representations to next-token vocabulary logits.",
+        "subModules": [
+          "Final RMSNorm",
+          "Unembedding Head"
+        ],
+        "tensorPatterns": [
+          "norm_f",
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["ssm_scan"]
+        "edgesFrom": [
+          "ssm_scan"
+        ]
       }
     ]
   },
@@ -192,72 +428,148 @@
     "title": "Scheduled Hybrid SSM + Attention + MoE (Jamba / Nemotron-H / Falcon-H1)",
     "priority": "P3",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["jamba", "zamba", "zamba2", "bamba", "falcon_h1", "nemotron_h", "granitemoehybrid", "bailing_hybrid"],
-    "architectures": ["JambaForCausalLM", "Zamba2ForCausalLM", "BambaForCausalLM", "FalconH1ForCausalLM", "NemotronHForCausalLM", "GraniteMoeHybridForCausalLM"],
-    "configKeys": ["hybrid_override_pattern", "attn_layer_offset"],
-    "tensorPatterns": ["mamba", "self_attn", "feed_forward\\.router"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["jamba", "zamba", "bamba", "nemotron-h", "falcon-h1"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "jamba",
+      "zamba",
+      "zamba2",
+      "bamba",
+      "falcon_h1",
+      "nemotron_h",
+      "granitemoehybrid",
+      "bailing_hybrid"
+    ],
+    "architectures": [
+      "JambaForCausalLM",
+      "Zamba2ForCausalLM",
+      "BambaForCausalLM",
+      "FalconH1ForCausalLM",
+      "NemotronHForCausalLM",
+      "GraniteMoeHybridForCausalLM"
+    ],
+    "configKeys": [
+      "hybrid_override_pattern",
+      "attn_layer_offset"
+    ],
+    "tensorPatterns": [
+      "mamba",
+      "self_attn",
+      "feed_forward\\.router"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "jamba",
+      "zamba",
+      "bamba",
+      "nemotron-h",
+      "falcon-h1"
+    ],
     "stages": [
       {
         "id": "hyb_embed",
-        "label": "Token Embedding + Hybrid Pattern Scheduler",
-        "badge": "HYBRID SCHED",
+        "label": "Token Embedding & Hybrid Layer Schedule",
+        "badge": "HYBRID EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D]",
-        "formula": "Z_0 = E[x]; layer_schedule = M^k -> A -> MoE",
-        "summary": "Embeds input tokens and dispatches layers across heterogeneous Mamba-2 SSM, GQA Attention, and Dense/MoE ratios.",
-        "subModules": ["Token Embedding Table", "Heterogeneous Layer Pattern Router"],
-        "tensorPatterns": ["embed_tokens"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "H_0 = E[x_ids]; layer_types[l] in {mamba, attention}",
+        "summary": "Maps input sequence IDs into the residual stream configured with per-layer hybrid schedules.",
+        "subModules": [
+          "Vocab Embedding Table",
+          "Hybrid Schedule Router"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "hyb_mamba",
-        "label": "Majority Linear-Cost Mamba SSM Layers",
-        "badge": "MAMBA SSM",
+        "label": "Mamba-2 SSM Backbone Layers",
+        "badge": "SSM STREAM",
         "column": "left",
         "opKind": "ssm",
+        "componentKind": "ssm_scan",
         "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 24,
-        "shapeExpr": "[B, L, D] / State [B, D, N]",
+        "defaultRepeatCount": 20,
+        "shapeExpr": "[B, L, D_enc]",
         "formula": "h_ssm = OutProj(Scan(Conv1d(x), A_bar, B_bar, C) * SiLU(z))",
-        "summary": "Handles long-context compression and high-throughput sequential memory at O(1) KV cost per token.",
-        "subModules": ["Selective State Scan", "Conv1d Local Mixing", "RMSNorm Pre-Gate"],
-        "tensorPatterns": ["mamba", "ssm"],
+        "summary": "Handles majority of depth via O(N) Mamba selective scans to compress arbitrarily long context at O(1) KV memory.",
+        "subModules": [
+          "In-Proj Split",
+          "Causal Conv1D",
+          "Selective SSM Scan",
+          "Gate Residual"
+        ],
+        "tensorPatterns": [
+          "mamba",
+          "ssm",
+          "A_log"
+        ],
         "previewKind": "sliding_window",
-        "edgesFrom": ["hyb_embed"]
+        "edgesFrom": [
+          "hyb_embed"
+        ]
       },
       {
         "id": "hyb_attn",
-        "label": "Interleaved Sparse GQA Attention Layers (1:7 / Parallel)",
-        "badge": "PERIODIC GQA",
+        "label": "Periodic GQA Attention Layers",
+        "badge": "GQA RECALL",
         "column": "right",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, L, D]",
-        "formula": "h_attn = O_proj(GQA(Q_K_RoPE(h)))",
-        "summary": "Injects exact token recall and in-context retrieval via periodic full GQA layers or parallel Attention+SSM fusion (Falcon-H1).",
-        "subModules": ["Grouped-Query Self-Attention", "SwiGLU / Top-K Sparse MoE MLP"],
-        "tensorPatterns": ["self_attn", "feed_forward", "moe"],
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "h_attn = O_proj(GQA(RoPE(Q), RoPE(K), V))",
+        "summary": "Injects periodic full Grouped-Query Attention layers (e.g., 1:7 ratio or parallel Falcon-H1) for exact associative copy recall.",
+        "subModules": [
+          "Pre-Norm",
+          "GQA QKV + RoPE",
+          "Causal Softmax Attn",
+          "Hybrid FFN / MoE"
+        ],
+        "tensorPatterns": [
+          "self_attn",
+          "q_proj",
+          "k_proj"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["hyb_embed"]
+        "edgesFrom": [
+          "hyb_embed"
+        ]
       },
       {
         "id": "hyb_head",
-        "label": "Merged Hybrid Stream & LM Vocabulary Head",
-        "badge": "HYBRID LM HEAD",
+        "label": "Merged Residual Stream & LM Head",
+        "badge": "LM HEAD",
         "column": "center",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
         "formula": "logits = W_lm * RMSNorm(h_merged)",
-        "summary": "Combines SSM and attention residual trajectories and projects final normalized states to logits.",
-        "subModules": ["Final RMSNorm", "LM Projection Linear"],
-        "tensorPatterns": ["norm", "lm_head"],
+        "summary": "Merges SSM and periodic attention streams and projects final normalized states into vocabulary predictions.",
+        "subModules": [
+          "Final RMSNorm",
+          "LM Linear Head",
+          "Next-Token Distribution"
+        ],
+        "tensorPatterns": [
+          "norm",
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["hyb_mamba", "hyb_attn"]
+        "edgesFrom": [
+          "hyb_mamba",
+          "hyb_attn"
+        ]
       }
     ]
   },
@@ -267,53 +579,130 @@
     "title": "Linear RNN & Matrix Memory LM (RWKV-7 / xLSTM / RecurrentGemma)",
     "priority": "P3",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["rwkv", "rwkv7", "xlstm", "recurrent_gemma"],
-    "architectures": ["RwkvForCausalLM", "Rwkv7ForCausalLM", "RecurrentGemmaForCausalLM", "xLSTMForCausalLM"],
-    "tensorPatterns": ["time_decay", "time_mix", "rg_lru", "mlstm"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["rwkv", "xlstm", "recurrentgemma"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "rwkv",
+      "rwkv7",
+      "xlstm",
+      "recurrent_gemma"
+    ],
+    "architectures": [
+      "RwkvForCausalLM",
+      "Rwkv7ForCausalLM",
+      "RecurrentGemmaForCausalLM",
+      "xLSTMForCausalLM"
+    ],
+    "tensorPatterns": [
+      "time_decay",
+      "time_mix",
+      "rg_lru",
+      "mlstm"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "rwkv",
+      "xlstm",
+      "recurrentgemma"
+    ],
     "stages": [
       {
         "id": "rnn_in",
-        "label": "Token Embedding + Token-Shift / Conv1d Stem",
+        "label": "Token Embedding + Token-Shift Mix",
         "badge": "TOKEN SHIFT",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D]",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
         "formula": "x_mix = mu * x_t + (1 - mu) * x_{t-1}",
-        "summary": "Linearly interpolates current and previous token states (RWKV token shift) or 1D temporal conv before recurrent cells.",
-        "subModules": ["Vocab Token Embed", "Token-Shift Time-Mix Interpolation"],
-        "tensorPatterns": ["embeddings", "conv_1d"],
+        "summary": "Embeds tokens and blends adjacent timestep vectors (RWKV token shift or causal Conv1D stem) prior to linear recurrence.",
+        "subModules": [
+          "Vocab Token Embed",
+          "Token-Shift Interpolation"
+        ],
+        "tensorPatterns": [
+          "embeddings",
+          "time_mix"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "rnn_cell",
-        "label": "WKV / RG-LRU / mLSTM Constant-Memory Recurrent Cell",
-        "badge": "LINEAR RNN CELL",
+        "label": "WKV / RG-LRU / mLSTM Matrix State Cell",
+        "badge": "MATRIX RNN",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 24,
-        "shapeExpr": "[B, L, D] + Matrix State [B, H, d, d]",
-        "formula": "S_t = Decay_t * S_{t-1} + v_t k_t^T; y_t = GroupNorm(q_t^T S_t)",
-        "summary": "Updates fixed-size vector or matrix key-value recurrent states using exponential forget gates, Generalized Delta Rules (RWKV-7), or Griffin RG-LRU.",
-        "subModules": ["Recurrent Decay & Input Gates", "WKV / mLSTM Matrix State Update", "Channel-Mix Squared-ReLU / GeGLU"],
-        "tensorPatterns": ["attention\\.time_decay", "rg_lru", "mlstm", "channel_mix"],
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "S_t = Decay_t * S_{t-1} + v_t * k_t^T; y_t = GroupNorm(q_t^T * S_t)",
+        "summary": "Updates fixed-size exponential-decay vector/matrix key-value memory via RWKV-7 Generalized Delta Rule, mLSTM, or RG-LRU.",
+        "subModules": [
+          "Decay & Receptance Proj",
+          "Matrix State S_t Update",
+          "GroupNorm Output Gate"
+        ],
+        "tensorPatterns": [
+          "time_decay",
+          "rg_lru",
+          "mlstm"
+        ],
         "previewKind": "sliding_window",
-        "edgesFrom": ["rnn_in"]
+        "edgesFrom": [
+          "rnn_in"
+        ]
+      },
+      {
+        "id": "rnn_ffn",
+        "label": "Channel-Mix / GeGLU Feed-Forward Stack",
+        "badge": "CHANNEL MIX",
+        "opKind": "mlp",
+        "componentKind": "attention_block",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "y = h + W_out * (SquaredReLU / GeGLU)(W_in * Norm(h))",
+        "summary": "Per-token non-linear channel mixing expanding hidden width before residual addition.",
+        "subModules": [
+          "Pre-FFN Norm",
+          "Channel-Mix FFN",
+          "Residual Merge"
+        ],
+        "tensorPatterns": [
+          "channel_mix",
+          "mlp"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "rnn_cell"
+        ]
       },
       {
         "id": "rnn_head",
-        "label": "Final LayerNorm & Logits Projection",
+        "label": "Final Norm & Vocabulary Logits",
         "badge": "LM HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
-        "formula": "logits = W_lm * Norm(h_L)",
-        "summary": "Generates next-token probabilities in O(1) inference time per step.",
-        "subModules": ["Final Norm", "Vocabulary Linear Projection"],
-        "tensorPatterns": ["head", "lm_head"],
+        "formula": "logits = W_lm * LayerNorm(h_L)",
+        "summary": "Produces next-token logits with constant memory footprint regardless of sequence length.",
+        "subModules": [
+          "Final Norm",
+          "Vocabulary Linear Head"
+        ],
+        "tensorPatterns": [
+          "head",
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["rnn_cell"]
+        "edgesFrom": [
+          "rnn_ffn"
+        ]
       }
     ]
   },
@@ -323,53 +712,124 @@
     "title": "Short-Convolution + GQA Hybrid LM (LFM2 / LFM2-MoE / LFM3)",
     "priority": "P3",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["lfm2", "lfm2_moe", "lfm3"],
-    "architectures": ["Lfm2ForCausalLM", "Lfm2MoeForCausalLM", "Lfm3ForCausalLM"],
-    "tensorPatterns": ["conv\\.in_proj", "short_conv", "self_attn"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["lfm2", "lfm3", "liquid"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "lfm2",
+      "lfm2_moe",
+      "lfm3"
+    ],
+    "architectures": [
+      "Lfm2ForCausalLM",
+      "Lfm2MoeForCausalLM",
+      "Lfm3ForCausalLM"
+    ],
+    "tensorPatterns": [
+      "conv\\.in_proj",
+      "short_conv",
+      "self_attn"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "lfm2",
+      "lfm3",
+      "liquid"
+    ],
     "stages": [
       {
         "id": "lfm_emb",
-        "label": "Token Embedding + Hybrid Block Allocator",
-        "badge": "LFM STEM",
+        "label": "Token Embedding & Block Dispatcher",
+        "badge": "LFM EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D]",
-        "formula": "Z_0 = E[x]; layer_types in {conv, full_attention}",
-        "summary": "Embeds tokens for Liquid Foundation hybrid sequence architecture mixing multiplicative short convolutions with causal attention.",
-        "subModules": ["Token Embedding", "Layer-Type Conv/GQA Dispatcher"],
-        "tensorPatterns": ["embed_tokens"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "Z_0 = E[x_ids]",
+        "summary": "Embeds discrete tokens for Liquid Foundation edge-optimized hybrid short-conv + attention architecture.",
+        "subModules": [
+          "Token Embedding",
+          "Layer Dispatcher"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
         "previewKind": "embed"
       },
       {
-        "id": "lfm_mix",
-        "label": "Gated Double-Proj Short Conv + Interleaved GQA & MoE",
-        "badge": "SHORT-CONV + GQA",
+        "id": "lfm_conv",
+        "label": "Multiplicative Gated Short-Conv1D Stack",
+        "badge": "SHORT-CONV",
         "opKind": "conv",
+        "componentKind": "conv_pyramid",
         "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 16,
-        "shapeExpr": "[B, L, D]",
-        "formula": "y = OutProj(B * Conv1d_{k}(C * x)); periodic GQA + SwiGLU/MoE",
-        "summary": "Alternates input-gated depthwise causal short convolutions for ultra-low edge latency with sparse periodic GQA attention blocks.",
-        "subModules": ["Multiplicative Gate Short-Conv1d", "Periodic GQA Attention (RoPE)", "SwiGLU Dense / Sparse MoE FFN"],
-        "tensorPatterns": ["conv\\.", "self_attn", "feed_forward"],
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "y = OutProj(B * DepthwiseConv1D_k(C * x))",
+        "summary": "Mixes short causal neighborhoods with dual multiplicative gating (B, C gates) for ultra-low edge decoding latency.",
+        "subModules": [
+          "In-Proj Gate Split",
+          "Causal Depthwise Conv1D",
+          "Out-Proj Residual"
+        ],
+        "tensorPatterns": [
+          "conv\\.in_proj",
+          "short_conv"
+        ],
+        "previewKind": "sliding_window",
+        "edgesFrom": [
+          "lfm_emb"
+        ]
+      },
+      {
+        "id": "lfm_attn",
+        "label": "Periodic RoPE GQA & SwiGLU Layers",
+        "badge": "GQA + MLP",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 4,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "h = h + O_proj(GQA_RoPE(Norm(h))); h = h + SwiGLU(Norm(h))",
+        "summary": "Interleaves sparse Grouped-Query Attention layers to capture long-range cross-token dependencies.",
+        "subModules": [
+          "GQA QKV + RoPE",
+          "Causal Softmax",
+          "SwiGLU / MoE FFN"
+        ],
+        "tensorPatterns": [
+          "self_attn",
+          "feed_forward"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["lfm_emb"]
+        "edgesFrom": [
+          "lfm_conv"
+        ]
       },
       {
         "id": "lfm_head",
-        "label": "RMSNorm & Vocabulary Logits Head",
+        "label": "Final RMSNorm & LM Head",
         "badge": "LM HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
         "formula": "logits = W_lm * RMSNorm(h_L)",
-        "summary": "Outputs next-token logits with tiny edge KV-cache footprint.",
-        "subModules": ["Final RMSNorm", "LM Projection"],
-        "tensorPatterns": ["embedding_norm", "lm_head"],
+        "summary": "Predicts next-token vocabulary distribution.",
+        "subModules": [
+          "Final RMSNorm",
+          "LM Projection"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["lfm_mix"]
+        "edgesFrom": [
+          "lfm_attn"
+        ]
       }
     ]
   },
@@ -379,53 +839,112 @@
     "title": "Sub-Quadratic Long-Context Encoder (Longformer / BigBird / Nystrom)",
     "priority": "P3",
     "status": "supported",
-    "trainingObjectives": ["objective.masked_token_prediction"],
-    "modelTypes": ["longformer", "big_bird", "nystromformer", "yoso", "mra", "reformer", "funnel"],
-    "architectures": ["LongformerModel", "LongformerForMaskedLM", "BigBirdForMaskedLM", "BigBirdModel", "NystromformerModel", "ReformerModelWithLMHead", "FunnelModel"],
-    "configKeys": ["attention_window"],
-    "tensorPatterns": ["query_global", "key_global", "value_global", "landmarks"],
-    "pipelineTags": ["feature-extraction", "fill-mask"],
-    "repoKeywords": ["longformer", "bigbird", "nystromformer", "funnel"],
+    "trainingObjectives": [
+      "objective.masked_token_prediction"
+    ],
+    "modelTypes": [
+      "longformer",
+      "big_bird",
+      "nystromformer",
+      "yoso",
+      "mra",
+      "reformer",
+      "funnel"
+    ],
+    "architectures": [
+      "LongformerModel",
+      "LongformerForMaskedLM",
+      "BigBirdForMaskedLM",
+      "BigBirdModel",
+      "NystromformerModel",
+      "ReformerModelWithLMHead",
+      "FunnelModel"
+    ],
+    "configKeys": [
+      "attention_window"
+    ],
+    "tensorPatterns": [
+      "query_global",
+      "key_global",
+      "value_global",
+      "landmarks"
+    ],
+    "pipelineTags": [
+      "feature-extraction",
+      "fill-mask"
+    ],
+    "repoKeywords": [
+      "longformer",
+      "bigbird",
+      "nystromformer",
+      "funnel"
+    ],
     "stages": [
       {
         "id": "eff_emb",
-        "label": "Extended 4K–16K Position & Token Embedding",
+        "label": "Long-Context Token + Global Mask Stem",
         "badge": "LONG EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L<=16384, D]",
-        "formula": "Z_0 = E_tok + E_pos_long + GlobalAttnMask",
-        "summary": "Embeds long document token spans up to 4096–16384 tokens alongside global-attention token indicators ([CLS]/question tokens).",
-        "subModules": ["Extended Position Embed Table", "Global-vs-Local Mask Generator"],
-        "tensorPatterns": ["embeddings"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S_long, D_enc]",
+        "formula": "X_0 = E[tokens] + P_pos[0..S]",
+        "summary": "Encodes long multi-page sequences up to 4k-16k positions while marking global [CLS]/question summary tokens.",
+        "subModules": [
+          "Vocabulary Embedding",
+          "Extended Position Embedding"
+        ],
+        "tensorPatterns": [
+          "embeddings"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "eff_attn",
-        "label": "Sparse Global+Sliding Window / Nystrom Landmark Attn",
-        "badge": "SPARSE / O(N)",
+        "label": "Local Window + Global + Random Sparse Attn",
+        "badge": "SPARSE O(N)",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, L, D]",
-        "formula": "Attn = SlidingWindow_w(Q,K,V) + RandomBlocks + GlobalNodes / NystromPinV(Landmarks)",
-        "summary": "Approximates dense bidirectional context at O(N) complexity via dilated sliding windows + global anchors (Longformer/BigBird), LSH buckets (Reformer), or Nystrom landmarks.",
-        "subModules": ["Sliding Window Local Self-Attn", "Global / Random Sparse Nodes", "Nystrom Landmark / LSH Bucket Mixing"],
-        "tensorPatterns": ["query_global", "attention\\.self", "landmarks"],
+        "shapeExpr": "[B, S_long, D_enc]",
+        "formula": "Attn_sparse = LocalWindow(w) U GlobalNodes(g) U RandomLinks(r)",
+        "summary": "Replaces quadratic O(N^2) attention with O(N) banded sliding windows anchored by global hub tokens or Nystrom landmark pooling.",
+        "subModules": [
+          "Sliding Banded Window",
+          "Global Relay Tokens",
+          "FFN Residual Stack"
+        ],
+        "tensorPatterns": [
+          "attention\\.self",
+          "query_global",
+          "key_global"
+        ],
         "previewKind": "sliding_window",
-        "edgesFrom": ["eff_emb"]
+        "edgesFrom": [
+          "eff_emb"
+        ]
       },
       {
         "id": "eff_head",
-        "label": "Sequence Pooler / MLM / Token Classification Head",
-        "badge": "DOC HEAD",
+        "label": "Encoder Pooler & Task Head",
+        "badge": "POOLER + HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, D] or [B, L, V]",
-        "formula": "logits = Head(H_L)",
-        "summary": "Reads full-document context for long-document classification, QA, or masked pretraining.",
-        "subModules": ["Document Pooler / Sequence Head"],
-        "tensorPatterns": ["pooler", "classifier", "lm_head"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_cls]",
+        "formula": "y = Head(Pool_global(H_L))",
+        "summary": "Pools global summary tokens for long-document classification, QA, or retrieval.",
+        "subModules": [
+          "Global Pooler Norm",
+          "Classification / Span Head"
+        ],
+        "tensorPatterns": [
+          "pooler",
+          "classifier"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["eff_attn"]
+        "edgesFrom": [
+          "eff_attn"
+        ]
       }
     ]
   },
@@ -435,52 +954,136 @@
     "title": "Specialized Conv/Bottleneck/Char BERT Encoders (ConvBERT / MobileBERT / CANINE)",
     "priority": "P3",
     "status": "supported",
-    "trainingObjectives": ["objective.masked_token_prediction"],
-    "modelTypes": ["convbert", "squeezebert", "mobilebert", "canine", "luke", "ibert", "xmod"],
-    "architectures": ["ConvBertModel", "SqueezeBertModel", "MobileBertModel", "CanineModel", "LukeModel", "IBertModel", "XmodModel"],
-    "tensorPatterns": ["conv_kernel", "bottleneck", "char_embeddings", "entity_embeddings"],
-    "pipelineTags": ["feature-extraction", "token-classification"],
-    "repoKeywords": ["convbert", "mobilebert", "canine", "luke", "xmod"],
+    "trainingObjectives": [
+      "objective.masked_token_prediction"
+    ],
+    "modelTypes": [
+      "convbert",
+      "squeezebert",
+      "mobilebert",
+      "canine",
+      "luke",
+      "ibert",
+      "xmod"
+    ],
+    "architectures": [
+      "ConvBertModel",
+      "SqueezeBertModel",
+      "MobileBertModel",
+      "CanineModel",
+      "LukeModel",
+      "IBertModel",
+      "XmodModel"
+    ],
+    "tensorPatterns": [
+      "conv_kernel",
+      "bottleneck",
+      "char_embeddings",
+      "entity_embeddings"
+    ],
+    "pipelineTags": [
+      "feature-extraction",
+      "token-classification"
+    ],
+    "repoKeywords": [
+      "convbert",
+      "mobilebert",
+      "canine",
+      "luke",
+      "xmod"
+    ],
     "stages": [
       {
         "id": "cmix_in",
-        "label": "Token / Character Hash / Entity Embeddings",
-        "badge": "SPEC EMBED",
+        "label": "Character Hash / Subword Bottleneck Embed",
+        "badge": "BOTTLENECK EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D_in]",
-        "formula": "Z_0 = HashChar_or_Subword_or_EntityEmbed(x)",
-        "summary": "Encodes standard subwords, tokenizer-free Unicode codepoint hashes (CANINE), or knowledge-graph entity embeddings (LUKE).",
-        "subModules": ["Subword / Char Hash / Entity Stem", "Optional Narrow Bottleneck Down-Proj"],
-        "tensorPatterns": ["embeddings", "char_embeddings", "entity_embeddings"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "Z_0 = Linear(HashOrCharEmbed(input))",
+        "summary": "Embeds subwords into compact bottleneck width (MobileBERT) or maps raw Unicode characters cleanly via local Conv1D downsampling (CANINE).",
+        "subModules": [
+          "Char / Wordpiece Lookup",
+          "Bottleneck Projection"
+        ],
+        "tensorPatterns": [
+          "embeddings"
+        ],
         "previewKind": "embed"
       },
       {
-        "id": "cmix_blk",
-        "label": "Span Dynamic Conv / Grouped Conv / Language-Adapter Blocks",
-        "badge": "CONV + ATTN MIX",
+        "id": "cmix_conv",
+        "label": "Span-Based Dynamic Depthwise Conv Mixers",
+        "badge": "SPAN CONV",
+        "column": "left",
         "opKind": "conv",
+        "componentKind": "conv_pyramid",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, L, D_mid]",
-        "formula": "H' = SpanDynamicConv(H) + GroupedMHSA_or_Adapter(H)",
-        "summary": "Mixes local n-gram dependencies with Span-based Dynamic Convolutions (ConvBERT), grouped 1D convs (SqueezeBERT), integer quantization (I-BERT), or per-language XMOD adapters.",
-        "subModules": ["Mixed Attention + Span Dynamic Conv", "Multi-FFN Bottleneck / Quantized Ops", "Optional Per-Language Adapter"],
-        "tensorPatterns": ["conv_kernel", "attention", "adapter"],
+        "shapeExpr": "[B, S, D_enc/2]",
+        "formula": "y_conv = DepthwiseConv_k(K_s * x) (*) x",
+        "summary": "Replaces redundant attention heads with dynamic depthwise span convolutions modeling n-gram syntax locally at low compute.",
+        "subModules": [
+          "Span Kernel Generator",
+          "Lightweight Depthwise Conv1D"
+        ],
+        "tensorPatterns": [
+          "conv_attn",
+          "char_conv"
+        ],
+        "previewKind": "sliding_window",
+        "edgesFrom": [
+          "cmix_in"
+        ]
+      },
+      {
+        "id": "cmix_attn",
+        "label": "Bottleneck Bidirectional Self-Attention & FFN",
+        "badge": "BOTTLENECK ATTN",
+        "column": "right",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "h = h + Upsample(Concat(Attn_local, ConvSpan))",
+        "summary": "Merges local convolutional features alongside global bidirectional attention heads inside bottleneck residual streams.",
+        "subModules": [
+          "Mixed Attention+Conv Projections",
+          "FFN Residual Stack"
+        ],
+        "tensorPatterns": [
+          "encoder\\.layer",
+          "attention"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["cmix_in"]
+        "edgesFrom": [
+          "cmix_in"
+        ]
       },
       {
         "id": "cmix_head",
-        "label": "Sequence Pooler / Entity / Token Task Head",
-        "badge": "ENCODER HEAD",
+        "label": "Task Classifier / MLM Head",
+        "badge": "TASK HEAD",
+        "column": "center",
         "opKind": "head",
-        "shapeExpr": "[B, K_out]",
-        "formula": "y = Head(H_L)",
-        "summary": "Outputs sequence embeddings, entity spans, or mobile-efficient classification predictions.",
-        "subModules": ["Task Projection & Classification Head"],
-        "tensorPatterns": ["pooler", "classifier", "cls"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_task]",
+        "formula": "y = Classifier(Norm(h_final))",
+        "summary": "Pools sequence or character states for edge classification, NER, or masked prediction.",
+        "subModules": [
+          "Norm & Pooler",
+          "Output Projection"
+        ],
+        "tensorPatterns": [
+          "classifier",
+          "cls"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["cmix_blk"]
+        "edgesFrom": [
+          "cmix_conv",
+          "cmix_attn"
+        ]
       }
     ]
   },
@@ -490,56 +1093,128 @@
     "title": "Sparse MoE Encoder-Decoder (Switch Transformers / NLLB-MoE)",
     "priority": "P3",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.span_corruption"],
-    "modelTypes": ["switch_transformers", "nllb-moe"],
-    "architectures": ["SwitchTransformersForConditionalGeneration", "NllbMoeForConditionalGeneration"],
-    "configKeys": ["encoder_sparse_step", "decoder_sparse_step"],
-    "tensorPatterns": ["router\\.classifier", "experts\\.expert_", "EncDecAttention"],
-    "pipelineTags": ["translation", "text2text-generation"],
-    "repoKeywords": ["switch-base", "switch-large", "nllb-moe"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.span_corruption"
+    ],
+    "modelTypes": [
+      "switch_transformers",
+      "nllb-moe"
+    ],
+    "architectures": [
+      "SwitchTransformersForConditionalGeneration",
+      "NllbMoeForConditionalGeneration"
+    ],
+    "configKeys": [
+      "encoder_sparse_step",
+      "decoder_sparse_step"
+    ],
+    "tensorPatterns": [
+      "router\\.classifier",
+      "experts\\.expert_",
+      "EncDecAttention"
+    ],
+    "pipelineTags": [
+      "translation",
+      "text2text-generation"
+    ],
+    "repoKeywords": [
+      "switch-base",
+      "switch-large",
+      "nllb-moe"
+    ],
     "stages": [
       {
+        "id": "edmoe_in",
+        "label": "Source Sequence Embedding & Relative Bias",
+        "badge": "ENC EMBED",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S_src, D_enc]",
+        "formula": "X_0 = SharedEmbed[src_ids]",
+        "summary": "Embeds multilingual or source tokens for sparse Mixture-of-Experts Seq2Seq translation and generation.",
+        "subModules": [
+          "Shared Vocab Table",
+          "Relative Pos Bias"
+        ],
+        "tensorPatterns": [
+          "shared",
+          "encoder\\.embed_tokens"
+        ],
+        "previewKind": "embed"
+      },
+      {
         "id": "edmoe_enc",
-        "label": "Sparse MoE Bidirectional Encoder Stack",
-        "badge": "ENC + MOE",
+        "label": "Bidirectional Sparse MoE Encoder",
+        "badge": "ENC MOE",
         "opKind": "moe",
-        "repeatCountKey": "num_layers",
+        "componentKind": "moe_router",
+        "repeatCountKey": "encoder_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, L_src, D] (Top-1/Top-2 Experts)",
-        "formula": "M_enc = DenseOrTopK_MoE(BidirectionalAttn(H_enc))",
-        "summary": "Encodes source spans with alternating dense FFNs and Top-1 (Switch) or Top-2 (NLLB-MoE) sparse expert layers.",
-        "subModules": ["Bidirectional Encoder Self-Attn", "Sparse Router + Expert FFN Pool"],
-        "tensorPatterns": ["encoder\\.block", "router"],
-        "previewKind": "moe"
+        "shapeExpr": "[B, S_src, D_enc]",
+        "formula": "H_enc = SwitchMoE_Encoder(BidirAttn(X_src))",
+        "summary": "Encodes source text with bidirectional self-attention and Top-1 / Top-2 sparse expert routing (Switch / NLLB-MoE).",
+        "subModules": [
+          "Router Gate Scoring",
+          "Sparse Encoder Experts",
+          "Residual Merge"
+        ],
+        "tensorPatterns": [
+          "encoder\\.block.*mlp\\.router",
+          "encoder\\.block.*experts"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "edmoe_in"
+        ]
       },
       {
         "id": "edmoe_dec",
-        "label": "Cross-Attn + Sparse MoE Autoregressive Decoder",
-        "badge": "DEC CROSS+MOE",
+        "label": "Causal Decoder + Cross-Attention over H_enc",
+        "badge": "DEC X-ATTN + MOE",
         "opKind": "cross_attention",
-        "repeatCountKey": "num_decoder_layers",
+        "componentKind": "cross_attention",
+        "repeatCountKey": "decoder_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, L_tgt, D]",
-        "formula": "H_dec = TopK_MoE(CrossAttn(CausalSelfAttn(H_dec), M_enc))",
-        "summary": "Cross-attends over encoded MoE memory while routing decoder target tokens across up to 128+ conditional experts.",
-        "subModules": ["Causal Decoder Self-Attn", "Encoder-Decoder Cross-Attention", "Sparse Decoder Expert Bank"],
-        "tensorPatterns": ["decoder\\.block", "EncDecAttention", "experts"],
-        "previewKind": "moe",
-        "edgesFrom": ["edmoe_enc"]
+        "shapeExpr": "[B, S_tgt, D_enc]",
+        "formula": "H_dec = MoE_FFN(CrossAttn(CausalAttn(Y_tgt), H_enc))",
+        "summary": "Autoregressively decodes target sequence by cross-attending over encoder memory H_enc and routing sparse decoder experts.",
+        "subModules": [
+          "Decoder Q / Encoder KV Proj",
+          "Cross-Attention Alignment",
+          "MoE Output Residual"
+        ],
+        "tensorPatterns": [
+          "decoder\\.block.*EncDecAttention",
+          "decoder\\.block.*experts"
+        ],
+        "previewKind": "cross_attention",
+        "edgesFrom": [
+          "edmoe_enc"
+        ]
       },
       {
         "id": "edmoe_head",
-        "label": "Vocabulary Projection LM Head",
-        "badge": "SEQ2SEQ HEAD",
+        "label": "Final Decoder Norm & Vocab Logits",
+        "badge": "LM HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, L_tgt, V]",
-        "formula": "logits = W_lm * Norm(H_dec_L)",
-        "summary": "Projects final decoded target token representations into vocabulary probabilities.",
-        "subModules": ["Final Decoder LayerNorm", "LM Projection Linear"],
-        "tensorPatterns": ["lm_head"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, S_tgt, V]",
+        "formula": "logits = W_lm * RMSNorm(H_dec)",
+        "summary": "Projects decoder states to target vocabulary distributions.",
+        "subModules": [
+          "Final Decoder RMSNorm",
+          "LM Head Projection"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["edmoe_dec"]
+        "edgesFrom": [
+          "edmoe_dec"
+        ]
       }
     ]
   },
@@ -549,55 +1224,121 @@
     "title": "LLM-Adapted Encoder-Decoder (T5Gemma / T5Gemma-2)",
     "priority": "P3",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.span_corruption"],
-    "modelTypes": ["t5gemma", "t5gemma2"],
-    "architectures": ["T5GemmaForConditionalGeneration", "T5Gemma2ForConditionalGeneration"],
-    "tensorPatterns": ["encoder\\.layers", "decoder\\.layers", "encoder_attn", "geglu"],
-    "pipelineTags": ["text2text-generation", "summarization"],
-    "repoKeywords": ["t5gemma"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.span_corruption"
+    ],
+    "modelTypes": [
+      "t5gemma",
+      "t5gemma2"
+    ],
+    "architectures": [
+      "T5GemmaForConditionalGeneration",
+      "T5Gemma2ForConditionalGeneration"
+    ],
+    "tensorPatterns": [
+      "encoder\\.layers",
+      "decoder\\.layers",
+      "encoder_attn",
+      "geglu"
+    ],
+    "pipelineTags": [
+      "text2text-generation",
+      "summarization"
+    ],
+    "repoKeywords": [
+      "t5gemma"
+    ],
     "stages": [
       {
+        "id": "t5g_in",
+        "label": "Gemma Tokenizer & Shared Vocabulary Embed",
+        "badge": "GEMMA EMBED",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S_src, D_enc]",
+        "formula": "X_0 = sqrt(D_enc) * SharedEmbed[ids]",
+        "summary": "Embeds source and prefix tokens using Gemma scaled embeddings converted for Seq2Seq pretraining.",
+        "subModules": [
+          "Shared Embedding Table",
+          "Sqrt(D) Scaling + RoPE"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
+        "previewKind": "embed"
+      },
+      {
         "id": "t5g_enc",
-        "label": "Gemma-Adapted Bidirectional RoPE Encoder",
-        "badge": "GEMMA ENC",
+        "label": "LLM-Adapted Bidirectional Encoder Stack",
+        "badge": "BIDIR GEMMA ENC",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 18,
-        "shapeExpr": "[B, L_src, D]",
-        "formula": "M_enc = BiGQA_RoPE_GeGLU(E[x_src])",
-        "summary": "Adapts pretrained Gemma decoder weights with non-causal bidirectional attention masks, RMSNorm, and GeGLU MLPs into a strong text encoder.",
-        "subModules": ["Bidirectional GQA + Dual RoPE", "Sandwich RMSNorm + GeGLU MLP"],
-        "tensorPatterns": ["encoder\\.layers", "self_attn"],
-        "previewKind": "bidirectional"
+        "shapeExpr": "[B, S_src, D_enc]",
+        "formula": "H_enc = GeGLU_FFN(RoPE_BidirGQA(X_src))",
+        "summary": "Converts Gemma decoder blocks into a bidirectional context encoder via unmasked GQA + GeGLU blocks.",
+        "subModules": [
+          "Encoder RMSNorm",
+          "Bidirectional GQA",
+          "GeGLU Encoder Stack"
+        ],
+        "tensorPatterns": [
+          "encoder\\.layers"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "t5g_in"
+        ]
       },
       {
         "id": "t5g_dec",
-        "label": "Causal Gemma Cross-Attention Decoder",
-        "badge": "CROSS-ATTN DEC",
+        "label": "Cross-Attention Causal Gemma Decoder",
+        "badge": "X-ATTN DECODER",
         "opKind": "cross_attention",
+        "componentKind": "cross_attention",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 18,
-        "shapeExpr": "[B, L_tgt, D]",
-        "formula": "H_dec = GeGLU(CrossAttn(CausalGQA_SlidingFull(H_dec), M_enc))",
-        "summary": "Interleaves local sliding-window and global self-attention with inserted encoder cross-attention preserving Gemma's GeGLU FFN geometry.",
-        "subModules": ["Hybrid Sliding/Global Causal GQA", "Inserted Encoder Cross-Attention", "GeGLU + Sandwich RMSNorm"],
-        "tensorPatterns": ["decoder\\.layers", "cross_attn", "encoder_attn"],
+        "shapeExpr": "[B, S_tgt, D_enc]",
+        "formula": "H_dec = GeGLU(CrossAttn(CausalGQA(Y_tgt), H_enc))",
+        "summary": "Queries bidirectional encoder memory H_enc at every decoder block via cross-attention and logit soft-capping.",
+        "subModules": [
+          "Decoder Causal + Cross Q/KV",
+          "Cross-Attn Alignment",
+          "GeGLU Decoder Merge"
+        ],
+        "tensorPatterns": [
+          "decoder\\.layers",
+          "cross_attn"
+        ],
         "previewKind": "cross_attention",
-        "edgesFrom": ["t5g_enc"]
+        "edgesFrom": [
+          "t5g_enc"
+        ]
       },
       {
         "id": "t5g_head",
-        "label": "Logit Softcapping Vocabulary Head",
+        "label": "Soft-Capped Tied LM Projection",
         "badge": "SOFTCAP HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, L_tgt, V]",
-        "formula": "logits = C_cap * tanh((E_emb * RMSNorm(H_dec_L)) / C_cap)",
-        "summary": "Produces next-token logits using Gemma softcapped tied embedding projections.",
-        "subModules": ["Final RMSNorm", "Softcapped Tied Vocabulary Head"],
-        "tensorPatterns": ["lm_head", "norm"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, S_tgt, V]",
+        "formula": "logits = cap * tanh((W_lm * RMSNorm(H_dec)) / cap)",
+        "summary": "Applies final RMSNorm, tied vocabulary unembedding, and tanh soft-capping.",
+        "subModules": [
+          "Final RMSNorm",
+          "Soft-Capped Tied Logits"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["t5g_dec"]
+        "edgesFrom": [
+          "t5g_dec"
+        ]
       }
     ]
   },
@@ -607,54 +1348,172 @@
     "title": "Masked Discrete Diffusion Language Model (Diffusion-Gemma / LLaDA / Dream / MDLM)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.discrete_diffusion"],
-    "trainingObjectives": ["objective.masked_token_prediction"],
-    "modelTypes": ["diffusion_gemma", "llada", "dream", "mdlm", "sedd"],
-    "architectures": ["DiffusionGemmaForCausalLM", "LLaDAModelLM", "DreamModel", "MDLMForMaskedLM"],
-    "configKeys": ["canvas_length"],
-    "tensorPatterns": ["mask_token", "timestep_emb", "model\\.layers"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["llada", "dream-7b", "mdlm", "diffusion-gemma"],
+    "generativeParadigms": [
+      "generative.discrete_diffusion"
+    ],
+    "trainingObjectives": [
+      "objective.masked_token_prediction"
+    ],
+    "modelTypes": [
+      "diffusion_gemma",
+      "llada",
+      "dream",
+      "mdlm",
+      "sedd"
+    ],
+    "architectures": [
+      "DiffusionGemmaForCausalLM",
+      "LLaDAModelLM",
+      "DreamModel",
+      "MDLMForMaskedLM"
+    ],
+    "configKeys": [
+      "canvas_length"
+    ],
+    "tensorPatterns": [
+      "mask_token",
+      "timestep_emb",
+      "model\\.layers"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "llada",
+      "dream-7b",
+      "mdlm",
+      "diffusion-gemma"
+    ],
     "stages": [
       {
         "id": "dlm_mask",
-        "label": "Absorbing [MASK] Canvas Sequence + Noise Schedule t",
-        "badge": "CANVAS MASK t",
+        "label": "Noisy [MASK] Token Canvas & Timestep Cond",
+        "badge": "MASK CANVAS",
         "opKind": "embed",
-        "shapeExpr": "[B, canvas_length, D]",
-        "formula": "x_t = ReplaceWithMask(x_0, prob = 1 - alpha_t) + TimeEmbed_or_MaskRatio(t)",
-        "summary": "Corrupts fixed or canvas-length token sequences by probabilistically absorbing tokens into [MASK] states without causal restrictions.",
-        "subModules": ["Prompt Prefix Preserver", "Random [MASK] Canvas Corruptor", "Cosine / Linear Mask Ratio Schedule"],
-        "tensorPatterns": ["embed_tokens", "mask_token"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L_canvas, D_enc]",
+        "formula": "x_t ~ MaskSchedule(x_0, p_mask = t), X_0 = E[x_t] + TimeEmbed(t)",
+        "summary": "Constructs fixed-length token canvas partially corrupted with [MASK] tokens at noise ratio t in [0, 1].",
+        "subModules": [
+          "Masked Canvas Tokenize",
+          "Embedding Matrix Lookup",
+          "Noise Ratio Conditioning"
+        ],
+        "tensorPatterns": [
+          "embed_tokens",
+          "time_embed"
+        ],
         "previewKind": "embed"
       },
       {
+        "id": "dlm_time",
+        "label": "Noise Ratio Schedule t in [0, 1] Conditioning",
+        "badge": "NOISE SCHEDULE",
+        "opKind": "embed",
+        "componentKind": "timestep_schedule",
+        "shapeExpr": "[B, D_t]",
+        "formula": "t_emb = MLP(Sinusoid(mask_ratio_t))",
+        "summary": "Encodes discrete mask-schedule noise level t informing the bidirectional backbone how aggressively to reconstruct missing slots.",
+        "subModules": [
+          "Noise Level Sinusoid",
+          "Time Projection MLP"
+        ],
+        "tensorPatterns": [
+          "time_embed"
+        ],
+        "previewKind": "embed",
+        "edgesFrom": [
+          "dlm_mask"
+        ]
+      },
+      {
         "id": "dlm_bidir",
-        "label": "Non-Causal Full-Bidirectional RoPE Transformer Denoiser",
-        "badge": "BIDIR DENOISER",
+        "label": "Unmasked Bidirectional Diffusion Transformer",
+        "badge": "BIDIR TRANSF",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 32,
-        "shapeExpr": "[B, canvas_length, D]",
-        "formula": "H_L = FullBidirectionalGQA_RoPE(E[x_t])  (unrestricted global token context)",
-        "summary": "Removes the upper-triangular causal attention mask completely, enabling every [MASK] slot to condition simultaneously on both prefix and suffix tokens.",
-        "subModules": ["Bidirectional Full Self-Attention (RoPE)", "RMSNorm + SwiGLU FFN"],
-        "tensorPatterns": ["model\\.layers", "self_attn"],
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, L_canvas, D_enc]",
+        "formula": "H_L = BidirTransformer_RoPE(X_t)  (All positions attend symmetrically)",
+        "summary": "Processes all visible context tokens and [MASK] slots simultaneously using full bidirectional self-attention (no causal mask).",
+        "subModules": [
+          "Pre-Norm",
+          "Bidirectional RoPE QKV",
+          "Global Canvas Self-Attn",
+          "SwiGLU Residual Stack"
+        ],
+        "tensorPatterns": [
+          "layers\\.",
+          "self_attn",
+          "mlp"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["dlm_mask"]
+        "edgesFrom": [
+          "dlm_time"
+        ]
       },
       {
         "id": "dlm_unmask",
-        "label": "Iterative Confidence Remasking & Parallel Vocabulary Sampler",
-        "badge": "UNMASK SAMPLE",
+        "label": "Confidence-Ranked Iterative Unmasking Schedule",
+        "badge": "DENOISE UNMASK",
         "opKind": "sampler",
-        "shapeExpr": "[B, canvas_length, V_vocab]",
-        "formula": "Select Top-k Highest Confidence p_theta(x_0^i | x_t) at Step t -> Commit Unmasked",
-        "summary": "Predicts clean token distributions across all remaining [MASK] indices in parallel and commits highest-confidence tokens step-by-step.",
-        "subModules": ["Linear Vocabulary Logits Head", "Confidence-Margin Top-K Unmasker"],
-        "tensorPatterns": ["lm_head"],
+        "componentKind": "dit_block",
+        "repeatCountKey": "diffusion_steps",
+        "defaultRepeatCount": 16,
+        "shapeExpr": "[B, L_canvas, V]",
+        "formula": "Remask_lowest_conf(Sample(Softmax(W_lm * H_L))) for step t = T .. 1",
+        "summary": "Iteratively predicts missing vocabulary tokens in parallel, keeps highest-confidence tokens unmasked, and remasks uncertain slots across T steps.",
+        "subModules": [
+          "AdaLN / Confidence Score",
+          "Parallel Top-Confidence Unmask",
+          "Discrete Denoising Sweep"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["dlm_bidir"]
+        "edgesFrom": [
+          "dlm_bidir"
+        ],
+        "subSteps": [
+          {
+            "id": "conf_score",
+            "label": "Parallel Logits & Token Confidence Scoring",
+            "badge": "PARALLEL LOGITS",
+            "formula": "p_i = Softmax(W_lm * H_L[i]), conf_i = max_v p_i[v]",
+            "shapeExpr": "[B, L_canvas, V]",
+            "summary": "Scores every [MASK] position simultaneously across the whole vocabulary and measures max-probability confidence.",
+            "body": [
+              "Unlike autoregressive LLMs that emit 1 token per pass, discrete diffusion predicts all masked slots in parallel.",
+              "Tokens whose top candidate probability is confident solidify first, resolving global structure before filling tricky connectors."
+            ],
+            "visualKind": "denoising_loop",
+            "previewKind": "bidirectional"
+          },
+          {
+            "id": "unmask_sweep",
+            "label": "Iterative Confidence Unmasking Sweep (t = T -> 0)",
+            "badge": "UNMASK LOOP",
+            "formula": "x_{t-1} = KeepTopK(sampled, k(t)) U ReMask(uncertain)",
+            "shapeExpr": "[B, L_canvas]",
+            "summary": "Reveals top-k confident predicted words each pass and feeds the partially unmasked canvas back until zero [MASK] tokens remain.",
+            "body": [
+              "Over T denoising rounds, the noisy [MASK] canvas progressively crystallizes into fluent coherent prose.",
+              "Easy structural tokens lock in early steps while nuanced word choices refine late in the schedule."
+            ],
+            "analogy": "Like solving a crossword puzzle: fill in the 100%-certain answers first, then use them as clues for harder clues.",
+            "visualKind": "denoising_loop",
+            "layerRange": [
+              0,
+              15
+            ],
+            "layerWords": [
+              "Denoise Step",
+              "Denoise Step"
+            ]
+          }
+        ]
       }
     ]
   },
@@ -664,54 +1523,171 @@
     "title": "1.58-Bit Ternary Weight {-1, 0, +1} LLM (BitNet b1.58)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["bitnet"],
-    "architectures": ["BitNetForCausalLM", "BitNetModel"],
-    "configKeys": ["weight_bits"],
-    "tensorPatterns": ["bitlinear", "subln", "weight_scale", "ffn_sub_norm"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["bitnet", "b1.58", "ternary"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "bitnet"
+    ],
+    "architectures": [
+      "BitNetForCausalLM",
+      "BitNetModel"
+    ],
+    "configKeys": [
+      "weight_bits"
+    ],
+    "tensorPatterns": [
+      "bitlinear",
+      "subln",
+      "weight_scale",
+      "ffn_sub_norm"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "bitnet",
+      "b1.58",
+      "ternary"
+    ],
     "stages": [
       {
         "id": "bit_in",
-        "label": "FP16 Token Embeddings & AbsMax Per-Token INT8 Activations",
-        "badge": "INT8 ACT STEM",
+        "label": "Token Embedding & SubLN Activation Scale",
+        "badge": "EMBED + INT8",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D] -> [-127, 127]",
-        "formula": "x_q = Clip(Round(x * 127 / max(|x|)), -128, 127)",
-        "summary": "Retains smooth FP16 token lookup tables and dynamically quantizes residual activations per token via AbsMax scaling.",
-        "subModules": ["FP16 Token Embedding Table", "Per-Token AbsMax Quantizer"],
-        "tensorPatterns": ["embed_tokens"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "x_q = RoundClip(x * 127 / max(|x|), -128, 127)",
+        "summary": "Embeds tokens into BF16 residual vectors and quantizes per-token activations dynamically to symmetric INT8 via AbsMax scaling.",
+        "subModules": [
+          "Vocab Embedding Table",
+          "Dynamic AbsMax INT8 Quant"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "bit_lin",
-        "label": "SubLN + BitLinear {-1, 0, +1} Addition-Only Causal Decoder",
-        "badge": "1.58-BIT BITLINEAR",
+        "label": "1.58-Bit Ternary BitLinear {-1, 0, +1} Stack",
+        "badge": "TERNARY {-1,0,+1}",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 30,
-        "shapeExpr": "[B, L, D] (Ternary Weights W in {-1,0,+1})",
-        "formula": "y = beta * SubLN( Sum_{j} {-1,0,+1} * x_q )  (replaces FP MatMuls with integer adds!)",
-        "summary": "Inserts SubLN normalization before O_proj and Down_proj and replaces dense multiplications with 1.58-bit ternary BitLinear addition kernels.",
-        "subModules": ["Ternary Packed BitLinear Q/K/V/O", "Sub-LayerNorm Inside Attention & MLP", "Squared-ReLU / ReLU^2 BitFFN"],
-        "tensorPatterns": ["attn_sub_norm", "ffn_sub_norm", "self_attn", "mlp"],
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "W_t = RoundClip(W / mean(|W|), -1, 1); y = SubLN(x_q @ W_t) * beta",
+        "summary": "Replaces FP16 matrix multiplications with addition/subtraction-only ternary BitLinear weights {-1, 0, +1} plus SubLN normalization and ReLU^2 MLP.",
+        "subModules": [
+          "AbsMean Ternary Weights {-1,0,+1}",
+          "SubLN + Causal Self-Attn",
+          "Addition-Only ReLU^2 MLP"
+        ],
+        "tensorPatterns": [
+          "attn_sub_norm",
+          "ffn_sub_norm",
+          "q_proj",
+          "gate_proj"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["bit_in"]
+        "edgesFrom": [
+          "bit_in"
+        ],
+        "subSteps": [
+          {
+            "id": "ternary_quant",
+            "label": "AbsMean Ternary Weight Quantization {-1, 0, +1}",
+            "badge": "BITLINEAR 1.58B",
+            "formula": "W_tilde = RoundClip(W / gamma, -1, 1), gamma = mean(|W|)",
+            "shapeExpr": "[D_out, D_in] in {-1, 0, +1}",
+            "summary": "Packs every learned weight matrix to just 1.58 bits per parameter (-1, 0, +1) with a scalar absmean dequant scale.",
+            "body": [
+              "Every matrix weight takes only three values {-1, 0, +1}. Zero means skip the connection, +1 adds activation, -1 subtracts it.",
+              "Hardware executes BitLinear layers using pure integer additions rather than expensive floating-point multipliers."
+            ],
+            "analogy": "Like replacing heavy precision weights with simple +1 / 0 / -1 switches.",
+            "visualKind": "qkv"
+          },
+          {
+            "id": "bit_attn",
+            "label": "Causal Self-Attention with SubLN",
+            "badge": "SUBLN + ATTN",
+            "formula": "Attn = Softmax((Q_bit * K_bit^T)/sqrt(d) + M_causal) * V_bit",
+            "shapeExpr": "[B, H, L, d_h]",
+            "summary": "Computes causal self-attention over BitLinear Q/K/V projections stabilized by pre-output SubLN normalization.",
+            "visualKind": "softmax",
+            "previewKind": "causal"
+          },
+          {
+            "id": "bit_relu2_stack",
+            "label": "Addition-Only ReLU^2 MLP & Layer Sweep",
+            "badge": "RELU^2 + STACK",
+            "formula": "y = x + BitLinear_down(SubLN(ReLU(BitLinear_up(x))^2))",
+            "shapeExpr": "[B, L, D_enc]",
+            "summary": "Runs high-sparsity squared-ReLU feed-forward layers across stacked BitNet decoder blocks.",
+            "visualKind": "layer_stack",
+            "layerRange": [
+              0,
+              23
+            ],
+            "layerWords": [
+              "BitLinear",
+              "ReLU^2 MLP"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "bit_mlp",
+        "label": "BitLinear ReLU^2 Feed-Forward Stack",
+        "badge": "BITLINEAR MLP",
+        "opKind": "mlp",
+        "componentKind": "attention_block",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "y = x + BitLinear_down(SubLN(ReLU(BitLinear_up(x))^2))",
+        "summary": "Applies ternary weight addition-only ReLU^2 MLP transformations with SubLN before residual merge.",
+        "subModules": [
+          "Pre-MLP Norm",
+          "Channel Expansion",
+          "Residual Add"
+        ],
+        "tensorPatterns": [
+          "mlp",
+          "feed_forward"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "bit_lin"
+        ]
       },
       {
         "id": "bit_head",
-        "label": "Final RMSNorm & High-Precision LM Projection",
+        "label": "Final RMSNorm & LM Output Head",
         "badge": "LM HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
-        "formula": "logits = W_lm * RMSNorm(H_L)",
-        "summary": "Projects quantized decoder representations cleanly through full-precision output head weights.",
-        "subModules": ["Final RMSNorm", "LM Vocabulary Head"],
-        "tensorPatterns": ["norm", "lm_head"],
+        "formula": "logits = W_lm * RMSNorm(h_L)",
+        "summary": "Projects BitNet hidden representations into next-token probability logits.",
+        "subModules": [
+          "Final SubLN/RMSNorm",
+          "Vocabulary Unembedding"
+        ],
+        "tensorPatterns": [
+          "norm",
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["bit_lin"]
+        "edgesFrom": [
+          "bit_mlp"
+        ]
       }
     ]
   },
@@ -721,54 +1697,168 @@
     "title": "Differential Noise-Canceling Transformer (DiffLlama / DiffTransformer)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["diffllama"],
-    "architectures": ["DiffLlamaForCausalLM", "DiffLlamaModel"],
-    "configKeys": ["lambda_init"],
-    "tensorPatterns": ["lambda_q1", "lambda_k1", "lambda_q2", "subln"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["diffllama", "differential-transformer"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "diffllama"
+    ],
+    "architectures": [
+      "DiffLlamaForCausalLM",
+      "DiffLlamaModel"
+    ],
+    "configKeys": [
+      "lambda_init"
+    ],
+    "tensorPatterns": [
+      "lambda_q1",
+      "lambda_k1",
+      "lambda_q2",
+      "subln"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "diffllama",
+      "differential-transformer"
+    ],
     "stages": [
       {
         "id": "dlma_in",
-        "label": "Token Embedding + RoPE Split Q/K Half-Head Stem",
-        "badge": "Q1/Q2 + K1/K2",
+        "label": "Token Embedding & Pre-RMSNorm",
+        "badge": "EMBED + NORM",
         "opKind": "embed",
-        "shapeExpr": "[B, L, 2*H, d_head/2]",
-        "formula": "[Q_1; Q_2] = W_Q x; [K_1; K_2] = W_K x; V = W_V x  (dual attention maps)",
-        "summary": "Splits each query and key head into complementary dual maps used to measure and cancel common-mode attention noise.",
-        "subModules": ["Token Embedding Table", "Dual Q1/Q2 & K1/K2 RoPE Projections"],
-        "tensorPatterns": ["embed_tokens"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "X_0 = RMSNorm(E[ids])",
+        "summary": "Embeds tokens and prepares paired query-key subspaces for noise-canceling differential attention.",
+        "subModules": [
+          "Token Embedding",
+          "Pre-Attn RMSNorm"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "dlma_diff",
-        "label": "Differential Softmax Noise Cancellation + Multi-Head GroupNorm",
-        "badge": "DIFF ATTN (- LAMBDA)",
+        "label": "Differential Noise-Canceling Attention Stack",
+        "badge": "DIFF ATTN",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 32,
-        "shapeExpr": "[B, L, D]",
-        "formula": "DiffAttn = (Softmax(Q_1 K_1^T) - lambda * Softmax(Q_2 K_2^T)) V; Out = (1 - lam_init) * GroupNorm(DiffAttn)",
-        "summary": "Takes difference between two separate softmax attention maps analogous to differential operational amplifiers, cancelling uniform context noise.",
-        "subModules": ["Dual Softmax Attention Maps (A_1 - lambda * A_2)", "Learnable Lambda Exponential Param", "Per-Head GroupNorm (SubLN) + SwiGLU"],
-        "tensorPatterns": ["lambda_q1", "lambda_k1", "subln", "self_attn"],
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "DiffAttn = (Softmax(Q_1*K_1^T) - lambda * Softmax(Q_2*K_2^T)) * V",
+        "summary": "Splits each head into paired maps (Q1,K1) and (Q2,K2), subtracting common-mode irrelevant attention noise with learnable scalar lambda.",
+        "subModules": [
+          "Paired (Q1, Q2) & (K1, K2) Proj",
+          "Noise-Canceling Softmax Diff",
+          "Per-Head GroupNorm & SwiGLU"
+        ],
+        "tensorPatterns": [
+          "lambda_q1",
+          "lambda_k1",
+          "self_attn"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["dlma_in"]
+        "edgesFrom": [
+          "dlma_in"
+        ],
+        "subSteps": [
+          {
+            "id": "paired_qk",
+            "label": "Split Paired Query/Key Subspaces (Q1, Q2, K1, K2)",
+            "badge": "PAIRED QK",
+            "formula": "[Q_1; Q_2] = X*W_q, [K_1; K_2] = X*W_k",
+            "shapeExpr": "[B, 2*H, L, d/2]",
+            "summary": "Projects each token into twin Query and Key maps so Differential Attention can measure signal vs background attention.",
+            "visualKind": "qkv"
+          },
+          {
+            "id": "diff_sub",
+            "label": "Differential Subtraction: Softmax1 - lambda * Softmax2",
+            "badge": "NOISE CANCEL",
+            "formula": "A_diff = (Softmax(Q_1*K_1^T/sqrt(d)) - lambda * Softmax(Q_2*K_2^T/sqrt(d)))",
+            "shapeExpr": "[B, H, L, L]",
+            "summary": "Subtracts the second noise-baseline attention map from the primary map, suppressing attention-sink distractions sharply.",
+            "body": [
+              "Standard Transformers often waste attention mass on irrelevant filler tokens. Differential Attention acts like noise-canceling headphones.",
+              "Subtracting two independent softmax distributions zeroes out uniform background noise while sharpening key facts."
+            ],
+            "analogy": "Like noise-canceling headphones sampling ambient hum and subtracting it cleanly from the signal.",
+            "visualKind": "softmax",
+            "previewKind": "causal"
+          },
+          {
+            "id": "diff_gn_stack",
+            "label": "Head GroupNorm(1 - lambda_init) & SwiGLU Stack",
+            "badge": "GROUPNORM + MLP",
+            "formula": "y = x + (1 - lambda_init) * GroupNorm(A_diff * V) * W_o",
+            "shapeExpr": "[B, L, D_enc]",
+            "summary": "Applies per-head RMSNorm/GroupNorm scaled by (1 - lambda_init) before SwiGLU across all DiffLlama layers.",
+            "visualKind": "layer_stack",
+            "layerRange": [
+              0,
+              31
+            ],
+            "layerWords": [
+              "DiffAttn",
+              "SwiGLU"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "dlma_mlp",
+        "label": "SwiGLU Feed-Forward Residual Stack",
+        "badge": "SWIGLU FFN",
+        "opKind": "mlp",
+        "componentKind": "attention_block",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "y = x + (SiLU(x*W_gate) (*) (x*W_up)) * W_down",
+        "summary": "Transforms noise-filtered attention representations through SwiGLU feed-forward residual layers.",
+        "subModules": [
+          "Pre-MLP Norm",
+          "Channel Expansion",
+          "Residual Add"
+        ],
+        "tensorPatterns": [
+          "mlp",
+          "feed_forward"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "dlma_diff"
+        ]
       },
       {
         "id": "dlma_head",
-        "label": "RMSNorm & Sharp Context Logits Head",
+        "label": "Final RMSNorm & LM Logits",
         "badge": "LM HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
-        "formula": "logits = W_lm * RMSNorm(H_L)",
-        "summary": "Produces hallucination-reduced logits with sparse needle-in-a-haystack recall.",
-        "subModules": ["Final RMSNorm", "LM Projection"],
-        "tensorPatterns": ["lm_head"],
+        "formula": "logits = W_lm * RMSNorm(h_L)",
+        "summary": "Generates vocabulary logits cleanly from noise-filtered residual features.",
+        "subModules": [
+          "Final RMSNorm",
+          "LM Unembedding Head"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["dlma_diff"]
+        "edgesFrom": [
+          "dlma_mlp"
+        ]
       }
     ]
   },
@@ -778,55 +1868,121 @@
     "title": "Dual Mixture-of-Attention + Mixture-of-Experts (JetMoE)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["jetmoe"],
-    "architectures": ["JetMoeForCausalLM", "JetMoeModel"],
-    "tensorPatterns": ["MoA", "experts\\.weight", "kv_proj", "router"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["jetmoe", "mixture-of-attention"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "jetmoe"
+    ],
+    "architectures": [
+      "JetMoeForCausalLM",
+      "JetMoeModel"
+    ],
+    "tensorPatterns": [
+      "MoA",
+      "experts\\.weight",
+      "kv_proj",
+      "router"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "jetmoe",
+      "mixture-of-attention"
+    ],
     "stages": [
       {
+        "id": "jet_in",
+        "label": "Token Embedding & Pre-RMSNorm",
+        "badge": "JET EMBED",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "X_0 = RMSNorm(E[ids])",
+        "summary": "Embeds tokens for JetMoE dual sparse Mixture-of-Attention + Mixture-of-Experts layers.",
+        "subModules": [
+          "Token Embedding Table",
+          "Pre-MoA RMSNorm"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
+        "previewKind": "embed"
+      },
+      {
         "id": "jet_moa",
-        "label": "Sparse Mixture-of-Attention (MoA) Projection Experts",
-        "badge": "MOA ATTN EXPERTS",
+        "label": "Sparse Mixture-of-Attention Heads (MoA)",
+        "badge": "SPARSE MOA",
         "opKind": "moe",
+        "componentKind": "moe_router",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 24,
-        "shapeExpr": "[B, L, D] (Top-K Attention Experts)",
-        "formula": "Q = TopK_MoA_Q(x), O = TopK_MoA_O(Attn(Q, Shared_KV(x)))",
-        "summary": "Routes BOTH attention input query projections and output projections sparsely across E attention experts paired with compact shared K/V.",
-        "subModules": ["Attention Query Top-K Router", "Sparse Q-Projection Experts", "Shared K/V + Sparse Out-Proj Experts"],
-        "tensorPatterns": ["self_attention\\.experts", "MoA"],
-        "previewKind": "moe"
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "MoA(x) = Sum_{e in TopK(gate_attn)} p_e * Attn(Q_e(x), K_shared, V_shared) * W_{o,e}",
+        "summary": "Routes each token dynamically to Top-K query/output projection experts over shared KV projections.",
+        "subModules": [
+          "MoA Attention Router",
+          "Sparse Q/O Attn Experts",
+          "Residual Add"
+        ],
+        "tensorPatterns": [
+          "self_attn\\.router",
+          "moa"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "jet_in"
+        ]
       },
       {
         "id": "jet_moe",
-        "label": "Sparse Mixture-of-Experts (MoE) SwiGLU Feed-Forward",
-        "badge": "MOE FFN",
+        "label": "Sparse Mixture-of-Experts FFN (MoE)",
+        "badge": "SPARSE MOE FFN",
         "opKind": "moe",
+        "componentKind": "moe_router",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 24,
-        "shapeExpr": "[B, L, D] (Active Top-K MLP)",
-        "formula": "y = Sum_{k in TopK(Router(h))} w_k * SwiGLU_Expert_k(h)",
-        "summary": "Couples sparse conditional Attention capacity with sparse conditional SwiGLU FFN experts cutting FLOPs per token across every sublayer.",
-        "subModules": ["MLP Top-K Gate Router", "Parallel SwiGLU Experts + Load Balance"],
-        "tensorPatterns": ["mlp\\.experts", "mlp\\.router"],
-        "previewKind": "moe",
-        "edgesFrom": ["jet_moa"]
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "MoE(x) = Sum_{e in TopK(gate_mlp)} w_e * SwiGLU_e(x)",
+        "summary": "Routes post-attention token representations sparsely through Top-K SwiGLU FFN experts.",
+        "subModules": [
+          "MoE FFN Router",
+          "Routed SwiGLU Experts",
+          "Expert Combine"
+        ],
+        "tensorPatterns": [
+          "mlp\\.router",
+          "experts"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "jet_moa"
+        ]
       },
       {
         "id": "jet_head",
-        "label": "Final RMSNorm & Tied LM Head",
+        "label": "Final RMSNorm & LM Logits",
         "badge": "LM HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
-        "formula": "logits = W_lm * RMSNorm(H_L)",
-        "summary": "Decodes dual-routed representation streams into vocabulary token probabilities.",
-        "subModules": ["Final Norm", "Vocabulary Head"],
-        "tensorPatterns": ["norm", "lm_head"],
+        "formula": "logits = W_lm * RMSNorm(h_L)",
+        "summary": "Produces next-token logits using sparse Dual-MoE features.",
+        "subModules": [
+          "Final RMSNorm",
+          "LM Unembedding"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["jet_moe"]
+        "edgesFrom": [
+          "jet_moe"
+        ]
       }
     ]
   },
@@ -836,58 +1992,133 @@
     "title": "Test-Time Recurrent Looped-Depth Transformer (Dory / Inkling-Loop / Huginn)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["dory", "inkling2_loop", "huginn"],
-    "architectures": ["DoryForCausalLM", "Inkling2LoopForCausalLM", "RavenForCausalLM"],
-    "configKeys": ["n_recurrent_loops", "n_recurrent_layers"],
-    "tensorPatterns": ["input_layers", "recurrent_block", "output_layers", "adapter"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["dory", "looped-transformer", "huginn", "recurrent-depth"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "dory",
+      "inkling2_loop",
+      "huginn"
+    ],
+    "architectures": [
+      "DoryForCausalLM",
+      "Inkling2LoopForCausalLM",
+      "RavenForCausalLM"
+    ],
+    "configKeys": [
+      "n_recurrent_loops",
+      "n_recurrent_layers"
+    ],
+    "tensorPatterns": [
+      "input_layers",
+      "recurrent_block",
+      "output_layers",
+      "adapter"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "dory",
+      "looped-transformer",
+      "huginn",
+      "recurrent-depth"
+    ],
     "stages": [
       {
-        "id": "loop_pre",
-        "label": "Prelude Input Stack (n_input_layers) + Initial Latent s_0",
-        "badge": "PRELUDE LAYERS",
-        "opKind": "attention",
-        "repeatCountKey": "n_input_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "e = [B, L, D], s_0 = [B, L, D]",
-        "formula": "e = PreludeAttn(E[x]);  s_0 ~ GaussianOrZero",
-        "summary": "Computes grounded input token key-value representations e once via prelude layers before entering fixed-parameter recurrent thought loops.",
-        "subModules": ["Token Embedding", "Prelude Input Self-Attention Stack"],
-        "tensorPatterns": ["input_layers", "prelude"],
+        "id": "loop_embed",
+        "label": "Token Embedding & Prelude Input Block",
+        "badge": "PRELUDE IN",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "s_0 = PreludeLayers(E[x_ids])",
+        "summary": "Encodes tokens through non-looped prelude Transformer layers to produce fixed input anchor s_0.",
+        "subModules": [
+          "Token Embedding",
+          "Prelude Layers Stem"
+        ],
+        "tensorPatterns": [
+          "embed_tokens",
+          "input_layers"
+        ],
         "previewKind": "embed"
       },
       {
-        "id": "loop_core",
-        "label": "K-Step Weight-Tied Looped Recurrent Core (r = 1..n_recurrent_loops)",
-        "badge": "LOOP^K CORE",
-        "opKind": "rnn",
-        "repeatCountKey": "n_recurrent_loops",
-        "defaultRepeatCount": 8,
-        "shapeExpr": "s_r = [B, L, D] across K test-time iterations",
-        "formula": "s_{r+1} = RecurrentBlock(Adapter(Concat(s_r, e)))  for r = 1..K loops",
-        "summary": "Re-executes the SAME shared middle block stack iteratively for arbitrary compute depth K, reinjecting prelude anchor e on every step.",
-        "subModules": ["Injection Input Adapter (s_r || e)", "Weight-Tied Core Transformer Stack", "Test-Time Depth Unroll Loop"],
-        "tensorPatterns": ["recurrent", "core_block", "adapter"],
+        "id": "loop_pre",
+        "label": "Prelude Context Transformer Layers",
+        "badge": "PRELUDE ATTN",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "repeatCountKey": "n_input_layers",
+        "defaultRepeatCount": 2,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "e_anchor = PreludeAttnFFN(X_0)",
+        "summary": "Initializes contextual hidden anchor state injected back into every recurrent depth iteration.",
+        "subModules": [
+          "Prelude Pre-Norm",
+          "Prelude QKV RoPE",
+          "Prelude FFN"
+        ],
+        "tensorPatterns": [
+          "prelude",
+          "input_layers"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["loop_pre"]
+        "edgesFrom": [
+          "loop_embed"
+        ]
+      },
+      {
+        "id": "loop_core",
+        "label": "Test-Time Weight-Tied Looped Recurrent Core",
+        "badge": "LOOP CORE xR",
+        "opKind": "rnn",
+        "componentKind": "linear_rnn",
+        "repeatCountKey": "n_recurrent_loops",
+        "defaultRepeatCount": 16,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "s_{r+1} = CoreBlocks(Adapter(Concat(s_r, e_anchor))) for r = 1 .. R",
+        "summary": "Reuses a compact weight-tied core block across R variable compute loops at inference time, fusing residual state s_r with anchor e_anchor each cycle.",
+        "subModules": [
+          "Input-Anchor Adapter Merge",
+          "Weight-Tied Core Attention+MLP",
+          "Variable-Compute R Loop Sweep"
+        ],
+        "tensorPatterns": [
+          "core_block",
+          "adapter",
+          "recurrent_layers"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "loop_pre"
+        ]
       },
       {
         "id": "loop_coda",
-        "label": "Coda Output Layers (n_output_layers) & Vocabulary Head",
-        "badge": "CODA + LM HEAD",
+        "label": "Coda Unembedding Layers & LM Head",
+        "badge": "CODA + HEAD",
         "opKind": "head",
-        "repeatCountKey": "n_output_layers",
-        "defaultRepeatCount": 4,
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
-        "formula": "logits = LMHead(CodaAttn(s_K))",
-        "summary": "Translates converged latent reasoning state s_K through coda refinement blocks into final vocabulary logits.",
-        "subModules": ["Coda Output Refinement Layers", "Vocabulary Projection Head"],
-        "tensorPatterns": ["output_layers", "coda", "lm_head"],
+        "formula": "logits = W_lm * CodaNorm(CodaLayers(s_R))",
+        "summary": "Refines converged latent thought state s_R via coda layers before emitting final vocabulary predictions.",
+        "subModules": [
+          "Coda Layers",
+          "Final Norm + Unembedding"
+        ],
+        "tensorPatterns": [
+          "coda",
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["loop_core"]
+        "edgesFrom": [
+          "loop_core"
+        ]
       }
     ]
   },
@@ -897,57 +2128,126 @@
     "title": "Nested Slow/Fast Cycle Hierarchical Reasoning Net (HRM-Text)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "modelTypes": ["hrm_text"],
-    "architectures": ["HrmTextForCausalLM", "HRMTextModel"],
-    "configKeys": ["H_cycles", "L_cycles"],
-    "tensorPatterns": ["H_level", "L_level", "h_init", "l_init"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["hrm", "hierarchical-reasoning"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "modelTypes": [
+      "hrm_text"
+    ],
+    "architectures": [
+      "HrmTextForCausalLM",
+      "HRMTextModel"
+    ],
+    "configKeys": [
+      "H_cycles",
+      "L_cycles"
+    ],
+    "tensorPatterns": [
+      "H_level",
+      "L_level",
+      "h_init",
+      "l_init"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "hrm",
+      "hierarchical-reasoning"
+    ],
     "stages": [
       {
+        "id": "hrm_in",
+        "label": "Token Embedding & Puzzle Coordinate Stem",
+        "badge": "HRM EMBED",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "z_0 = E[x_ids]",
+        "summary": "Embeds discrete reasoning tokens/symbols into latent problem state z_0.",
+        "subModules": [
+          "Symbol Embedding",
+          "Coordinate Pos Signal"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
+        "previewKind": "embed"
+      },
+      {
         "id": "hrm_fast",
-        "label": "Fast Low-Level L-Module (L_cycles Local Computation)",
-        "badge": "L-CYCLE FAST",
+        "label": "Fast Inner Recurrent Loop (L_cycles)",
+        "badge": "FAST INNER",
         "column": "left",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
         "repeatCountKey": "L_cycles",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "z_L [B, L, D] fast steps",
-        "formula": "z_L <- L_Net(z_L + z_H + x_in)  for t = 1..L_cycles per slow step",
-        "summary": "Executes multiple rapid fine-grained convergent iterations inside each slow abstract reasoning cycle without vanishing BPTT depth.",
-        "subModules": ["Fast Convergent Transformer Module", "Additive High-Level + Input Injection"],
-        "tensorPatterns": ["L_level", "l_init"],
-        "previewKind": "causal"
+        "defaultRepeatCount": 8,
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "z_L^{(t+1)} = L_Net(z_L^{(t)}, z_H^{(k)}, x_in)",
+        "summary": "Executes rapid local constraint updates inside inner fast L-cycles conditioned on stable slow goals z_H.",
+        "subModules": [
+          "Fast State Input Gate",
+          "Constraint Solver Loop L",
+          "Local Convergence Gate"
+        ],
+        "tensorPatterns": [
+          "L_level",
+          "inner"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "hrm_in"
+        ]
       },
       {
         "id": "hrm_slow",
-        "label": "Slow High-Level H-Module (H_cycles Abstract Planning)",
-        "badge": "H-CYCLE SLOW",
+        "label": "Slow Outer Planning Loop (H_cycles)",
+        "badge": "SLOW PLANNER",
         "column": "right",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "H_cycles",
         "defaultRepeatCount": 4,
-        "shapeExpr": "z_H [B, L, D] slow steps",
-        "formula": "z_H <- H_Net(z_H + z_L)  with Adaptive Halting Q-Head",
-        "summary": "Maintains abstract multi-step global planning state receiving converged L-module summaries and triggering hierarchical equilibrium reset.",
-        "subModules": ["Slow Planning Transformer Stack", "One-Step Gradient / ACT Q-Halting Gate"],
-        "tensorPatterns": ["H_level", "h_init", "q_head"],
-        "previewKind": "bidirectional"
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "z_H^{(k+1)} = H_Net(z_H^{(k)}, z_L^{(T_L)})",
+        "summary": "Updates abstract high-level planning state z_H once per fast cycle burst.",
+        "subModules": [
+          "Global Plan Norm",
+          "High-Level Plan Attention",
+          "Slow Outer Sweep"
+        ],
+        "tensorPatterns": [
+          "H_level",
+          "outer"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "hrm_fast"
+        ]
       },
       {
         "id": "hrm_out",
-        "label": "Fixed-Point Convergence Prediction & Halting Head",
-        "badge": "ACT + LM HEAD",
+        "label": "Halting Q-Head & Solution Decode",
+        "badge": "HALT + HEAD",
         "column": "center",
         "opKind": "head",
-        "shapeExpr": "[B, L, V] + Halt Q",
-        "formula": "logits = LMHead(z_H_final);  halt if Q_halt > Q_continue",
-        "summary": "Outputs refined sequence predictions once adaptive computational time halting threshold converges.",
-        "subModules": ["ACT Adaptive Compute Halting Head", "Vocabulary Output Linear"],
-        "tensorPatterns": ["lm_head", "q_head"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, S, V]",
+        "formula": "logits = LM_Head(z_H); q_halt = Sigmoid(W_q * z_H)",
+        "summary": "Evaluates adaptive computation halting confidence and outputs final symbolic solution.",
+        "subModules": [
+          "Final Halt Readout",
+          "Solution Vocab Head"
+        ],
+        "tensorPatterns": [
+          "lm_head",
+          "q_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["hrm_fast", "hrm_slow"]
+        "edgesFrom": [
+          "hrm_slow"
+        ]
       }
     ]
   },
@@ -957,52 +2257,116 @@
     "title": "Sliding-Window MoE Token Classifier (OpenAI Privacy Filter)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.token_classification"],
-    "modelTypes": ["openai_privacy_filter"],
-    "architectures": ["OpenaiPrivacyFilterForTokenClassification", "OpenaiPrivacyFilterModel"],
-    "tensorPatterns": ["sliding_window", "moe", "classifier"],
-    "pipelineTags": ["token-classification"],
-    "repoKeywords": ["privacy-filter", "pii-classifier"],
+    "taskHeads": [
+      "head.token_classification"
+    ],
+    "modelTypes": [
+      "openai_privacy_filter"
+    ],
+    "architectures": [
+      "OpenaiPrivacyFilterForTokenClassification",
+      "OpenaiPrivacyFilterModel"
+    ],
+    "tensorPatterns": [
+      "sliding_window",
+      "moe",
+      "classifier"
+    ],
+    "pipelineTags": [
+      "token-classification"
+    ],
+    "repoKeywords": [
+      "privacy-filter",
+      "pii-classifier"
+    ],
     "stages": [
       {
         "id": "emc_in",
-        "label": "Byte/Subword Span Tokenizer + Sliding Window Mask",
-        "badge": "WINDOW BIDIR",
+        "label": "Token Embedding & Sliding-Window Mask",
+        "badge": "TOKEN EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D]",
-        "formula": "Z_0 = Emb(x_{1:L}) + RoPE; AttnMask = BidirectionalWindow(w)",
-        "summary": "Tokenizes text documents cleanly with bidirectional local-window masks supporting arbitrary document streaming.",
-        "subModules": ["Subword Token Embeddings", "Bidirectional Sliding Window Attention Mask"],
-        "tensorPatterns": ["embed_tokens"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "X_0 = E[tokens] + P_pos",
+        "summary": "Embeds raw text spans for fine-grained PII / token classification.",
+        "subModules": [
+          "Subword Embedding",
+          "Sliding Window Pos Setup"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
         "previewKind": "embed"
       },
       {
-        "id": "emc_moe",
-        "label": "Bidirectional Sliding-Window Attention + Sparse MoE Classifier FFN",
-        "badge": "BIDIR + MOE",
-        "opKind": "moe",
+        "id": "emc_attn",
+        "label": "Bidirectional Sliding-Window Self-Attention",
+        "badge": "WINDOW ATTN",
+        "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, L, D] (Top-K Span Experts)",
-        "formula": "H_{l+1} = TopK_MoE(SlidingBiAttn_RoPE(H_l))",
-        "summary": "Combines high-throughput local bidirectional context with sparse domain-specialized FFN experts per token class (PII, medical, code secrets).",
-        "subModules": ["Sliding Window Self-Attn", "Top-K Token Classifier MoE Router", "Sparse SwiGLU Experts"],
-        "tensorPatterns": ["layers\\.", "block_sparse_moe", "experts"],
-        "previewKind": "moe",
-        "edgesFrom": ["emc_in"]
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "A = Softmax(Q * K^T / sqrt(d) + M_sliding_window)",
+        "summary": "Processes arbitrary-length streams via bounded bidirectional sliding-window attention.",
+        "subModules": [
+          "Window QKV Projections",
+          "Banded Window Softmax"
+        ],
+        "tensorPatterns": [
+          "self_attn"
+        ],
+        "previewKind": "sliding_window",
+        "edgesFrom": [
+          "emc_in"
+        ]
+      },
+      {
+        "id": "emc_moe",
+        "label": "Sparse Token-Routed MoE Classification Stack",
+        "badge": "MOE EXPERTS",
+        "opKind": "moe",
+        "componentKind": "moe_router",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "y_i = Sum_{e in TopK} p_{i,e} * Expert_e(h_i)",
+        "summary": "Routes individual tokens to sparse PII/category domain experts before label prediction.",
+        "subModules": [
+          "Router Gate Logits",
+          "Top-K Token Experts",
+          "Weighted Combine"
+        ],
+        "tensorPatterns": [
+          "router",
+          "experts"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "emc_attn"
+        ]
       },
       {
         "id": "emc_head",
-        "label": "Per-Token Entity Sensitivity & Span Redaction Head",
-        "badge": "TOKEN TAGS",
+        "label": "Per-Token Sequence Classification Head",
+        "badge": "TOKEN LABELS",
         "opKind": "head",
-        "shapeExpr": "[B, L, K_entity_tags]",
-        "formula": "P(tag_i | x_{1:L}) = Softmax(W_cls H_{L,i})",
-        "summary": "Emits per-token sensitivity span classifications at sparse MoE inference cost.",
-        "subModules": ["Dropout + Linear Token Classification Head"],
-        "tensorPatterns": ["classifier", "score"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, S, N_classes]",
+        "formula": "probs_i = Softmax(W_cls * H_L[i])",
+        "summary": "Outputs calibrated per-token privacy/entity category probabilities.",
+        "subModules": [
+          "Token Readout Norm",
+          "Linear Tag Head",
+          "Class Softmax"
+        ],
+        "tensorPatterns": [
+          "classifier"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["emc_moe"]
+        "edgesFrom": [
+          "emc_moe"
+        ]
       }
     ]
   },
@@ -1012,53 +2376,126 @@
     "title": "Attention-Free FFT & Spatial Gating Mixer (FNet / gMLP)",
     "priority": "P6",
     "status": "supported",
-    "compatibilityAliases": ["text.mlp_token_mixer", "text.fourier_token_mixer"],
-    "trainingObjectives": ["objective.masked_token_prediction"],
-    "modelTypes": ["fnet", "gmlp"],
-    "architectures": ["FNetForMaskedLM", "FNetModel", "GMLPModel"],
-    "tensorPatterns": ["fourier", "fft", "spatial_gating"],
-    "pipelineTags": ["fill-mask"],
-    "repoKeywords": ["fnet", "gmlp"],
+    "compatibilityAliases": [
+      "text.mlp_token_mixer",
+      "text.fourier_token_mixer"
+    ],
+    "trainingObjectives": [
+      "objective.masked_token_prediction"
+    ],
+    "modelTypes": [
+      "fnet",
+      "gmlp"
+    ],
+    "architectures": [
+      "FNetForMaskedLM",
+      "FNetModel",
+      "GMLPModel"
+    ],
+    "tensorPatterns": [
+      "fourier",
+      "fft",
+      "spatial_gating"
+    ],
+    "pipelineTags": [
+      "fill-mask"
+    ],
+    "repoKeywords": [
+      "fnet",
+      "gmlp"
+    ],
     "stages": [
       {
         "id": "fmix_in",
-        "label": "Word + Token-Type + Position Embeddings",
-        "badge": "TEXT STEM",
+        "label": "Token Embedding + Learned Positional Stream",
+        "badge": "TOKEN EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D]",
-        "formula": "Z_0 = LayerNorm(E_word + E_pos + E_type)",
-        "summary": "Constructs sequence embedding matrix Z_0 in R^{L x D} fed directly into parameter-free FFT or spatial gating mixers.",
-        "subModules": ["Word + Positional Embeddings", "Embedding LayerNorm"],
-        "tensorPatterns": ["embeddings"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "X_0 = LayerNorm(E[ids] + P_pos)",
+        "summary": "Embeds tokens into width D for attention-free token mixing via Fast Fourier Transform or spatial gating.",
+        "subModules": [
+          "Word Embedding",
+          "Positional Bias + Norm"
+        ],
+        "tensorPatterns": [
+          "embeddings"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "fmix_blk",
-        "label": "2D Discrete Fourier Transform (FFT) / Spatial Gating Unit (gMLP)",
-        "badge": "ZERO-ATTN 2D FFT",
+        "label": "Attention-Free 2D FFT Spectral / gMLP Spatial Gate",
+        "badge": "FFT / GMLP MIX",
         "opKind": "spectral",
+        "componentKind": "conv_pyramid",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, L, D]",
-        "formula": "y = Real(FFT_seq(FFT_hidden(x)))  or  x (*) (W_seq x + b)  -> FFN",
-        "summary": "Mixes tokens with ZERO attention weights via O(L log L) 2D unparameterized Fast Fourier Transform (FNet) or cross-token linear SGU projections (gMLP).",
-        "subModules": ["2D Real(FFT) Parameter-Free Token Mixer", "Cross-Token Spatial Gating Unit (gMLP)", "Pre/Post LayerNorm + GeLU FFN"],
-        "tensorPatterns": ["fourier", "output", "intermediate"],
-        "previewKind": "sliding_window",
-        "edgesFrom": ["fmix_in"]
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "y = Real(FFT_seq(FFT_hidden(x))) + ChannelFFN(x)",
+        "summary": "Replaces quadratic self-attention completely with parameter-free 2D Discrete Fourier Transform token mixing (FNet) or cross-token linear gating (gMLP).",
+        "subModules": [
+          "2D Sequence+Hidden FFT",
+          "Real-Part Extraction",
+          "Cross-Channel Residual Block"
+        ],
+        "tensorPatterns": [
+          "fourier",
+          "sgu",
+          "intermediate",
+          "output"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "fmix_in"
+        ]
+      },
+      {
+        "id": "fmix_ffn",
+        "label": "Channel Expansion MLP & Layer Stack",
+        "badge": "CHANNEL FFN",
+        "opKind": "mlp",
+        "componentKind": "attention_block",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "h = h + W_2 * GELU(W_1 * LayerNorm(h))",
+        "summary": "Applies independent non-linear feed-forward feature transforms per sequence position across all encoder layers.",
+        "subModules": [
+          "LayerNorm",
+          "GELU Channel Expansion",
+          "Residual Merge"
+        ],
+        "tensorPatterns": [
+          "intermediate",
+          "output"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "fmix_blk"
+        ]
       },
       {
         "id": "fmix_head",
-        "label": "Sequence Pooler & Masked Token Prediction Head",
-        "badge": "MLM / POOL",
+        "label": "Encoder Pooler & Task Head",
+        "badge": "POOL + HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, L, V]",
-        "formula": "logits = LMHead(H_L)",
-        "summary": "Reconstructs masked tokens or sequence embeddings at ~7x GPU speedup compared to dense BERT attention.",
-        "subModules": ["Dense Tanh Pooler", "Masked LM Head"],
-        "tensorPatterns": ["pooler", "cls", "lm_head"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_task]",
+        "formula": "y = Classifier(Tanh(W_p * h[0]))",
+        "summary": "Pools sequence summary vectors into final classification or masked-LM predictions.",
+        "subModules": [
+          "Sequence Pooler",
+          "Task Linear Projection"
+        ],
+        "tensorPatterns": [
+          "pooler",
+          "classifier"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["fmix_blk"]
+        "edgesFrom": [
+          "fmix_ffn"
+        ]
       }
     ]
   },
@@ -1068,52 +2505,94 @@
     "title": "Two-Stream Segment-Recurrent Permutation LM (XLNet)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "modelTypes": ["xlnet"],
-    "architectures": ["XLNetLMHeadModel", "XLNetModel"],
-    "tensorPatterns": ["mask_emb", "rel_attn", "seg_embed", "r_w_bias"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["xlnet"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "modelTypes": [
+      "xlnet"
+    ],
+    "architectures": [
+      "XLNetLMHeadModel",
+      "XLNetModel"
+    ],
+    "tensorPatterns": [
+      "mask_emb",
+      "rel_attn",
+      "seg_embed",
+      "r_w_bias"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "xlnet"
+    ],
     "stages": [
       {
         "id": "xln_in",
-        "label": "Two-Stream Input Init (Content h_t + Query g_t=w_emb) + Memory Cache",
-        "badge": "2-STREAM + MEM",
+        "label": "Token Embedding + Cached Segment Memory",
+        "badge": "SEG CACHE MEM",
         "opKind": "memory",
-        "shapeExpr": "h [B, L, D], g [B, L, D] + Mems [B, L_mem, D]",
-        "formula": "h_i^{(0)} = E[x_i];  g_i^{(0)} = trainable_mask_vec  (with Transformer-XL segment mems)",
-        "summary": "Separates content states (visible to downstream tokens) from target query states (position-only, blind to own token x_i) to avoid trivial permutation leakage.",
-        "subModules": ["Content Stream E[x]", "Query Position-Only Stream w_init", "Stop-Grad Transformer-XL Segment Mems"],
-        "tensorPatterns": ["word_embedding", "mask_emb"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L_seg + L_mem, D_enc]",
+        "formula": "H_tilde = Concat(StopGrad(Mem_{t-1}), E[x_t])",
+        "summary": "Embeds current segment tokens and concatenates stopped-gradient hidden states cached from prior segments (Transformer-XL recurrence).",
+        "subModules": [
+          "Vocab Embed",
+          "Segment Recurrence Mem Bank"
+        ],
+        "tensorPatterns": [
+          "word_embedding",
+          "mems"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "xln_rel",
-        "label": "Two-Stream Relative Position Self-Attention Stack",
-        "badge": "PERMUTATION REL-ATTN",
+        "label": "Two-Stream Content/Query Rel-Pos Self-Attention",
+        "badge": "2-STREAM ATTN",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "n_layer",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, L, D] permuted target factorization",
-        "formula": "g_i^{(l)} = RelAttn(Q=g_i, KV=Concat(Mems, h_{z<i}));  h_i^{(l)} = RelAttn(Q=h_i, KV=Concat(Mems, h_{z<=i}))",
-        "summary": "Updates Content stream including self x_i and Query stream strictly excluding self x_i using disentangled Transformer-XL relative sinusoids and permutation masks.",
-        "subModules": ["Content Stream Self-Attention", "Target-Blind Query Stream Self-Attn", "Factorized Relative Sinusoidal Bias"],
-        "tensorPatterns": ["layer\\.", "rel_attn", "r_r_bias", "r_w_bias"],
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "Content h_t (sees x_t), Query g_t (only pos + Mem) via Relative Sinusoidal Bias",
+        "summary": "Maintains two parallel streams across layers enabling autoregressive factorization over arbitrary token permutations without seeing target tokens prematurely.",
+        "subModules": [
+          "Content Stream h_t",
+          "Target-Blind Query Stream g_t",
+          "Relative Sinusoid Shift Bias"
+        ],
+        "tensorPatterns": [
+          "rel_attn",
+          "r_w_bias",
+          "r_r_bias"
+        ],
         "previewKind": "prefix_bidirectional",
-        "edgesFrom": ["xln_in"]
+        "edgesFrom": [
+          "xln_in"
+        ]
       },
       {
         "id": "xln_head",
-        "label": "Query-Stream Target Factorization LM Head",
-        "badge": "PERM LM HEAD",
+        "label": "Query Stream LM Logits Head",
+        "badge": "LM HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
-        "formula": "P(x_{z_t} | x_{z_{<t}}) = Softmax(W_lm * g_{z_t}^{(L)})",
-        "summary": "Predicts arbitrary-order tokens along randomized factorization permutations capturing bidirectional context cleanly inside an AR objective.",
-        "subModules": ["Final Query-Stream Linear Head"],
-        "tensorPatterns": ["lm_loss"],
+        "formula": "logits = W_lm * QueryStream_g_L",
+        "summary": "Predicts permuted target tokens strictly from final Query stream vectors g_L.",
+        "subModules": [
+          "Final Norm",
+          "Vocab Logit Head"
+        ],
+        "tensorPatterns": [
+          "lm_loss"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["xln_rel"]
+        "edgesFrom": [
+          "xln_rel"
+        ]
       }
     ]
   },
@@ -1123,57 +2602,125 @@
     "title": "Dual-Encoder MIPS Retrieval + Cross-Attn Generator (RAG / DPR / RETRO)",
     "priority": "P6",
     "status": "supported",
-    "trainingObjectives": ["objective.contrastive_alignment", "objective.causal_next_token"],
-    "taskHeads": ["head.embedding_pooling"],
-    "modelTypes": ["dpr", "rag", "retro", "realm"],
-    "architectures": ["RagSequenceForGeneration", "RagTokenForGeneration", "DPRQuestionEncoder", "DPRContextEncoder"],
-    "tensorPatterns": ["question_encoder", "ctx_encoder", "generator", "chunked_cross_attn"],
-    "pipelineTags": ["question-answering", "feature-extraction"],
-    "repoKeywords": ["dpr", "rag", "retro"],
+    "trainingObjectives": [
+      "objective.contrastive_alignment",
+      "objective.causal_next_token"
+    ],
+    "taskHeads": [
+      "head.embedding_pooling"
+    ],
+    "modelTypes": [
+      "dpr",
+      "rag",
+      "retro",
+      "realm"
+    ],
+    "architectures": [
+      "RagSequenceForGeneration",
+      "RagTokenForGeneration",
+      "DPRQuestionEncoder",
+      "DPRContextEncoder"
+    ],
+    "tensorPatterns": [
+      "question_encoder",
+      "ctx_encoder",
+      "generator",
+      "chunked_cross_attn"
+    ],
+    "pipelineTags": [
+      "question-answering",
+      "feature-extraction"
+    ],
+    "repoKeywords": [
+      "dpr",
+      "rag",
+      "retro"
+    ],
     "stages": [
       {
         "id": "rag_q",
-        "label": "Question Bi-Encoder + Non-Parametric FAISS / MIPS Vector Index",
-        "badge": "DPR + MIPS INDEX",
-        "column": "left",
+        "label": "Dense Passage Question Encoder (DPR)",
+        "badge": "DPR QUERY ENC",
+        "opKind": "embed",
+        "componentKind": "clip_text_encoder",
+        "shapeExpr": "[B, D_enc]",
+        "formula": "q = DensePool(BERT_Query(x_question))",
+        "summary": "Encodes input query into dense semantic vector space to match indexed document chunks.",
+        "subModules": [
+          "Query Tokenizer",
+          "Query BERT Self-Attention",
+          "Dense [CLS] Projection"
+        ],
+        "tensorPatterns": [
+          "question_encoder"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "rag_ret",
+        "label": "Non-Parametric MIPS Corpus Retrieval Index",
+        "badge": "MIPS INDEX",
         "opKind": "memory",
-        "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 12,
-        "shapeExpr": "Top-K Passages [B, K_docs, D_doc]",
-        "formula": "z_1..K = TopK_MIPS(q_enc(x)^T * Index(WikiChunks)); p(z|x) = Softmax(q^T d_z)",
-        "summary": "Retrieves Top-K non-parametric external Wikipedia/corpus passages via maximum inner-product similarity using decoupled BERT bi-encoders.",
-        "subModules": ["BERT Question Encoder", "Static / Dynamic Passage Index (FAISS)", "Retrieval Probability Weighting p(z|x)"],
-        "tensorPatterns": ["question_encoder", "ctx_encoder", "retriever"],
-        "previewKind": "embed"
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_docs, S_doc]",
+        "formula": "docs_K = TopK_{d in FAISS}(q^T * e_d)",
+        "summary": "Retrieves top-K semantically matching passages from external vector index and concatenates them to the query.",
+        "subModules": [
+          "Dot-Product MIPS Search",
+          "Top-K Passage Assembly"
+        ],
+        "tensorPatterns": [
+          "retriever"
+        ],
+        "previewKind": "cross_attention",
+        "edgesFrom": [
+          "rag_q"
+        ]
       },
       {
         "id": "rag_gen",
-        "label": "Passage-Concatenated BART/Chunked Cross-Attn Seq2Seq Generator",
-        "badge": "RAG GENERATOR",
-        "column": "right",
+        "label": "Retrieved-Evidence Cross-Attn Generator",
+        "badge": "X-ATTN GEN",
         "opKind": "cross_attention",
+        "componentKind": "cross_attention",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B * K_docs, L_out, D]",
-        "formula": "P(y | x, z_k) = Seq2SeqGen(Concat(x, passage_k))   (or RETRO ChunkedCrossAttn)",
-        "summary": "Conditions parametric seq2seq/decoder generation on every retrieved document evidence chunk simultaneously.",
-        "subModules": ["BART/T5/Chunked Cross-Attn Generator", "Joint Passage+Query Context Encoder"],
-        "tensorPatterns": ["generator"],
-        "previewKind": "cross_attention"
+        "shapeExpr": "[B, K_docs, L_out, D_enc]",
+        "formula": "H_k = Seq2Seq_Dec(y, Enc(Concat(x_query, doc_k)))",
+        "summary": "Fuses retrieved document passages into Seq2Seq encoder-decoder cross-attention streams.",
+        "subModules": [
+          "Query + Passage Encoder",
+          "Decoder Cross-Attention Fusion",
+          "Residual Refine"
+        ],
+        "tensorPatterns": [
+          "generator"
+        ],
+        "previewKind": "cross_attention",
+        "edgesFrom": [
+          "rag_ret"
+        ]
       },
       {
         "id": "rag_marg",
-        "label": "Latent-Document Marginalized Output Probability (RAG-Seq / RAG-Token)",
-        "badge": "MARGINALIZE P(Y|X)",
-        "column": "center",
+        "label": "Document-Marginalized Generation Head",
+        "badge": "RAG MARGINAL",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L_out, V]",
-        "formula": "P(y | x) = Sum_{k=1}^K p_eta(z_k | x) * p_theta(y | x, z_k)",
-        "summary": "Marginalizes generative token/sequence likelihoods over the K retrieved documents with end-to-end gradients back into the retriever query encoder.",
-        "subModules": ["Document Posterior Weight Marginalizer", "Marginalized Vocabulary Generation Head"],
-        "tensorPatterns": ["lm_head"],
+        "formula": "p(y_i | x) = Sum_{k=1..K} p(doc_k | x) * p_gen(y_i | x, doc_k)",
+        "summary": "Marginalizes token probability distributions across K retrieved passages weighted by retrieval similarity.",
+        "subModules": [
+          "Per-Document Weighting",
+          "Marginalized Vocab Logits"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["rag_q", "rag_gen"]
+        "edgesFrom": [
+          "rag_gen"
+        ]
       }
     ]
   },
@@ -1183,54 +2730,107 @@
     "title": "2D Table Row/Column-Rank BERT Encoder (TaPas)",
     "priority": "P6",
     "status": "supported",
-    "trainingObjectives": ["objective.masked_token_prediction"],
-    "taskHeads": ["head.token_classification", "head.sequence_classification"],
-    "modelTypes": ["tapas"],
-    "architectures": ["TapasModel", "TapasForQuestionAnswering", "TapasForMaskedLM"],
-    "configKeys": ["num_aggregation_labels", "max_num_rows", "max_num_columns"],
-    "tensorPatterns": ["row_embeddings", "column_embeddings", "rank_embeddings", "aggregation_classifier"],
-    "pipelineTags": ["table-question-answering"],
-    "repoKeywords": ["tapas", "table-qa"],
+    "trainingObjectives": [
+      "objective.masked_token_prediction"
+    ],
+    "taskHeads": [
+      "head.token_classification",
+      "head.sequence_classification"
+    ],
+    "modelTypes": [
+      "tapas"
+    ],
+    "architectures": [
+      "TapasModel",
+      "TapasForQuestionAnswering",
+      "TapasForMaskedLM"
+    ],
+    "configKeys": [
+      "num_aggregation_labels",
+      "max_num_rows",
+      "max_num_columns"
+    ],
+    "tensorPatterns": [
+      "row_embeddings",
+      "column_embeddings",
+      "rank_embeddings",
+      "aggregation_classifier"
+    ],
+    "pipelineTags": [
+      "table-question-answering"
+    ],
+    "repoKeywords": [
+      "tapas",
+      "table-qa"
+    ],
     "stages": [
       {
         "id": "tap_in",
-        "label": "Cell Text + 2D Column/Row/Numeric-Rank Table Embeddings",
-        "badge": "ROW+COL+RANK",
+        "label": "7-Type Table Cell Coordinate Embeddings (TaPas)",
+        "badge": "TABLE COORDS",
         "opKind": "embed",
-        "shapeExpr": "[B, L_q_plus_table, D]",
-        "formula": "E = E_tok + E_pos + E_seg + E_col(c) + E_row(r) + E_prev_ans + E_rank(numeric_order)",
-        "summary": "Augments BERT wordpiece streams with 2D row, column, and sorted numeric comparison rank embeddings over linearized tables.",
-        "subModules": ["Column & Row Index Tables", "Sorted Numeric Cell Rank Embedder", "Previous Answer Turn Table"],
-        "tensorPatterns": ["row_embeddings", "column_embeddings", "rank_embeddings"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "E_tapas = Tok + Pos + Seg + RowID + ColID + Rank + PrevAns",
+        "summary": "Augments flattened markdown/SQL table tokens with discrete Row, Column, Segment, and Numeric Rank IDs preserving 2D structure.",
+        "subModules": [
+          "Cell Tokenization",
+          "Word + Pos Embed Lookup",
+          "Row / Col / Numeric Rank Coords"
+        ],
+        "tensorPatterns": [
+          "row_embeddings",
+          "column_embeddings",
+          "rank_embeddings"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "tap_bert",
-        "label": "Joint Question-Table Bidirectional Transformer Encoder",
-        "badge": "TABLE BERT",
+        "label": "Table-Aware Bidirectional Transformer Stack",
+        "badge": "TABLE ATTN",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, L, D]",
-        "formula": "H_L = BiTransformerEnc(E)",
-        "summary": "Propagates cross-cell relational reasoning jointly between natural-language queries and table rows/columns.",
-        "subModules": ["Full Bidirectional Query-Table Self-Attn", "Post-LayerNorm Residual FFN"],
-        "tensorPatterns": ["encoder\\.layer"],
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "H_L = BidirTransformer(E_tapas)",
+        "summary": "Attends across question tokens, column headers, and row entries simultaneously via global bidirectional attention.",
+        "subModules": [
+          "Header-Row-Cell Cross-Refs",
+          "Bidirectional QKV Attn",
+          "Bert FFN Stack"
+        ],
+        "tensorPatterns": [
+          "encoder\\.layer"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["tap_in"]
+        "edgesFrom": [
+          "tap_in"
+        ]
       },
       {
         "id": "tap_head",
-        "label": "Cell Selection Logits & Weakly Supervised Aggregation Operator Head",
-        "badge": "CELL + AGG HEAD",
+        "label": "Joint Cell Selection & Aggregation Op Head",
+        "badge": "CELL + OP HEAD",
         "opKind": "head",
-        "shapeExpr": "P(cell_i) [B, L] + AggOp {NONE, SUM, AVG, COUNT}",
-        "formula": "p_cell = Sigmoid(w^T H_L);  p_agg = Softmax(W_agg * Pool(H_cls))",
-        "summary": "Selects relevant table cells jointly with SQL-free arithmetic aggregation operators (SUM, AVERAGE, COUNT, NONE).",
-        "subModules": ["Token Cell Probability Scorer", "4-Way Arithmetic Aggregation Head"],
-        "tensorPatterns": ["output_weights", "aggregation_classifier"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, S] + [B, 4]",
+        "formula": "p_cell = Sigmoid(w_c * H_L); op = Argmax(W_agg * h_[CLS])",
+        "summary": "Outputs per-token table cell probabilities plus aggregation operator logits (COUNT, SUM, AVG, NONE).",
+        "subModules": [
+          "Final Norm & [CLS] Pool",
+          "Cell + Aggregation Op Proj",
+          "Result Probabilities"
+        ],
+        "tensorPatterns": [
+          "output_weights",
+          "aggregation_classifier"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["tap_bert"]
+        "edgesFrom": [
+          "tap_bert"
+        ]
       }
     ]
   },
@@ -1240,55 +2840,127 @@
     "title": "Tokenizer-Free Dynamic Byte-Patch Transformer (BLT / ByT5 / MEGABYTE)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["blt", "byt5", "megabyte"],
-    "architectures": ["BLTForCausalLM", "MegabyteModel"],
-    "tensorPatterns": ["local_encoder", "patch_transformer", "local_decoder", "byte_embed"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["byte-latent", "blt", "megabyte", "byt5"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "blt",
+      "byt5",
+      "megabyte"
+    ],
+    "architectures": [
+      "BLTForCausalLM",
+      "MegabyteModel"
+    ],
+    "tensorPatterns": [
+      "local_encoder",
+      "patch_transformer",
+      "local_decoder",
+      "byte_embed"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "byte-latent",
+      "blt",
+      "megabyte",
+      "byt5"
+    ],
     "stages": [
       {
+        "id": "blt_patch",
+        "label": "Raw UTF-8 Bytes & Entropy Dynamic Patcher",
+        "badge": "BYTE ENTROPY",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, L_bytes, D_local]",
+        "formula": "Split bytes into variable patches when H(byte_{t+1} | byte_{<=t}) > tau",
+        "summary": "Eliminates static BPE tokenizers completely by hashing raw byte n-grams and grouping low-entropy bytes dynamically into variable patches.",
+        "subModules": [
+          "Byte Hash N-Gram Stem",
+          "Entropy Boundary Detector",
+          "Dynamic Patch Downsample"
+        ],
+        "tensorPatterns": [
+          "entropy",
+          "byte_embed"
+        ],
+        "previewKind": "sliding_window"
+      },
+      {
         "id": "blt_lenc",
-        "label": "Raw UTF-8 Byte Stem + Entropy-Based Dynamic Patch Chunking + Cross-Attn",
-        "badge": "BYTE -> PATCH",
+        "label": "Local Causal Byte Encoder + Cross-Attn Pool",
+        "badge": "LOCAL BYTE ENC",
         "opKind": "attention",
-        "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B, L_bytes, D_loc] -> [B, N_patches, D_glob]",
-        "formula": "P_j = CrossAttn(QueryPool(bytes in EntropyPatch_j), LocalByteEnc(bytes)) + NGramHash",
-        "summary": "Encodes raw UTF-8 byte streams paired with multi-gram byte hashes and groups unpredictable high-entropy spans dynamically into variable-length patches.",
-        "subModules": ["UTF-8 Byte + Multi-Gram Hash Embeds", "Entropy Boundary Patch Segmenter", "Byte-to-Patch Cross-Attention"],
-        "tensorPatterns": ["local_encoder", "byte_embed"],
-        "previewKind": "embed"
+        "componentKind": "attention_block",
+        "repeatCountKey": "local_encoder_layers",
+        "defaultRepeatCount": 2,
+        "shapeExpr": "[B, N_patches, D_global]",
+        "formula": "P_i = CrossAttnPool(LocalTransformer(bytes_i))",
+        "summary": "Compresses bytes inside each dynamic patch into fixed latent patch tokens for global reasoning.",
+        "subModules": [
+          "Local Byte Attention",
+          "Cross-Attn Patch Pooling"
+        ],
+        "tensorPatterns": [
+          "local_encoder"
+        ],
+        "previewKind": "windowed_vision",
+        "edgesFrom": [
+          "blt_patch"
+        ]
       },
       {
         "id": "blt_glob",
-        "label": "Deep Latent Patch-Level Auto-Regressive Transformer",
-        "badge": "LATENT PATCH LLM",
+        "label": "Global Latent Patch Transformer Stack",
+        "badge": "GLOBAL PATCH LM",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 24,
-        "shapeExpr": "[B, N_patches, D_glob]",
-        "formula": "H_patch = GlobalCausalTransformer(P_{1:N})",
-        "summary": "Allocates heavy FLOPs only at high-information patch boundaries rather than wastefully per ASCII byte.",
-        "subModules": ["Global Causal GQA + RoPE", "SwiGLU FFN Stack"],
-        "tensorPatterns": ["global_transformer", "patch_transformer"],
+        "shapeExpr": "[B, N_patches, D_global]",
+        "formula": "P_out = CausalTransformer_Global(P_in)",
+        "summary": "Allocates majority of FLOPs to high-information dynamic patch representations across long contexts.",
+        "subModules": [
+          "Global Patch Norm",
+          "Causal RoPE GQA",
+          "Patch SwiGLU Stack"
+        ],
+        "tensorPatterns": [
+          "global_transformer"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["blt_lenc"]
+        "edgesFrom": [
+          "blt_lenc"
+        ]
       },
       {
         "id": "blt_ldec",
-        "label": "Lightweight Patch-to-Byte Cross-Attention & 256-Byte AR Head",
-        "badge": "PATCH -> BYTES",
+        "label": "Local Byte Decoder & 256-Way UTF-8 Head",
+        "badge": "BYTE DECODER",
         "opKind": "cross_attention",
-        "shapeExpr": "[B, L_bytes, 256 UTF-8 bytes]",
-        "formula": "P(byte_t | bytes_{<t}) = Head_256(CrossAttn(LocalDec(byte_emb), H_patch))",
-        "summary": "Re-expands predicted patch context back down into fine-grained autoregressive byte distributions over exact UTF-8 bytes.",
-        "subModules": ["Patch-to-Byte Cross-Attention", "Causal Local Byte Decoder + 256-Class Head"],
-        "tensorPatterns": ["local_decoder", "byte_head"],
-        "previewKind": "head",
-        "edgesFrom": ["blt_glob"]
+        "componentKind": "cross_attention",
+        "repeatCountKey": "local_decoder_layers",
+        "defaultRepeatCount": 8,
+        "shapeExpr": "[B, L_bytes, 256]",
+        "formula": "logits_byte = W_256 * LocalDecoder(bytes, CrossAttnKV=P_out)",
+        "summary": "Decodes contextual global patches back down to exact next-byte 256-way UTF-8 probabilities.",
+        "subModules": [
+          "Global Patch Cross-Attn",
+          "Causal Byte Decoder Stack",
+          "256-Way Byte Logits"
+        ],
+        "tensorPatterns": [
+          "local_decoder"
+        ],
+        "previewKind": "cross_attention",
+        "edgesFrom": [
+          "blt_glob"
+        ]
       }
     ]
   },
@@ -1298,53 +2970,101 @@
     "title": "Non-Causal Bidirectional Prefix + Causal Generation LM (UL2 / ChatGLM-6B)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.span_corruption", "objective.causal_next_token"],
-    "modelTypes": ["ul2", "chatglm", "chatglm_6b"],
-    "architectures": ["ChatGLMForConditionalGeneration", "UL2Model"],
-    "tensorPatterns": ["prefix_mask", "rotary_pos_emb", "glm_block"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["chatglm", "ul2", "prefix-lm"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.span_corruption",
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "ul2",
+      "chatglm",
+      "chatglm_6b"
+    ],
+    "architectures": [
+      "ChatGLMForConditionalGeneration",
+      "UL2Model"
+    ],
+    "tensorPatterns": [
+      "prefix_mask",
+      "rotary_pos_emb",
+      "glm_block"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "chatglm",
+      "ul2",
+      "prefix-lm"
+    ],
     "stages": [
       {
         "id": "plm_in",
-        "label": "2D Block-Diagonal + Causal Prefix-LM Mask & Task Sentinel Stem",
-        "badge": "PREFIX-LM MASK",
+        "label": "Token Embedding & Prefix Boundary Tags",
+        "badge": "PREFIX EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L_prefix + L_gen, D]",
-        "formula": "M_{ij} = 1 if (j <= L_prefix) or (j <= i) else -inf   (full bidir on prompt!)",
-        "summary": "Allows full bidirectional unmasked self-attention across all conditioning prompt tokens while maintaining strict causal autoregressive generation on completion tokens.",
-        "subModules": ["Task Mode Sentinel Prefix ([R]/[S]/[X])", "Bidirectional-Prefix + Causal Mask"],
-        "tensorPatterns": ["word_embeddings", "rotary_pos_emb"],
-        "previewKind": "prefix_bidirectional"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L_pref + L_gen, D_enc]",
+        "formula": "X_0 = E[x_ids], prefix_len = K",
+        "summary": "Embeds prompt prefix and continuation generation sequence inside one unified decoder stream.",
+        "subModules": [
+          "Vocab Table Lookup",
+          "2D / RoPE Position Setup"
+        ],
+        "tensorPatterns": [
+          "word_embeddings",
+          "embed_tokens"
+        ],
+        "previewKind": "embed"
       },
       {
         "id": "plm_dec",
-        "label": "Unified Decoder Transformer Sharing Prefix & Generation Weights",
-        "badge": "UNIFIED DECODER",
+        "label": "Prefix-Bidirectional + Suffix-Causal Attention Stack",
+        "badge": "PREFIX-LM ATTN",
         "opKind": "attention",
+        "componentKind": "attention_block",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 28,
-        "shapeExpr": "[B, L_total, D]",
-        "formula": "H_L = UnifiedTransformer(Z_0, AttnMask=PrefixCausal, 2D_RoPE)",
-        "summary": "Eliminates separate encoder/decoder parameter duplication while retaining bidirectional prefix representation power inside a decoder-only stack.",
-        "subModules": ["Unified Bidirectional/Causal MHSA", "Pre/Post Norm SwiGLU/GeGLU FFN"],
-        "tensorPatterns": ["encoder\\.layers", "transformer\\.layers"],
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "M[i, j] = 0 if (j <= i or j < K) else -inf; H_L = Stack(Attn(M) + MLP)",
+        "summary": "Lets prefix tokens (< K) attend bidirectionally across each other while keeping suffix tokens strictly autoregressive.",
+        "subModules": [
+          "Pre-Norm",
+          "QKV + Prefix-Causal Hybrid Mask",
+          "SwiGLU / GELU FFN Stack"
+        ],
+        "tensorPatterns": [
+          "encoder\\.layers",
+          "transformer"
+        ],
         "previewKind": "prefix_bidirectional",
-        "edgesFrom": ["plm_in"]
+        "edgesFrom": [
+          "plm_in"
+        ]
       },
       {
         "id": "plm_head",
-        "label": "Target Span Completion LM Head",
+        "label": "Final Norm & Autoregressive Vocabulary Head",
         "badge": "LM HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, L_gen, V]",
-        "formula": "logits = W_lm * Norm(H_L[:, L_prefix:])",
-        "summary": "Generates coherent completions and span reconstructions conditioned cleanly on full bidirectional prompt encoding.",
-        "subModules": ["Final LayerNorm/RMSNorm", "Output Vocabulary Projection"],
-        "tensorPatterns": ["output_layer", "lm_head"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, L, V]",
+        "formula": "logits = W_lm * FinalNorm(H_L)",
+        "summary": "Decodes next continuation tokens conditioned on full bidirectional prefix.",
+        "subModules": [
+          "Final RMSNorm",
+          "Tied LM Projection",
+          "Token Probabilities"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["plm_dec"]
+        "edgesFrom": [
+          "plm_dec"
+        ]
       }
     ]
   },
@@ -1354,54 +3074,170 @@
     "title": "Test-Time Training Inner-Learner Sequence Layer (TTT-Linear / TTT-MLP)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["ttt", "ttt_linear", "ttt_mlp"],
-    "architectures": ["TTTForCausalLM", "TTTModel"],
-    "configKeys": ["mini_batch_size", "ttt_layer_type"],
-    "tensorPatterns": ["ttt_norm", "W1", "b1", "learnable_ttt_lr"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["ttt", "test-time-training"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "ttt",
+      "ttt_linear",
+      "ttt_mlp"
+    ],
+    "architectures": [
+      "TTTForCausalLM",
+      "TTTModel"
+    ],
+    "configKeys": [
+      "mini_batch_size",
+      "ttt_layer_type"
+    ],
+    "tensorPatterns": [
+      "ttt_norm",
+      "W1",
+      "b1",
+      "learnable_ttt_lr"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "ttt",
+      "test-time-training"
+    ],
     "stages": [
       {
         "id": "ttt_in",
-        "label": "Token Stream + Self-Supervised Inner Target Projections (K, V, Q)",
-        "badge": "INNER LOSS VIEW",
+        "label": "Token Embedding & Causal Conv1D Stem",
+        "badge": "TTT EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D] -> Mini-Batch Chunks b",
-        "formula": "theta_K = W_K x_t (train view), target = W_V x_t (label), query = W_Q x_t",
-        "summary": "Turns recurrent hidden state h_t literally into weight matrices W_t of an inner neural model updated by online self-supervised gradient descent over context tokens.",
-        "subModules": ["Conv-Q/K/V Projections", "Learnable Per-Token Gradient Learning Rate eta_t"],
-        "tensorPatterns": ["q_proj", "k_proj", "v_proj", "learnable_ttt_lr"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "X_0 = E[ids] + Conv1d_short(X_0)",
+        "summary": "Embeds tokens and enriches local token contexts prior to test-time fast-weight learning.",
+        "subModules": [
+          "Token Embedding",
+          "Short Conv1D Conditioning"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "ttt_step",
-        "label": "Forward-Pass Inner SGD Mini-Batch Update W_t <- W_{t-1} - eta grad L(W; x_t)",
-        "badge": "INNER GRADIENT W_t",
+        "label": "Test-Time Training Inner-Loop Fast Weight Learner",
+        "badge": "INNER GRAD STEP",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 24,
-        "shapeExpr": "Hidden Weights W_t [B, H, d, d] (TTT-MLP)",
-        "formula": "L(W; x) = ||f_inner(theta_K; W) - W_V x||_2^2;  W_t = W_{t-b} - grad_W L_batch; z_t = f_inner(W_Q x_t; W_t)",
-        "summary": "Compresses arbitrarily long sequence context dynamically into inner Linear/2-Layer-MLP weights updated via dual-form mini-batch gradient descent in linear O(N) time.",
-        "subModules": ["Inner Linear / 2-Layer GeLU MLP State", "Multi-Step Mini-Batch Dual SGD Loop", "LayerNorm + Output Gating"],
-        "tensorPatterns": ["W1", "b1", "ttt_norm"],
-        "previewKind": "causal",
-        "edgesFrom": ["ttt_in"]
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "W_t = W_{t-1} - eta * grad_W ||f_{W}(K_t) - V_t||^2; out_t = f_{W_t}(Q_t)",
+        "summary": "Treats recurrent hidden state literally as the trainable weights W_t of an inner Linear/MLP model updated per mini-batch by gradient descent during inference.",
+        "subModules": [
+          "Self-Supervised Reconstruction (K, V)",
+          "Fast-Weight Gradient Update W_t",
+          "Inner Model Evaluation f_{W_t}(Q)"
+        ],
+        "tensorPatterns": [
+          "ttt_norm",
+          "W1",
+          "W2"
+        ],
+        "previewKind": "sliding_window",
+        "edgesFrom": [
+          "ttt_in"
+        ],
+        "subSteps": [
+          {
+            "id": "ttt_proj",
+            "label": "Self-Supervised Task Projections (theta_K, theta_V, theta_Q)",
+            "badge": "TTT TASK PROJ",
+            "formula": "K_t = X_t*W_K, V_t = X_t*W_V, Q_t = X_t*W_Q",
+            "shapeExpr": "[B, H, L, d_h]",
+            "summary": "Produces distorted key views K_t and clean target views V_t framing each forward token chunk as an online learning task.",
+            "visualKind": "qkv"
+          },
+          {
+            "id": "ttt_grad",
+            "label": "Test-Time Fast-Weight Gradient Step W_t = W_{t-1} - eta*grad",
+            "badge": "TEST-TIME SGD",
+            "formula": "l(W; x_t) = ||f_W(K_t) - V_t||^2, W_t = W_{t-1} - eta_t * grad_W l",
+            "shapeExpr": "State Weights [H, d_h, d_h]",
+            "summary": "Performs an actual gradient descent step on inner-model weights W_t during the forward pass itself to compress context into parametric memory.",
+            "body": [
+              "Instead of accumulating tokens in an expanding KV matrix or a fixed decay slot, TTT literally trains a tiny neural net on the prompt at test time.",
+              "As tokens arrive, W_t adapts via gradient descent so f_{W_t}(Q_t) recalls earlier prompt patterns at O(1) memory cost."
+            ],
+            "analogy": "Like practicing flashcards mid-exam so the pattern settles directly into intuition rather than holding sticky notes.",
+            "visualKind": "ssm_scan"
+          },
+          {
+            "id": "ttt_eval",
+            "label": "LayerNorm Readout f_{W_t}(Q_t) & Residual Stack",
+            "badge": "TTT READOUT",
+            "formula": "O_t = W_o * LayerNorm(f_{W_t}(Q_t)) + X_t",
+            "shapeExpr": "[B, L, D_enc]",
+            "summary": "Queries adapted inner weights W_t across all stacked TTT layers.",
+            "visualKind": "layer_stack",
+            "layerRange": [
+              0,
+              23
+            ],
+            "layerWords": [
+              "TTT Step",
+              "SwiGLU"
+            ]
+          }
+        ]
+      },
+      {
+        "id": "ttt_mlp",
+        "label": "SwiGLU Channel Feed-Forward Stack",
+        "badge": "SWIGLU FFN",
+        "opKind": "mlp",
+        "componentKind": "attention_block",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "y = x + SwiGLU(RMSNorm(x))",
+        "summary": "Processes fast-weight TTT sequence readouts through gated SwiGLU feed-forward blocks.",
+        "subModules": [
+          "Pre-MLP Norm",
+          "Channel Expansion",
+          "Residual Add"
+        ],
+        "tensorPatterns": [
+          "mlp",
+          "feed_forward"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "ttt_step"
+        ]
       },
       {
         "id": "ttt_head",
-        "label": "RMSNorm & Continuous-Adaptation LM Head",
+        "label": "Final Norm & Vocabulary Logits Head",
         "badge": "LM HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
-        "formula": "logits = W_lm * RMSNorm(H_L)",
-        "summary": "Produces next-token logits after online weight-adaptation across context.",
-        "subModules": ["Final Norm", "Vocabulary Projection"],
-        "tensorPatterns": ["lm_head"],
+        "formula": "logits = W_lm * RMSNorm(h_L)",
+        "summary": "Projects test-time-trained residual representations into output probabilities.",
+        "subModules": [
+          "Final RMSNorm",
+          "LM Output Projection"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["ttt_step"]
+        "edgesFrom": [
+          "ttt_mlp"
+        ]
       }
     ]
   },
@@ -1411,52 +3247,116 @@
     "title": "Classical Elman Recurrent Neural Network (RNN)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "modelTypes": ["elman_rnn", "rnn_seq"],
-    "architectures": ["ElmanRNNModel", "RNNForSequenceClassification"],
-    "tensorPatterns": ["rnn\\.weight_ih", "rnn\\.weight_hh"],
-    "pipelineTags": ["text-classification"],
-    "repoKeywords": ["elman-rnn", "vanilla-rnn"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "modelTypes": [
+      "elman_rnn",
+      "rnn_seq"
+    ],
+    "architectures": [
+      "ElmanRNNModel",
+      "RNNForSequenceClassification"
+    ],
+    "tensorPatterns": [
+      "rnn\\.weight_ih",
+      "rnn\\.weight_hh"
+    ],
+    "pipelineTags": [
+      "text-classification"
+    ],
+    "repoKeywords": [
+      "elman-rnn",
+      "vanilla-rnn"
+    ],
     "stages": [
       {
         "id": "vrnn_in",
-        "label": "Token / Step Feature Embedding Sequence x_1..T",
+        "label": "Sequence Embedding / Vector Input Stem",
         "badge": "SEQ INPUT",
         "opKind": "embed",
+        "componentKind": "token_embed",
         "shapeExpr": "[B, T, D_in]",
-        "formula": "x_t = Emb[tok_t]",
-        "summary": "Embeds discrete tokens or scalar sequence vectors step-by-step chronologically.",
-        "subModules": ["Input Embedding Matrix"],
-        "tensorPatterns": ["embedding"],
+        "formula": "x_t = Embed(token_t) in R^{B x D_in}",
+        "summary": "Embeds discrete sequence indices or scalar frames into dense vectors x_1 .. x_T.",
+        "subModules": [
+          "Tokenization",
+          "Embedding Lookup"
+        ],
+        "tensorPatterns": [
+          "embedding"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "vrnn_cell",
-        "label": "Multi-Layer Elman Tanh Recurrent Recurrence",
-        "badge": "ELMAN RNN CELL",
+        "label": "Elman Recurrent Tanh State Stepper",
+        "badge": "ELMAN RNN",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 2,
-        "shapeExpr": "[B, T, H_hid] + State h_t",
-        "formula": "h_t = tanh(W_ih * x_t + b_ih + W_hh * h_{t-1} + b_hh)",
-        "summary": "Updates dense hidden state directly at each step via shared input-to-hidden and recurrent hidden-to-hidden matrices.",
-        "subModules": ["Shared W_ih + W_hh Linear Sum", "Tanh State Nonlinearity"],
-        "tensorPatterns": ["rnn\\.weight_ih", "rnn\\.weight_hh"],
-        "previewKind": "causal",
-        "edgesFrom": ["vrnn_in"]
+        "shapeExpr": "[B, T, D_h]",
+        "formula": "h_t = tanh(W_ih * x_t + W_hh * h_{t-1} + b)",
+        "summary": "Applies shared recurrent transition matrix W_hh repeatedly across sequence timesteps t = 1..T.",
+        "subModules": [
+          "Input-Hidden W_ih + Hidden-Hidden W_hh",
+          "Tanh State Recurrence h_t",
+          "Layer Stack Sweep"
+        ],
+        "tensorPatterns": [
+          "weight_ih",
+          "weight_hh"
+        ],
+        "previewKind": "sliding_window",
+        "edgesFrom": [
+          "vrnn_in"
+        ]
+      },
+      {
+        "id": "vrnn_pool",
+        "label": "Temporal Sequence Pooling & Projection",
+        "badge": "SEQ POOL",
+        "opKind": "pool",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, D_enc]",
+        "formula": "z = Pool_last_or_mean(Dropout(H_1..T))",
+        "summary": "Aggregates recurrent hidden states across all sequence steps (last-step state or temporal mean/max pooling).",
+        "subModules": [
+          "Temporal Norm",
+          "Sequence Aggregation"
+        ],
+        "tensorPatterns": [
+          "pooler",
+          "norm"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "vrnn_cell"
+        ]
       },
       {
         "id": "vrnn_head",
-        "label": "Final Hidden State / Step-Wise Classification & LM Head",
-        "badge": "RNN READOUT",
+        "label": "Sequence Readout Projection & Output Distribution",
+        "badge": "SEQ HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, K_or_V]",
-        "formula": "logits = W_out * h_T",
-        "summary": "Reads recurrent final/step hidden state into sequence class or token logits.",
-        "subModules": ["Linear Projection Head"],
-        "tensorPatterns": ["fc", "classifier", "lm_head"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_out]",
+        "formula": "y = Softmax(W_out * h_T)",
+        "summary": "Reads out final or per-step hidden states through linear task projection.",
+        "subModules": [
+          "Hidden Norm",
+          "Linear Output Head",
+          "Task Probabilities"
+        ],
+        "tensorPatterns": [
+          "fc",
+          "classifier"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["vrnn_cell"]
+        "edgesFrom": [
+          "vrnn_pool"
+        ]
       }
     ]
   },
@@ -1466,52 +3366,115 @@
     "title": "Long Short-Term Memory Gated Network (LSTM)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "modelTypes": ["lstm_seq", "slstm"],
-    "architectures": ["LSTMForSequenceClassification", "LSTMModel"],
-    "tensorPatterns": ["lstm\\.weight_ih", "lstm\\.weight_hh"],
-    "pipelineTags": ["text-classification"],
-    "repoKeywords": ["lstm", "long-short-term-memory"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "modelTypes": [
+      "lstm_seq",
+      "slstm"
+    ],
+    "architectures": [
+      "LSTMForSequenceClassification",
+      "LSTMModel"
+    ],
+    "tensorPatterns": [
+      "lstm\\.weight_ih",
+      "lstm\\.weight_hh"
+    ],
+    "pipelineTags": [
+      "text-classification"
+    ],
+    "repoKeywords": [
+      "lstm",
+      "long-short-term-memory"
+    ],
     "stages": [
       {
         "id": "lstm_in",
-        "label": "Token / Word Vector Embedding Stream",
+        "label": "Sequence Embedding & Zero-State Init",
         "badge": "SEQ EMBED",
         "opKind": "embed",
+        "componentKind": "token_embed",
         "shapeExpr": "[B, T, D_in]",
-        "formula": "x_t = Dropout(Emb[tok_t])",
-        "summary": "Feeds pre-trained or learned sequence tokens sequentially with variational dropout.",
-        "subModules": ["Embedding Lookup", "Variational Dropout"],
-        "tensorPatterns": ["embed"],
+        "formula": "x_t = E[ids_t]; (h_0, c_0) = (0, 0)",
+        "summary": "Embeds token sequence and initializes dual hidden h_0 and cell-memory highway c_0 states.",
+        "subModules": [
+          "Sequence Embedder",
+          "(h_0, c_0) State Init"
+        ],
+        "tensorPatterns": [
+          "embedding"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "lstm_cell",
-        "label": "4-Gate LSTM Constant-Error Carousel (i, f, g, o) Cell",
-        "badge": "LSTM (c_t, h_t)",
+        "label": "LSTM 4-Gate Cell & Memory Highway (i, f, g, o)",
+        "badge": "LSTM GATES",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
         "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 3,
-        "shapeExpr": "h_t, c_t in [B, H_hid]",
-        "formula": "c_t = f_t (*) c_{t-1} + i_t (*) tanh(g_t);  h_t = o_t (*) tanh(c_t)",
-        "summary": "Preserves long-range additive gradient highways in cell memory c_t protected by learned Forget, Input, Cell, and Output gates.",
-        "subModules": ["Forget & Input Multiplicative Gates", "Additive Constant-Error Carousel c_t", "Output Gate Modulation h_t"],
-        "tensorPatterns": ["lstm\\.weight_ih", "lstm\\.weight_hh"],
-        "previewKind": "causal",
-        "edgesFrom": ["lstm_in"]
+        "defaultRepeatCount": 4,
+        "shapeExpr": "[B, T, D_h] + Cell [B, D_h]",
+        "formula": "c_t = f_t * c_{t-1} + i_t * g_t; h_t = o_t * tanh(c_t)",
+        "summary": "Computes input, forget, candidate, and output sigmoid/tanh gates over concatenated [x_t, h_{t-1}], preserving long gradients via additive cell state c_t.",
+        "subModules": [
+          "4-Gate W_ih/W_hh Projections",
+          "Additive Memory Highway c_t",
+          "Output Gate h_t Filter"
+        ],
+        "tensorPatterns": [
+          "weight_ih",
+          "weight_hh"
+        ],
+        "previewKind": "sliding_window",
+        "edgesFrom": [
+          "lstm_in"
+        ]
+      },
+      {
+        "id": "lstm_pool",
+        "label": "Bi-Gate Hidden State Projection & Pooler",
+        "badge": "LSTM POOLER",
+        "opKind": "pool",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, D_enc]",
+        "formula": "z = LayerNorm(Linear(Concat(h_T, MeanPool(H))))",
+        "summary": "Normalizes stacked LSTM outputs and pools sequence-level summary representations.",
+        "subModules": [
+          "Temporal Norm",
+          "Sequence Aggregation"
+        ],
+        "tensorPatterns": [
+          "pooler",
+          "norm"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "lstm_cell"
+        ]
       },
       {
         "id": "lstm_head",
-        "label": "Last/Pooled Hidden State Predictor Head",
-        "badge": "LSTM HEAD",
+        "label": "Final Hidden Readout & Output Projection",
+        "badge": "OUTPUT HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, K_or_V]",
-        "formula": "logits = W_out * h_T",
-        "summary": "Projects final gated hidden state for sequence tagging, classification, or autoregressive language modeling.",
-        "subModules": ["Output Linear Classifier / Decoder"],
-        "tensorPatterns": ["fc", "classifier", "decoder"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_out]",
+        "formula": "logits = W_out * LayerNorm(h_final)",
+        "summary": "Projects LSTM hidden representations to sequence tags or next-step predictions.",
+        "subModules": [
+          "Dropout + Norm",
+          "Linear Classifier / LM Head"
+        ],
+        "tensorPatterns": [
+          "fc",
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["lstm_cell"]
+        "edgesFrom": [
+          "lstm_pool"
+        ]
       }
     ]
   },
@@ -1521,52 +3484,114 @@
     "title": "Gated Recurrent Unit Stack (GRU)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "modelTypes": ["gru_seq"],
-    "architectures": ["GRUForSequenceClassification", "GRUModel"],
-    "tensorPatterns": ["gru\\.weight_ih", "gru\\.weight_hh"],
-    "pipelineTags": ["text-classification"],
-    "repoKeywords": ["gru", "gated-recurrent"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "modelTypes": [
+      "gru_seq"
+    ],
+    "architectures": [
+      "GRUForSequenceClassification",
+      "GRUModel"
+    ],
+    "tensorPatterns": [
+      "gru\\.weight_ih",
+      "gru\\.weight_hh"
+    ],
+    "pipelineTags": [
+      "text-classification"
+    ],
+    "repoKeywords": [
+      "gru",
+      "gated-recurrent"
+    ],
     "stages": [
       {
         "id": "gru_in",
-        "label": "Sequence Token Embedding Stem",
+        "label": "Sequence Embedding Stem",
         "badge": "SEQ EMBED",
         "opKind": "embed",
+        "componentKind": "token_embed",
         "shapeExpr": "[B, T, D_in]",
-        "formula": "x_t = Emb[tok_t]",
-        "summary": "Maps sequence elements cleanly into input vectors.",
-        "subModules": ["Input Token Embedding"],
-        "tensorPatterns": ["embed"],
+        "formula": "x_t = E[ids_t]",
+        "summary": "Embeds input sequence into dense step vectors.",
+        "subModules": [
+          "Vocab Lookup",
+          "Sequence Pos Bias"
+        ],
+        "tensorPatterns": [
+          "embedding"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "gru_cell",
-        "label": "2-Gate Reset & Update GRU Coupled Recurrence",
-        "badge": "GRU (r_t, z_t)",
+        "label": "GRU Reset & Update Gated Cell (r, z, n)",
+        "badge": "GRU CELL",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 3,
-        "shapeExpr": "[B, T, H_hid]",
-        "formula": "h_t = (1 - z_t) (*) h_tilde + z_t (*) h_{t-1}; h_tilde = tanh(W x_t + U(r_t (*) h_{t-1}))",
-        "summary": "Merges cell and hidden state via coupled Reset r_t and convex Update z_t interpolation gates using 25% fewer weights than LSTM.",
-        "subModules": ["Reset Gate r_t (Relevance)", "Convex Update Gate z_t", "Candidate State tanh Blending"],
-        "tensorPatterns": ["gru\\.weight_ih", "gru\\.weight_hh"],
-        "previewKind": "causal",
-        "edgesFrom": ["gru_in"]
+        "shapeExpr": "[B, T, D_h]",
+        "formula": "n_t = tanh(W_in x_t + r_t * W_hn h_{t-1}); h_t = (1 - z_t)*n_t + z_t*h_{t-1}",
+        "summary": "Interpolates previous hidden state and reset-gated candidate using compact reset (r_t) and update (z_t) gates without separate cell vector c_t.",
+        "subModules": [
+          "Reset & Update Gate Proj",
+          "Interpolated State h_t",
+          "Stacked GRU Sweep"
+        ],
+        "tensorPatterns": [
+          "weight_ih",
+          "weight_hh"
+        ],
+        "previewKind": "sliding_window",
+        "edgesFrom": [
+          "gru_in"
+        ]
+      },
+      {
+        "id": "gru_pool",
+        "label": "Temporal Attention / Sequence Pooler",
+        "badge": "GRU POOLER",
+        "opKind": "pool",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, D_enc]",
+        "formula": "z = LayerNorm(AttnPool(H_1..T))",
+        "summary": "Weights recurrent hidden steps to extract sequence representations prior to task prediction.",
+        "subModules": [
+          "Temporal Norm",
+          "Sequence Aggregation"
+        ],
+        "tensorPatterns": [
+          "pooler",
+          "norm"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "gru_cell"
+        ]
       },
       {
         "id": "gru_head",
-        "label": "Linear Output Readout Head",
-        "badge": "GRU HEAD",
+        "label": "GRU Readout & Prediction Head",
+        "badge": "OUTPUT HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, K_out]",
-        "formula": "logits = Linear(h_T)",
-        "summary": "Projects recurrent hidden states into final output predictions.",
-        "subModules": ["Linear Task Head"],
-        "tensorPatterns": ["fc", "classifier"],
+        "formula": "y = W_out * h_T",
+        "summary": "Outputs final sequence classification or next-step generation logits.",
+        "subModules": [
+          "Readout Norm",
+          "Linear Head"
+        ],
+        "tensorPatterns": [
+          "fc",
+          "head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["gru_cell"]
+        "edgesFrom": [
+          "gru_pool"
+        ]
       }
     ]
   },
@@ -1576,56 +3601,125 @@
     "title": "Bidirectional Sequence Encoder (BiLSTM / BiGRU + CRF)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.token_classification", "head.sequence_classification"],
-    "modelTypes": ["bilstm", "bigru"],
-    "architectures": ["BiLSTMForTokenClassification", "BiGRUModel"],
-    "tensorPatterns": ["_reverse", "weight_ih_l0_reverse", "crf"],
-    "pipelineTags": ["token-classification"],
-    "repoKeywords": ["bilstm", "bigru", "bilstm-crf"],
+    "taskHeads": [
+      "head.token_classification",
+      "head.sequence_classification"
+    ],
+    "modelTypes": [
+      "bilstm",
+      "bigru"
+    ],
+    "architectures": [
+      "BiLSTMForTokenClassification",
+      "BiGRUModel"
+    ],
+    "tensorPatterns": [
+      "_reverse",
+      "weight_ih_l0_reverse",
+      "crf"
+    ],
+    "pipelineTags": [
+      "token-classification"
+    ],
+    "repoKeywords": [
+      "bilstm",
+      "bigru",
+      "bilstm-crf"
+    ],
     "stages": [
       {
+        "id": "birnn_in",
+        "label": "Word + Subword Sequence Embedding",
+        "badge": "SEQ EMBED",
+        "column": "center",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, T, D_in]",
+        "formula": "X = Embed(ids)",
+        "summary": "Embeds full token sequence prior to splitting forward and reverse recurrent passes.",
+        "subModules": [
+          "Subword / Char Embed",
+          "Dropout Stem"
+        ],
+        "tensorPatterns": [
+          "embedding"
+        ],
+        "previewKind": "embed"
+      },
+      {
         "id": "birnn_fwd",
-        "label": "Forward Left-to-Right LSTM/GRU Scan (1 -> T)",
-        "badge": "FWD SCAN ->",
+        "label": "Forward Left-to-Right RNN Stack (t = 1..T)",
+        "badge": "FWD PASS",
         "column": "left",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 2,
-        "shapeExpr": "h_fwd [B, T, H]",
-        "formula": "h_t^{fwd} = LSTM_fwd(x_t, h_{t-1}^{fwd})",
-        "summary": "Summarizes past left context leading up to token t across all sequence positions.",
-        "subModules": ["Forward Recurrent Layers"],
-        "tensorPatterns": ["weight_ih_l[0-9]$", "fwd"],
-        "previewKind": "causal"
+        "shapeExpr": "[B, T, D_h]",
+        "formula": "h_fwd[t] = Cell_fwd(x_t, h_fwd[t-1])",
+        "summary": "Sweeps left-to-right capturing preceding prefix context at every position t.",
+        "subModules": [
+          "Forward Gate Proj",
+          "Left-to-Right Scan"
+        ],
+        "tensorPatterns": [
+          "lstm",
+          "gru"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "birnn_in"
+        ]
       },
       {
         "id": "birnn_bwd",
-        "label": "Backward Right-to-Left Reverse Scan (T -> 1)",
-        "badge": "<- BWD SCAN",
+        "label": "Backward Right-to-Left RNN Stack (t = T..1)",
+        "badge": "BWD PASS",
         "column": "right",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 2,
-        "shapeExpr": "h_bwd [B, T, H]",
-        "formula": "h_t^{bwd} = LSTM_bwd(x_t, h_{t+1}^{bwd})",
-        "summary": "Captures future right context from sequence end back to token t in parallel.",
-        "subModules": ["Reverse Recurrent Layers"],
-        "tensorPatterns": ["_reverse", "bwd"],
-        "previewKind": "causal"
+        "shapeExpr": "[B, T, D_h]",
+        "formula": "h_bwd[t] = Cell_bwd(x_t, h_bwd[t+1])",
+        "summary": "Sweeps right-to-left capturing upcoming suffix context at every position t.",
+        "subModules": [
+          "Backward Gate Proj",
+          "Right-to-Left Scan"
+        ],
+        "tensorPatterns": [
+          "_reverse"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "birnn_in"
+        ]
       },
       {
         "id": "birnn_cat",
-        "label": "Concatenated [h_fwd || h_bwd] (+ Optional Viterbi CRF Tagger)",
-        "badge": "CONCAT + CRF",
+        "label": "Bi-Stream Concat & CRF / Classifier Head",
+        "badge": "CAT + CRF",
         "column": "center",
         "opKind": "head",
-        "shapeExpr": "[B, T, 2*H] -> [B, T, K_tags]",
-        "formula": "emit_t = Linear(Concat(h_t^{fwd}, h_t^{bwd})); y* = ViterbiCRF(emit, T_trans)",
-        "summary": "Concatenates full left+right hidden representations per token feeding NER sequence tagging and optional transition-constrained Viterbi CRF decoding.",
-        "subModules": ["Forward-Backward Hidden Concat", "Optional Linear-Chain CRF Transition"],
-        "tensorPatterns": ["crf", "classifier"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, T, N_tags]",
+        "formula": "H[t] = [h_fwd[t]; h_bwd[t]]; y* = Viterbi_CRF(W_emit * H)",
+        "summary": "Concatenates bidirectional context vectors [2*D_h] and decodes globally valid tag sequences via CRF transitions.",
+        "subModules": [
+          "Bi-Concat [2*D_h]",
+          "Emission + CRF Transition",
+          "Viterbi Tag Decode"
+        ],
+        "tensorPatterns": [
+          "crf",
+          "transitions",
+          "classifier"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["birnn_fwd", "birnn_bwd"]
+        "edgesFrom": [
+          "birnn_fwd",
+          "birnn_bwd"
+        ]
       }
     ]
   },
@@ -1635,52 +3729,117 @@
     "title": "Dilated Causal Sequence ConvNet (ByteNet / WaveNet Seq / Gated ConvS2S)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "modelTypes": ["bytenet", "wavenet_text", "convseq"],
-    "architectures": ["ByteNetForCausalLM", "ConvSeq2SeqModel"],
-    "tensorPatterns": ["dilated_conv", "glu", "masked_conv"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["bytenet", "convseq", "wavenet-text"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "modelTypes": [
+      "bytenet",
+      "wavenet_text",
+      "convseq"
+    ],
+    "architectures": [
+      "ByteNetForCausalLM",
+      "ConvSeq2SeqModel"
+    ],
+    "tensorPatterns": [
+      "dilated_conv",
+      "glu",
+      "masked_conv"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "bytenet",
+      "convseq",
+      "wavenet-text"
+    ],
     "stages": [
       {
         "id": "cseq_in",
-        "label": "Byte/Token Embeddings + Linear Sequence Projections",
-        "badge": "BYTE EMBED",
+        "label": "Token + Learned Position Embedding",
+        "badge": "CONV EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L, D]",
-        "formula": "Z_0 = Emb[x_{1:L}] + OptionalPos",
-        "summary": "Maps raw text bytes/tokens into parallel dense representations allowing fully parallel training with zero recurrent steps.",
-        "subModules": ["Token / Byte Embedder", "Pre-Activation Bottleneck Conv1x1"],
-        "tensorPatterns": ["embeddings"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, T, D_enc]",
+        "formula": "X_0 = E_tok + E_pos",
+        "summary": "Embeds tokens alongside explicit absolute positions (critical since convolutions lack global recurrence).",
+        "subModules": [
+          "Token Table Lookup",
+          "Learned Position Signal"
+        ],
+        "tensorPatterns": [
+          "embed"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "cseq_dil",
-        "label": "Exponentially Dilated Causal Masked Residual Conv1d (d=1,2,4,8,16)",
-        "badge": "DILATED CAUSAL",
+        "label": "Dilated Causal GLU 1D Conv Stack",
+        "badge": "DILATED CONV",
         "opKind": "conv",
+        "componentKind": "conv_pyramid",
         "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 15,
-        "shapeExpr": "[B, L, D]",
-        "formula": "y = x + Conv1d_1x1(GLU(MaskedCausalConv1d_{dil=2^r}(LN(ReLU(x)))))",
-        "summary": "Grows context receptive field logarithmically with depth via causal zero-padded dilated convolutions and gated GLU activations.",
-        "subModules": ["Masked Causal 1D Dilated Convs", "ReLU/LayerNorm/GLU Bottleneck Residual"],
-        "tensorPatterns": ["dilated", "masked_conv", "blocks"],
+        "defaultRepeatCount": 8,
+        "shapeExpr": "[B, T, D_enc]",
+        "formula": "[A, B] = CausalConv1d_d(x); y = x + A (*) Sigmoid(B), d = 2^l",
+        "summary": "Stacks causal 1D convolutions with exponentially increasing dilation factors d = 1, 2, 4, 8 paired with Gated Linear Units (GLU).",
+        "subModules": [
+          "Exponentially Dilated Conv1D",
+          "GLU Gated Channel Block",
+          "Residual Conv Scale"
+        ],
+        "tensorPatterns": [
+          "convolutions",
+          "conv1d"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["cseq_in"]
+        "edgesFrom": [
+          "cseq_in"
+        ]
+      },
+      {
+        "id": "cseq_glu",
+        "label": "GLU Residual Gate & Channel Projection",
+        "badge": "GLU CHANNEL MIX",
+        "opKind": "pool",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, D_enc]",
+        "formula": "y = h + W_out * (A (*) Sigmoid(B))",
+        "summary": "Combines dilated causal filter outputs through Gated Linear Units and residual highway scaling across layers.",
+        "subModules": [
+          "Temporal Norm",
+          "Sequence Aggregation"
+        ],
+        "tensorPatterns": [
+          "pooler",
+          "norm"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "cseq_dil"
+        ]
       },
       {
         "id": "cseq_head",
-        "label": "Byte / Token Softmax Logits Head",
-        "badge": "SEQ CONV HEAD",
+        "label": "Vocabulary Logits & Autoregressive Decode",
+        "badge": "LM HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, L, V]",
-        "formula": "logits = Conv1x1_out(ReLU(H_L))",
-        "summary": "Emits per-position next-token logits cleanly across sequence positions.",
-        "subModules": ["Pointwise Logits Conv1x1"],
-        "tensorPatterns": ["lm_head", "out_conv"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, T, V]",
+        "formula": "logits = W_lm * h_L",
+        "summary": "Projects parallel causal convolutional states directly into vocabulary logits.",
+        "subModules": [
+          "Post-Conv Projection",
+          "Vocab Logits & Softmax"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["cseq_dil"]
+        "edgesFrom": [
+          "cseq_glu"
+        ]
       }
     ]
   },
@@ -1690,53 +3849,115 @@
     "title": "Differentiable External Memory Controller (NTM / DNC / Memory Net)",
     "priority": "P6",
     "status": "supported",
-    "modelTypes": ["ntm", "dnc", "memory_network"],
-    "architectures": ["NeuralTuringMachineModel", "DNCModel"],
-    "tensorPatterns": ["memory_matrix", "read_heads", "write_heads", "temporal_link"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["dnc", "neural-turing-machine", "memory-network"],
+    "modelTypes": [
+      "ntm",
+      "dnc",
+      "memory_network"
+    ],
+    "architectures": [
+      "NeuralTuringMachineModel",
+      "DNCModel"
+    ],
+    "tensorPatterns": [
+      "memory_matrix",
+      "read_heads",
+      "write_heads",
+      "temporal_link"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "dnc",
+      "neural-turing-machine",
+      "memory-network"
+    ],
     "stages": [
       {
-        "id": "mem_ctrl",
-        "label": "RNN / Transformer Controller + Memory Interface Heads",
-        "badge": "CONTROLLER",
-        "column": "left",
-        "opKind": "rnn",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 2,
-        "shapeExpr": "h_t [B, D_ctrl] + Interface Params",
-        "formula": "(k_r, beta_r, w_write, e_erase, a_add) = W_interface * Controller(x_t, r_{t-1})",
-        "summary": "Emits soft content keys, allocation gates, and erase/write vectors instead of directly storing huge sequences inside hidden activations.",
-        "subModules": ["LSTM Controller Net", "Read/Write Interface Head Generators"],
-        "tensorPatterns": ["controller", "interface"],
+        "id": "mem_in",
+        "label": "Query / Observation Embedding Stem",
+        "badge": "CTRL INPUT",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S, D_enc]",
+        "formula": "x_t = Embed(input_t)",
+        "summary": "Embeds current token or instruction entering the Neural Turing Machine / DNC memory controller.",
+        "subModules": [
+          "Input Embedding",
+          "Position / Slot Coordinate"
+        ],
+        "tensorPatterns": [
+          "embed"
+        ],
         "previewKind": "embed"
       },
       {
+        "id": "mem_ctrl",
+        "label": "Controller Recurrent Network",
+        "badge": "CONTROLLER",
+        "opKind": "rnn",
+        "componentKind": "linear_rnn",
+        "shapeExpr": "[B, D_ctrl]",
+        "formula": "h_t, key_t, erase_t, add_t = Controller(x_t, r_{t-1})",
+        "summary": "Emits differentiable read keys, write/erase vectors, and allocation gates conditioned on prior reads r_{t-1}.",
+        "subModules": [
+          "Controller Gate Proj",
+          "Read/Write Key Interface"
+        ],
+        "tensorPatterns": [
+          "controller"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "mem_in"
+        ]
+      },
+      {
         "id": "mem_bank",
-        "label": "Differentiable External Memory Matrix M_t [N_slots, W_width]",
-        "badge": "MEMORY MATRIX M_t",
-        "column": "right",
+        "label": "Differentiable External Matrix Memory (M_t)",
+        "badge": "EXT MEMORY M",
         "opKind": "memory",
-        "shapeExpr": "M_t [B, N_slots, W] + Temporal Link L_t",
-        "formula": "w_content = Softmax(beta * cos(k, M_t));  M_t = M_{t-1}(1 - w_w e^T) + w_w a^T",
-        "summary": "Reads and mutates persistent addressable N x W external RAM arrays cleanly via differentiable cosine content lookup and temporal write linkage.",
-        "subModules": ["Cosine Content Addressing", "Dynamic Free-List Allocation & Usage", "Differentiable Erase + Add Memory Update"],
-        "tensorPatterns": ["memory", "temporal_link", "allocation"],
-        "previewKind": "moe"
+        "componentKind": "cross_attention",
+        "repeatCountKey": "num_hops",
+        "defaultRepeatCount": 3,
+        "shapeExpr": "M_t in R^{N_slots x M_dim}",
+        "formula": "w_r = Softmax(cos(key_t, M_t)); M_t = M_{t-1}*(1 - w_w*e_t) + w_w*a_t; r_t = w_r^T * M_t",
+        "summary": "Performs differentiable cosine content addressing + linkage updates against external memory bank M_t via soft read/write heads.",
+        "subModules": [
+          "Content Cosine Similarity Addressing",
+          "Differentiable Erase + Write",
+          "Multi-Hop Memory Readout r_t"
+        ],
+        "tensorPatterns": [
+          "memory_bank",
+          "read_head",
+          "write_head"
+        ],
+        "previewKind": "cross_attention",
+        "edgesFrom": [
+          "mem_ctrl"
+        ]
       },
       {
         "id": "mem_out",
-        "label": "Controller + Memory Read Vector Output Head",
-        "badge": "MEM READOUT",
-        "column": "center",
+        "label": "Controller + Readout Fusion Head",
+        "badge": "MEMORY HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, T, D_out]",
-        "formula": "y_t = W_out [h_t || r_t^{(1..R)}]",
-        "summary": "Combines controller computation with fetched external RAM vectors to execute algorithmic copying, sorting, and multi-hop reasoning.",
-        "subModules": ["Memory-Controller Read Fusion", "Output Linear Head"],
-        "tensorPatterns": ["out_proj", "head"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_out]",
+        "formula": "y_t = W_y * [h_t; r_t]",
+        "summary": "Combines controller hidden state and retrieved memory vectors into final predictions.",
+        "subModules": [
+          "Concat [h_t, r_t]",
+          "Output Linear Head"
+        ],
+        "tensorPatterns": [
+          "output"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["mem_ctrl", "mem_bank"]
+        "edgesFrom": [
+          "mem_bank"
+        ]
       }
     ]
   },
@@ -1746,53 +3967,129 @@
     "title": "Implicit Long-Conv + Attention Hybrid (Hyena-Transformer / H3 / Monarch Mixer)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["hyena_hybrid", "h3", "monarch_mixer"],
-    "architectures": ["HyenaHybridForCausalLM", "H3ForCausalLM"],
-    "tensorPatterns": ["hyena_filter", "implicit_filter", "monarch"],
-    "pipelineTags": ["text-generation"],
-    "repoKeywords": ["hyena", "h3-ssm", "monarch-mixer"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "hyena_hybrid",
+      "h3",
+      "monarch_mixer"
+    ],
+    "architectures": [
+      "HyenaHybridForCausalLM",
+      "H3ForCausalLM"
+    ],
+    "tensorPatterns": [
+      "hyena_filter",
+      "implicit_filter",
+      "monarch"
+    ],
+    "pipelineTags": [
+      "text-generation"
+    ],
+    "repoKeywords": [
+      "hyena",
+      "h3-ssm",
+      "monarch-mixer"
+    ],
     "stages": [
       {
         "id": "hca_in",
-        "label": "Token Embedding + Short Local Depthwise Conv Projections",
-        "badge": "PROJS + CONV",
+        "label": "Token Embedding & Pre-Norm Stem",
+        "badge": "HYENA EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B, L, 3*D]",
-        "formula": "(v, x_1, x_2) = DepthwiseShortConv(LinearProj(Emb[x]))",
-        "summary": "Generates multiple local n-gram modulated gating projections ahead of implicit global FFT convolution.",
-        "subModules": ["Token Embedding Table", "Multi-Branch Linear + Conv1d Projections"],
-        "tensorPatterns": ["in_proj", "short_filter"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "X_0 = RMSNorm(Embed(ids))",
+        "summary": "Embeds sequence tokens for sub-quadratic implicit long-convolution + attention mixing.",
+        "subModules": [
+          "Vocab Table",
+          "Pre-Mix Norm"
+        ],
+        "tensorPatterns": [
+          "embed_tokens"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "hca_fft",
-        "label": "Recursed Implicit Exponential Long-Conv (O(L log L)) + Periodic Attn",
-        "badge": "LONG-CONV + ATTN",
+        "label": "Implicit Long-Conv FFT Operator (Hyena / H3)",
+        "badge": "FFT LONG CONV",
+        "column": "left",
         "opKind": "spectral",
+        "componentKind": "ssm_scan",
         "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 24,
-        "shapeExpr": "[B, L, D]",
-        "formula": "h(t) = ExpWindow(t) * FFN_Sin(t); y = x_2 * FFTConv(h, x_1 * v)  <-> FlashGQA",
-        "summary": "Learns sub-quadratic global receptive fields using implicit sinusoidal MLPs evaluated in FFT space mixed interleaved with FlashAttention layers.",
-        "subModules": ["Implicit Sinusoidal Decay Filter Net", "Causal O(N log N) FFT Long Conv", "Interleaved Flash Self-Attention"],
-        "tensorPatterns": ["filter_fn", "hyena", "self_attn"],
+        "defaultRepeatCount": 20,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "y = v * IFFT(FFT(h_filter) * FFT(k * q))",
+        "summary": "Replaces quadratic softmax with implicitly parameterized long convolutions computed in O(N log N) via FFT multiplication + elementwise data gating.",
+        "subModules": [
+          "Q/K/V Projections",
+          "Short Depthwise Conv",
+          "O(N log N) FFT Long-Conv",
+          "Multiplicative Gate Out"
+        ],
+        "tensorPatterns": [
+          "hyena",
+          "filter",
+          "short_conv"
+        ],
         "previewKind": "sliding_window",
-        "edgesFrom": ["hca_in"]
+        "edgesFrom": [
+          "hca_in"
+        ]
+      },
+      {
+        "id": "hca_attn",
+        "label": "Interleaved Exact Softmax Attention Layers",
+        "badge": "SPARSE ATTN",
+        "column": "right",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 4,
+        "shapeExpr": "[B, L, D_enc]",
+        "formula": "y_attn = Softmax(Q*K^T / sqrt(d) + M_causal) * V",
+        "summary": "Injects periodic softmax attention blocks to maximize in-context retrieval accuracy alongside Hyena blocks.",
+        "subModules": [
+          "Pre-Norm",
+          "RoPE QKV Proj",
+          "Causal Softmax",
+          "MLP Residual"
+        ],
+        "tensorPatterns": [
+          "self_attn"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "hca_in"
+        ]
       },
       {
         "id": "hca_head",
-        "label": "RMSNorm & Vocabulary Prediction Head",
+        "label": "Final Norm & Vocabulary Logits",
         "badge": "LM HEAD",
+        "column": "center",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, L, V]",
-        "formula": "logits = W_lm * RMSNorm(H_L)",
-        "summary": "Decodes million-token long contexts efficiently into next-token distributions.",
-        "subModules": ["Final Norm", "Vocabulary Head"],
-        "tensorPatterns": ["lm_head"],
+        "formula": "logits = W_lm * RMSNorm(h_L)",
+        "summary": "Projects hybrid spectral+attention features to token probabilities.",
+        "subModules": [
+          "Final Norm",
+          "LM Projection"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["hca_fft"]
+        "edgesFrom": [
+          "hca_fft",
+          "hca_attn"
+        ]
       }
     ]
   },
@@ -1802,51 +4099,116 @@
     "title": "Continuous-Time ODE/Liquid Time-Constant Sequence Net (ODE-RNN / LTC)",
     "priority": "P6",
     "status": "supported",
-    "modelTypes": ["ode_rnn", "ltc_seq", "ncp_seq"],
-    "architectures": ["ODERNNModel", "LTCSequenceModel"],
-    "tensorPatterns": ["ode_func", "ltc_cell", "tau_sys"],
-    "pipelineTags": ["time-series-forecasting"],
-    "repoKeywords": ["liquid-time-constant", "ode-rnn", "ncp"],
+    "modelTypes": [
+      "ode_rnn",
+      "ltc_seq",
+      "ncp_seq"
+    ],
+    "architectures": [
+      "ODERNNModel",
+      "LTCSequenceModel"
+    ],
+    "tensorPatterns": [
+      "ode_func",
+      "ltc_cell",
+      "tau_sys"
+    ],
+    "pipelineTags": [
+      "time-series-forecasting"
+    ],
+    "repoKeywords": [
+      "liquid-time-constant",
+      "ode-rnn",
+      "ncp"
+    ],
     "stages": [
       {
         "id": "ct_in",
-        "label": "Asynchronous Timestamped Observation Events (x_i, dt_i)",
-        "badge": "IRREGULAR DT",
+        "label": "Event Embedding + Continuous Delta-t Signal",
+        "badge": "IRREGULAR TIME",
         "opKind": "embed",
-        "shapeExpr": "x_i [B, N_ev, D], dt_i [B, N_ev, 1]",
-        "formula": "delta_t_i = t_i - t_{i-1}  (arbitrary irregular sampling intervals)",
-        "summary": "Accepts variable-gap sensor, text, or medical events natively parameterized by exact elapsed delta_t.",
-        "subModules": ["Asynchronous Feature Stem", "Delta-t Interval Conditioner"],
-        "tensorPatterns": ["embed"],
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, T, D_enc]",
+        "formula": "e_t = Embed(x_t); Delta_t = t_i - t_{i-1}",
+        "summary": "Encodes irregularly sampled events alongside exact continuous inter-arrival time intervals Delta_t.",
+        "subModules": [
+          "Event Feature Embed",
+          "Continuous Delta-t Signal"
+        ],
+        "tensorPatterns": [
+          "embed"
+        ],
         "previewKind": "embed"
       },
       {
         "id": "ct_ode",
-        "label": "Liquid Time-Constant / Continuous ODE-RNN Hybrid Cell",
-        "badge": "LTC / ODE-RNN",
+        "label": "Neural ODE / Liquid Time-Constant Integrator (LTC)",
+        "badge": "ODE / LIQUID",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 3,
-        "shapeExpr": "h(t_i) in [B, D_hid]",
-        "formula": "dh/dt = -[1/tau + f(h, x, theta)] * h + f(h, x, theta) * A;  h(t_i) = GRU(ODE(h(t_{i-1}), dt_i), x_i)",
-        "summary": "Evolves hidden state continuously between discrete arrival events with input-dependent liquid relaxation time constants and GRU updates at arrival.",
-        "subModules": ["Continuous ODE Vector Field Evolution", "Liquid Input-Dependent Time Constant tau(x)", "Discrete Observation RNN Update"],
-        "tensorPatterns": ["ode_func", "ltc", "gru_cell"],
-        "previewKind": "causal",
-        "edgesFrom": ["ct_in"]
+        "shapeExpr": "[B, T, D_h]",
+        "formula": "dh/dt = -(1/tau + f(x, h)) * h + f(x, h) * A; h(t_i) = ODESolve(h(t_{i-1}), Delta_t)",
+        "summary": "Integrates latent hidden trajectories continuously between uneven observations using Neural ODE solvers or Liquid Neural Network closed-form time constants.",
+        "subModules": [
+          "Input-Dependent Time-Constant Gate",
+          "ODE Trajectory Solver dh/dt",
+          "Residual State Update"
+        ],
+        "tensorPatterns": [
+          "ode_func",
+          "ltc",
+          "cfc"
+        ],
+        "previewKind": "sliding_window",
+        "edgesFrom": [
+          "ct_in"
+        ]
+      },
+      {
+        "id": "ct_interp",
+        "label": "Continuous Trajectory Interpolation & Pool",
+        "badge": "TRAJ POOL",
+        "opKind": "pool",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, D_enc]",
+        "formula": "z = Readout(h(t_query), ODESolve_trajectory)",
+        "summary": "Interpolates continuous latent ODE trajectories to queried observation timestamps before task head decoding.",
+        "subModules": [
+          "Temporal Norm",
+          "Sequence Aggregation"
+        ],
+        "tensorPatterns": [
+          "pooler",
+          "norm"
+        ],
+        "previewKind": "ffn",
+        "edgesFrom": [
+          "ct_ode"
+        ]
       },
       {
         "id": "ct_head",
-        "label": "Continuous-Time State Readout Head",
-        "badge": "STATE READOUT",
+        "label": "Continuous-Time Trajectory Readout Head",
+        "badge": "TRAJ HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, K_out]",
-        "formula": "y(t) = Linear(h(t))",
-        "summary": "Evaluates classification or regression predictions at any continuous timestamp t.",
-        "subModules": ["Linear Readout Head"],
-        "tensorPatterns": ["classifier", "head"],
+        "formula": "y(t) = W_out * h(t)",
+        "summary": "Decodes state predictions at arbitrary queried timestamps t.",
+        "subModules": [
+          "State Norm",
+          "Task Projection",
+          "Prediction Output"
+        ],
+        "tensorPatterns": [
+          "head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["ct_ode"]
+        "edgesFrom": [
+          "ct_interp"
+        ]
       }
     ]
   }

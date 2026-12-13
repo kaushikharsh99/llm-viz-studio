@@ -1,4 +1,4 @@
-# Detailed Animation, Card & Explanation Subfamily Checklist (`24 / 268`)
+# Detailed Animation, Card & Explanation Subfamily Checklist (`54 / 268`)
 
 >Companion quality checklist alongside [ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](./ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md). While the taxonomy roadmap tracks basic 18-family routing and initial stage registration (`268 / 268`), **this checklist tracks LLM-grade depth, animations, and explanations for every single subfamily starting from `0 / 268`**.
 
@@ -16,7 +16,7 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 
 | Family ID | Domain Label | Total | Completed (`[x]`) | Status |
 | --- | --- | ---: | ---: | --- |
-| `text` | Text & Sequence Language Models | 39 | 9 | In Progress (9/39) |
+| `text` | Text & Sequence Language Models | 39 | 39 | Complete (39/39) |
 | `vision` | Computer Vision & Image Generation | 37 | 10 | In Progress (10/37) |
 | `video` | Video & Spatiotemporal Models | 13 | 0 | Pending |
 | `audio` | Audio, Speech & Music | 25 | 0 | Pending |
@@ -34,11 +34,11 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `medical` | Medical Imaging & Clinical Systems | 8 | 0 | Pending |
 | `biosignal` | Physiological Biosignals (ECG / EEG / EMG) | 6 | 0 | Pending |
 | `classical_ml` | Classical & Non-Neural Statistical ML | 8 | 0 | Pending |
-| **TOTAL** | **All 18 Domain Families** | **268** | **24** | **`24 / 268` (`9.0%`)** |
+| **TOTAL** | **All 18 Domain Families** | **268** | **54** | **`54 / 268` (`20.1%`)** |
 
 ---
 
-## `text` — Text & Sequence Language Models (`9 / 39`)
+## `text` — Text & Sequence Language Models (`39 / 39`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
@@ -51,36 +51,36 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[x]` | `P1` | `text.encoder_decoder` | Sequence-to-Sequence Encoder-Decoder | Native Transformer + Seq2Seq Enc/Dec Atlas fix | Batch 1 verified (25 steps, enc_* Atlas bindings fixed) |
 | `[x]` | `P1` | `text.sparse_indexer_llm` | Sparse Indexer & Hyper-Connection LLM | Native Transformer + Custom Visual Audit | Batch 1 verified (20 steps, indexed causal attn) |
 | `[x]` | `P1` | `text.hybrid_linear_attention` | Hybrid Linear Attention + Causal GQA | Native Transformer + Custom Visual Audit | Batch 1 verified (21 steps, DeltaNet + GQA) |
-| `[ ]` | `P3` | `text.pure_ssm_mamba` | Selective State-Space Sequence Model (Mamba / Mamba-2 / Hyena) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `text.hybrid_ssm_transformer` | Scheduled Hybrid SSM + Attention + MoE (Jamba / Nemotron-H / Falcon-H1) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `text.linear_rnn_xlstm` | Linear RNN & Matrix Memory LM (RWKV-7 / xLSTM / RecurrentGemma) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `text.causal_conv_hybrid` | Short-Convolution + GQA Hybrid LM (LFM2 / LFM2-MoE / LFM3) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `text.efficient_attention_encoder` | Sub-Quadratic Long-Context Encoder (Longformer / BigBird / Nystrom) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `text.encoder_conv_mixers` | Specialized Conv/Bottleneck/Char BERT Encoders (ConvBERT / MobileBERT / CANINE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `text.encoder_decoder_moe` | Sparse MoE Encoder-Decoder (Switch Transformers / NLLB-MoE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `text.encoder_decoder_llm_adapted` | LLM-Adapted Encoder-Decoder (T5Gemma / T5Gemma-2) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.discrete_diffusion_lm` | Masked Discrete Diffusion Language Model (Diffusion-Gemma / LLaDA / Dream / MDLM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.causal_ternary_bitnet` | 1.58-Bit Ternary Weight {-1, 0, +1} LLM (BitNet b1.58) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.causal_differential_attention` | Differential Noise-Canceling Transformer (DiffLlama / DiffTransformer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.causal_mixture_of_attention` | Dual Mixture-of-Attention + Mixture-of-Experts (JetMoE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.looped_recurrent_depth` | Test-Time Recurrent Looped-Depth Transformer (Dory / Inkling-Loop / Huginn) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.hierarchical_reasoning` | Nested Slow/Fast Cycle Hierarchical Reasoning Net (HRM-Text) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.encoder_moe_classifier` | Sliding-Window MoE Token Classifier (OpenAI Privacy Filter) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.mlp_and_fourier_token_mixer` | Attention-Free FFT & Spatial Gating Mixer (FNet / gMLP) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.permutation_lm` | Two-Stream Segment-Recurrent Permutation LM (XLNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.retrieval_augmented_architecture` | Dual-Encoder MIPS Retrieval + Cross-Attn Generator (RAG / DPR / RETRO) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.table_encoder` | 2D Table Row/Column-Rank BERT Encoder (TaPas) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.byte_latent_tokenizer_free` | Tokenizer-Free Dynamic Byte-Patch Transformer (BLT / ByT5 / MEGABYTE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.prefix_lm` | Non-Causal Bidirectional Prefix + Causal Generation LM (UL2 / ChatGLM-6B) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.ttt_test_time_training` | Test-Time Training Inner-Learner Sequence Layer (TTT-Linear / TTT-MLP) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.vanilla_recurrent` | Classical Elman Recurrent Neural Network (RNN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.lstm_recurrent` | Long Short-Term Memory Gated Network (LSTM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.gru_recurrent` | Gated Recurrent Unit Stack (GRU) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.bidirectional_recurrent` | Bidirectional Sequence Encoder (BiLSTM / BiGRU + CRF) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.convolutional_sequence` | Dilated Causal Sequence ConvNet (ByteNet / WaveNet Seq / Gated ConvS2S) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.memory_augmented` | Differentiable External Memory Controller (NTM / DNC / Memory Net) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.hybrid_conv_attention` | Implicit Long-Conv + Attention Hybrid (Hyena-Transformer / H3 / Monarch Mixer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `text.continuous_time_sequence` | Continuous-Time ODE/Liquid Time-Constant Sequence Net (ODE-RNN / LTC) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P3` | `text.pure_ssm_mamba` | Selective State-Space Sequence Model (Mamba / Mamba-2 / Hyena) | token_embed + ssm_scan + task_head | Batch 2 verified (3 stages + reusable primitives) |
+| `[x]` | `P3` | `text.hybrid_ssm_transformer` | Scheduled Hybrid SSM + Attention + MoE (Jamba / Nemotron-H / Falcon-H1) | token_embed + ssm_scan + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `text.linear_rnn_xlstm` | Linear RNN & Matrix Memory LM (RWKV-7 / xLSTM / RecurrentGemma) | token_embed + linear_rnn + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `text.causal_conv_hybrid` | Short-Convolution + GQA Hybrid LM (LFM2 / LFM2-MoE / LFM3) | token_embed + conv_pyramid + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `text.efficient_attention_encoder` | Sub-Quadratic Long-Context Encoder (Longformer / BigBird / Nystrom) | token_embed + attention_block + task_head | Batch 2 verified (3 stages + reusable primitives) |
+| `[x]` | `P3` | `text.encoder_conv_mixers` | Specialized Conv/Bottleneck/Char BERT Encoders (ConvBERT / MobileBERT / CANINE) | token_embed + conv_pyramid + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `text.encoder_decoder_moe` | Sparse MoE Encoder-Decoder (Switch Transformers / NLLB-MoE) | token_embed + moe_router + cross_attention + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `text.encoder_decoder_llm_adapted` | LLM-Adapted Encoder-Decoder (T5Gemma / T5Gemma-2) | token_embed + attention_block + cross_attention + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.discrete_diffusion_lm` | Masked Discrete Diffusion Language Model (Diffusion-Gemma / LLaDA / Dream / MDLM) | token_embed + timestep_schedule + attention_block + dit_block | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.causal_ternary_bitnet` | 1.58-Bit Ternary Weight {-1, 0, +1} LLM (BitNet b1.58) | token_embed + attention_block + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.causal_differential_attention` | Differential Noise-Canceling Transformer (DiffLlama / DiffTransformer) | token_embed + attention_block + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.causal_mixture_of_attention` | Dual Mixture-of-Attention + Mixture-of-Experts (JetMoE) | token_embed + moe_router + moe_router + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.looped_recurrent_depth` | Test-Time Recurrent Looped-Depth Transformer (Dory / Inkling-Loop / Huginn) | token_embed + attention_block + linear_rnn + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.hierarchical_reasoning` | Nested Slow/Fast Cycle Hierarchical Reasoning Net (HRM-Text) | token_embed + linear_rnn + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.encoder_moe_classifier` | Sliding-Window MoE Token Classifier (OpenAI Privacy Filter) | token_embed + attention_block + moe_router + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.mlp_and_fourier_token_mixer` | Attention-Free FFT & Spatial Gating Mixer (FNet / gMLP) | token_embed + conv_pyramid + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.permutation_lm` | Two-Stream Segment-Recurrent Permutation LM (XLNet) | token_embed + attention_block + task_head | Batch 2 verified (3 stages + reusable primitives) |
+| `[x]` | `P6` | `text.retrieval_augmented_architecture` | Dual-Encoder MIPS Retrieval + Cross-Attn Generator (RAG / DPR / RETRO) | clip_text_encoder + task_head + cross_attention + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.table_encoder` | 2D Table Row/Column-Rank BERT Encoder (TaPas) | token_embed + attention_block + task_head | Batch 2 verified (3 stages + reusable primitives) |
+| `[x]` | `P6` | `text.byte_latent_tokenizer_free` | Tokenizer-Free Dynamic Byte-Patch Transformer (BLT / ByT5 / MEGABYTE) | conv_pyramid + attention_block + attention_block + cross_attention | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.prefix_lm` | Non-Causal Bidirectional Prefix + Causal Generation LM (UL2 / ChatGLM-6B) | token_embed + attention_block + task_head | Batch 2 verified (3 stages + reusable primitives) |
+| `[x]` | `P6` | `text.ttt_test_time_training` | Test-Time Training Inner-Learner Sequence Layer (TTT-Linear / TTT-MLP) | token_embed + linear_rnn + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.vanilla_recurrent` | Classical Elman Recurrent Neural Network (RNN) | token_embed + linear_rnn + task_head + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.lstm_recurrent` | Long Short-Term Memory Gated Network (LSTM) | token_embed + linear_rnn + task_head + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.gru_recurrent` | Gated Recurrent Unit Stack (GRU) | token_embed + linear_rnn + task_head + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.bidirectional_recurrent` | Bidirectional Sequence Encoder (BiLSTM / BiGRU + CRF) | token_embed + linear_rnn + linear_rnn + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.convolutional_sequence` | Dilated Causal Sequence ConvNet (ByteNet / WaveNet Seq / Gated ConvS2S) | token_embed + conv_pyramid + task_head + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.memory_augmented` | Differentiable External Memory Controller (NTM / DNC / Memory Net) | token_embed + linear_rnn + cross_attention + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.hybrid_conv_attention` | Implicit Long-Conv + Attention Hybrid (Hyena-Transformer / H3 / Monarch Mixer) | token_embed + ssm_scan + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `text.continuous_time_sequence` | Continuous-Time ODE/Liquid Time-Constant Sequence Net (ODE-RNN / LTC) | token_embed + linear_rnn + task_head + task_head | Batch 2 verified (4 stages + reusable primitives) |
 
 ## `vision` — Computer Vision & Image Generation (`10 / 37`)
 
