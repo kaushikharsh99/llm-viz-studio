@@ -396,5 +396,60 @@
         "edgesFrom": ["mpat_ehr", "mpat_img"]
       }
     ]
+  },
+  {
+    "id": "medical.survival_risk_model",
+    "domainFamily": "medical",
+    "title": "Censoring-Aware Neural Survival & Hazard Predictor (DeepSurv / DeepHit)",
+    "priority": "P6",
+    "status": "supported",
+    "taskHeads": ["head.survival_hazard"],
+    "modelTypes": ["deepsurv", "deephit"],
+    "architectures": ["DeepSurvModel", "DeepHitSurvivalModel"],
+    "tensorPatterns": ["hazard_head", "cause_specific", "survival_cif"],
+    "pipelineTags": ["tabular-classification"],
+    "repoKeywords": ["deepsurv", "deephit", "survival-analysis", "cox"],
+    "stages": [
+      {
+        "id": "surv_in",
+        "label": "Baseline Clinical Covariates + Right-Censoring Event Mask",
+        "badge": "COVARIATES + CENSOR",
+        "opKind": "embed",
+        "shapeExpr": "[B, F_clin] + (T_obs, Delta_censor)",
+        "formula": "z_0 = FeatureNormConcat(ClinicalLabs, Biomarkers, Demographics)",
+        "summary": "Encodes patient baseline features accompanied by event timing T and right-censoring indicator delta.",
+        "subModules": ["Clinical Feature Normalization", "Right-Censoring Event Indicator"],
+        "tensorPatterns": ["shared_net", "embed"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "surv_mlp",
+        "label": "Shared SELU / Residual Survival Net + Competing-Risk Subnetworks",
+        "badge": "RISK BACKBONE",
+        "opKind": "mlp",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 4,
+        "shapeExpr": "[B, D_hid] -> K_competing_risks",
+        "formula": "h = SharedNet(x);  z_k = CauseSpecificSubNet_k(Concat(h, x))  (DeepHit competing risks)",
+        "summary": "Models nonlinear prognostic hazard interactions across shared representations and cause-specific risk branches (recurrence vs adverse toxicity).",
+        "subModules": ["SELU / Residual Covariate Layers", "Competing-Risk Parallel Subnetworks"],
+        "tensorPatterns": ["shared_net", "cause_specific"],
+        "previewKind": "ffn",
+        "edgesFrom": ["surv_in"]
+      },
+      {
+        "id": "surv_cif",
+        "label": "Cox Partial-Likelihood Hazard / Cumulative Incidence Function (CIF)",
+        "badge": "COX / CIF CURVE",
+        "opKind": "head",
+        "shapeExpr": "h_hat [B, 1] or P(T=t, k | x) [B, K, T_bins]",
+        "formula": "S(t|x) = exp(-H_0(t) exp(g_theta(x)))   or   CIF_k(t|x) = Sum_{tau<=t} p_k(tau | x)",
+        "summary": "Outputs calibrated non-proportional time-to-event cumulative incidence survival curves maximizing Cox partial or concordance log-likelihood.",
+        "subModules": ["Log-Risk Hazard Head / Cause Discrete Time Softmax", "Cumulative Incidence Survival Curve"],
+        "tensorPatterns": ["hazard_head", "out"],
+        "previewKind": "head",
+        "edgesFrom": ["surv_mlp"]
+      }
+    ]
   }
 ]

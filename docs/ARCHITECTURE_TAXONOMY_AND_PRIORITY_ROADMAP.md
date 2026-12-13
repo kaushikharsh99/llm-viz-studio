@@ -337,33 +337,33 @@ Rapidly growing frontier domains: 3D geometry/Gaussians, Weather Mesh (`GraphCas
 | `[x]` | `medical.radiology_vision_language` | `medical` | Medical image encoder + clinical text encoder/decoder (report gen / retrieval) | `MedCLIP`, `BioViL`, `CheXagent` | Batch 8 complete |
 | `[x]` | `medical.clinical_sequence_model` | `medical` | Irregular longitudinal EHR code/visit/delta-t sequence Transformer | `BEHRT`, `Med-BERT` | Batch 8 complete |
 | `[x]` | `medical.multimodal_patient_model` | `medical` | Multi-branch EHR + imaging + waveform + omics fusion with missing-modality masks | Clinical foundation models | Batch 8 complete |
-| `[ ]` | `medical.survival_risk_model` | `medical` | Deep neural hazard / survival likelihood with right-censoring aware loss | `DeepSurv`, `DeepHit` | Time-to-event risk head |
-| `[ ]` | `biosignal.ecg_encoder` | `biosignal` | Multi-lead 1D CNN / ResNet / Transformer over 12-lead ECG signals | `ECG-FM`, 1D ECG ResNets | Lead + sample-rate schema |
-| `[ ]` | `biosignal.eeg_encoder` | `biosignal` | Spatial electrode conv/graph attention + temporal Transformer over EEG channels | `EEGNet`, `EEG Conformer`, `BENDR` | Montage/electrode geometry |
-| `[ ]` | `biosignal.emg_encoder` | `biosignal` | Time-frequency CNN/TCN over surface electromyography channels | `EMGNet` | Gesture/muscle decoding |
-| `[ ]` | `biosignal.multichannel_temporal_fusion` | `biosignal` | Channel-independent encoders + cross-channel physiological attention | Wearable health foundation models | Links `time_series` + `biosignal` |
-| `[ ]` | `biosignal.sleep_stage_sequence` | `biosignal` | Epoch CNN + sequence BiRNN/Transformer for polysomnography staging | `DeepSleepNet`, `U-Sleep` | Sequence epoch labeling |
-| `[ ]` | `biosignal.activity_recognition` | `biosignal` | IMU/accelerometer 1D CNN/Transformer for human activity recognition | Wearable HAR models | Sensor stream classification |
-| `[ ]` | `science_physics.quantum_classical_hybrid` | `science_physics` | Classical neural encoder parameterizing variational quantum circuits (`PQC`) | `VQC`, `QNN` | Exploratory/quantum weights |
-| `[ ]` | `robotics_control.hierarchical_policy` | `robotics_control` | High-level VLM task planner + low-level closed-loop skill controller | `SayCan`, hierarchical VLAs | Multi-rate planner+controller |
-| `[ ]` | `robotics_control.model_predictive_policy` | `robotics_control` | Trajectory optimizer (`CEM`/`MPPI`) rolling out learned dynamics/value nets | `PETS`, learned MPC | Planning loop in IR |
-| `[ ]` | `robotics_control.behavior_cloning_policy` | `robotics_control` | Observation/proprioception encoder mapped directly to action distribution | `BC`, visuomotor MLP/CNN policies | Standard imitation baseline |
-| `[ ]` | `robotics_control.autoregressive_action_tokens` | `robotics_control` | Causal sequence Transformer predicting binned discrete motor commands | `RT-1` (`TokenLearner` + Transformer) | Tokenized control baseline |
-| `[ ]` | `robotics_control.tactile_manipulation` | `robotics_control` | Vision + tactile gel/force array + proprioception fusion for contact-rich tasks *(cross-tagged `multimodal.tactile_language_action`)* | Tactile manipulation policies, Tactile VLA | Links `multimodal` + `robotics_control` |
-| `[ ]` | `robotics_control.robot_navigation` | `robotics_control` | Egocentric vision/goal pose + BEV/topological map + waypoint policy | `OmniVLA`, `ViNT`, `NoMaD` | Embodied navigation |
-| `[ ]` | `robotics_control.visual_servoing` | `robotics_control` | Closed-loop image feature Jacobian / visual error policy controller | Deep visual servoing | Real-time feedback policy |
-| `[ ]` | `robotics_control.multi_agent_policy` | `robotics_control` | Graph/attention inter-agent communication + centralized critic / decentralized actors | `QMIX`, `MAPPO` graph policies | Multi-agent coordination |
-| `[ ]` | `world_models.environment_token_model` | `world_models` | Discrete observation VQ tokens + interleaved actions in autoregressive sequence model | `IRIS`, `TWM` | World-token modeling |
-| `[ ]` | `world_models.reward_value_dynamics` | `world_models` | Shared world latent feeding reward, termination, and value actor-critic heads | `MuZero` | Value-equivalent dynamics |
-| `[ ]` | `world_models.simulator_surrogate` | `world_models` | Learned neural physics/game engine rollout replacing simulator frames | GameNGen-style surrogates | Simulator emulation |
-| `[OPT]` | `classical_ml.decision_tree` | `classical_ml` | Recursive axis-aligned feature threshold split nodes -> leaf values | `CART`, `C4.5` | Non-neural optional tree inspector |
-| `[OPT]` | `classical_ml.random_forest_extra_trees` | `classical_ml` | Bagged/randomized ensemble of decision trees (`scikit-learn`) | `RandomForest`, `ExtraTrees` | Non-neural ensemble |
-| `[OPT]` | `classical_ml.gradient_boosted_trees` | `classical_ml` | Sequential additive residual decision tree ensembles | `XGBoost`, `LightGBM`, `CatBoost` | Custom binary/JSON tree parser |
-| `[OPT]` | `classical_ml.kernel_methods` | `classical_ml` | Support vectors + RBF/poly/linear kernel similarity weighting | `SVM`, `SVR`, `Kernel Ridge` | Non-neural kernel graph |
-| `[OPT]` | `classical_ml.linear_glm` | `classical_ml` | Linear weights + link function (`identity`, `logit`, `Poisson`) | `Linear/Logistic Regression`, `GLM` | Coefficient inspector |
-| `[OPT]` | `classical_ml.nearest_neighbor` | `classical_ml` | Stored vector/KD-tree/HNSW neighbor distance lookup | `k-NN`, nearest centroid | Non-parametric index |
-| `[OPT]` | `classical_ml.gaussian_process` | `classical_ml` | Kernel covariance matrix prior/posterior predictive distribution | `GP Regression/Classification` | Covariance kernel view |
-| `[OPT]` | `classical_ml.probabilistic_graphical` | `classical_ml` | Directed/undirected graphical factors, transition matrices, and beliefs | `Bayesian Net`, `HMM`, `Kalman Filter`, `CRF` | Graphical factor structure |
+| `[x]` | `medical.survival_risk_model` | `medical` | Deep neural hazard / survival likelihood with right-censoring aware loss | `DeepSurv`, `DeepHit` | Batch 9 complete |
+| `[x]` | `biosignal.ecg_encoder` | `biosignal` | Multi-lead 1D CNN / ResNet / Transformer over 12-lead ECG signals | `ECG-FM`, 1D ECG ResNets | Batch 9 complete |
+| `[x]` | `biosignal.eeg_encoder` | `biosignal` | Spatial electrode conv/graph attention + temporal Transformer over EEG channels | `EEGNet`, `EEG Conformer`, `BENDR` | Batch 9 complete |
+| `[x]` | `biosignal.emg_encoder` | `biosignal` | Time-frequency CNN/TCN over surface electromyography channels | `EMGNet` | Batch 9 complete |
+| `[x]` | `biosignal.multichannel_temporal_fusion` | `biosignal` | Channel-independent encoders + cross-channel physiological attention | Wearable health foundation models | Batch 9 complete |
+| `[x]` | `biosignal.sleep_stage_sequence` | `biosignal` | Epoch CNN + sequence BiRNN/Transformer for polysomnography staging | `DeepSleepNet`, `U-Sleep` | Batch 9 complete |
+| `[x]` | `biosignal.activity_recognition` | `biosignal` | IMU/accelerometer 1D CNN/Transformer for human activity recognition | Wearable HAR models | Batch 9 complete |
+| `[x]` | `science_physics.quantum_classical_hybrid` | `science_physics` | Classical neural encoder parameterizing variational quantum circuits (`PQC`) | `VQC`, `QNN` | Batch 9 complete |
+| `[x]` | `robotics_control.hierarchical_policy` | `robotics_control` | High-level VLM task planner + low-level closed-loop skill controller | `SayCan`, hierarchical VLAs | Batch 9 complete |
+| `[x]` | `robotics_control.model_predictive_policy` | `robotics_control` | Trajectory optimizer (`CEM`/`MPPI`) rolling out learned dynamics/value nets | `PETS`, learned MPC | Batch 9 complete |
+| `[x]` | `robotics_control.behavior_cloning_policy` | `robotics_control` | Observation/proprioception encoder mapped directly to action distribution | `BC`, visuomotor MLP/CNN policies | Batch 9 complete |
+| `[x]` | `robotics_control.autoregressive_action_tokens` | `robotics_control` | Causal sequence Transformer predicting binned discrete motor commands | `RT-1` (`TokenLearner` + Transformer) | Batch 9 complete |
+| `[x]` | `robotics_control.tactile_manipulation` | `robotics_control` | Vision + tactile gel/force array + proprioception fusion for contact-rich tasks *(cross-tagged `multimodal.tactile_language_action`)* | Tactile manipulation policies, Tactile VLA | Batch 9 complete |
+| `[x]` | `robotics_control.robot_navigation` | `robotics_control` | Egocentric vision/goal pose + BEV/topological map + waypoint policy | `OmniVLA`, `ViNT`, `NoMaD` | Batch 9 complete |
+| `[x]` | `robotics_control.visual_servoing` | `robotics_control` | Closed-loop image feature Jacobian / visual error policy controller | Deep visual servoing | Batch 9 complete |
+| `[x]` | `robotics_control.multi_agent_policy` | `robotics_control` | Graph/attention inter-agent communication + centralized critic / decentralized actors | `QMIX`, `MAPPO` graph policies | Batch 9 complete |
+| `[x]` | `world_models.environment_token_model` | `world_models` | Discrete observation VQ tokens + interleaved actions in autoregressive sequence model | `IRIS`, `TWM` | Batch 9 complete |
+| `[x]` | `world_models.reward_value_dynamics` | `world_models` | Shared world latent feeding reward, termination, and value actor-critic heads | `MuZero` | Batch 9 complete |
+| `[x]` | `world_models.simulator_surrogate` | `world_models` | Learned neural physics/game engine rollout replacing simulator frames | GameNGen-style surrogates | Batch 9 complete |
+| `[x]` | `classical_ml.decision_tree` | `classical_ml` | Recursive axis-aligned feature threshold split nodes -> leaf values | `CART`, `C4.5` | Batch 9 complete (optional non-neural) |
+| `[x]` | `classical_ml.random_forest_extra_trees` | `classical_ml` | Bagged/randomized ensemble of decision trees (`scikit-learn`) | `RandomForest`, `ExtraTrees` | Batch 9 complete (optional non-neural) |
+| `[x]` | `classical_ml.gradient_boosted_trees` | `classical_ml` | Sequential additive residual decision tree ensembles | `XGBoost`, `LightGBM`, `CatBoost` | Batch 9 complete (optional non-neural) |
+| `[x]` | `classical_ml.kernel_methods` | `classical_ml` | Support vectors + RBF/poly/linear kernel similarity weighting | `SVM`, `SVR`, `Kernel Ridge` | Batch 9 complete (optional non-neural) |
+| `[x]` | `classical_ml.linear_glm` | `classical_ml` | Linear weights + link function (`identity`, `logit`, `Poisson`) | `Linear/Logistic Regression`, `GLM` | Batch 9 complete (optional non-neural) |
+| `[x]` | `classical_ml.nearest_neighbor` | `classical_ml` | Stored vector/KD-tree/HNSW neighbor distance lookup | `k-NN`, nearest centroid | Batch 9 complete (optional non-neural) |
+| `[x]` | `classical_ml.gaussian_process` | `classical_ml` | Kernel covariance matrix prior/posterior predictive distribution | `GP Regression/Classification` | Batch 9 complete (optional non-neural) |
+| `[x]` | `classical_ml.probabilistic_graphical` | `classical_ml` | Directed/undirected graphical factors, transition matrices, and beliefs | `Bayesian Net`, `HMM`, `Kalman Filter`, `CRF` | Batch 9 complete (optional non-neural) |
 
 ---
 
@@ -390,7 +390,7 @@ Rapidly growing frontier domains: 3D geometry/Gaussians, Weather Mesh (`GraphCas
 - **Domain Families (`Level 1`):** **17** neural architecture families + **1** optional `classical_ml` non-neural family (**18 total**; with `diffusion` modeled cleanly via cross-cutting `generative.*` paradigms + Diffusers pipeline blueprints, and `structural` modeled as `inspection_mode.structural_checkpoint_tree` rather than a model family).
 - **Distinct Architectural Subfamilies (`Level 2`):** **268 subfamilies total** (`260` neural across `17` families + `8` optional non-neural across `classical_ml`), verified cleanly with zero duplicate Subfamily IDs:
   - **By Priority Tier:** `P1` = **22** · `P2` = **26** · `P3` = **29** · `P4` = **50** · `P5` = **46** · `P6` = **95** (sum = **268**).
-  - **By Current Status:** `[x]` Supported = **241** *(Batches 1–8: all `P1`–`P5` + all `text`, `vision`, `multimodal`, `audio`, `video`, `geospatial`, + 7 `medical` complete)* · `[~]` Partial / Alias / Header-Only = **0** · `[ ]` Planned Neural = **19** · `[OPT]` Optional Non-Neural = **8**.
+  - **By Current Status:** `[x]` Supported = **268 / 268 (100% COMPLETE)** *(260 neural across 17 domains + 8 `classical_ml` optional non-neural across Batches 1–9)* · `[~]` Partial / Alias / Header-Only = **0** · `[ ]` Planned Neural = **0** · `[OPT]` Optional Legacy Unimplemented = **0**.
   - **By Domain Family:** `text` (**39**), `vision` (**37**), `audio` (**25**), `multimodal` (**23**), `spatial_3d` (**15**), `time_series` (**15**), `graph` (**14**), `robotics_control` (**13**), `video` (**13**), `bio_omics` (**12**), `science_physics` (**10**), `recommendation` (**9**), `classical_ml` (**8**), `medical` (**8**), `tabular` (**8**), `world_models` (**7**), `biosignal` (**6**), `geospatial` (**6**).
 - **Execution Order (Highest ROI First):**
   1. **P1 Existing Alias Batches (`causal_dense_llm`, `causal_moe`, `causal_mla`, `encoder_only_rope`, `encoder_decoder`, VLM `token_fusion_mlp`/`spatial_merger_vlm`, Vision CNN/ViT aliases):** Unlocks ~150+ Hugging Face `model_type`s with config aliases + regex rules only.

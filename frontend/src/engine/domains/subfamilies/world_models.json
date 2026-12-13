@@ -225,5 +225,174 @@
         "edgesFrom": ["dmnd_unet"]
       }
     ]
+  },
+  {
+    "id": "world_models.environment_token_model",
+    "domainFamily": "world_models",
+    "title": "Interleaved Observation-Action World Token Model (IRIS / TWM)",
+    "priority": "P6",
+    "status": "supported",
+    "generativeParadigms": ["generative.autoregressive", "generative.vq_latent"],
+    "trainingObjectives": ["objective.causal_next_token"],
+    "taskHeads": ["head.reward_value"],
+    "modelTypes": ["iris_world", "twm_world"],
+    "architectures": ["IRISWorldModel", "TransformerWorldModel"],
+    "tensorPatterns": ["tokenizer\\.vq", "world_model", "reward_head"],
+    "pipelineTags": ["reinforcement-learning"],
+    "repoKeywords": ["iris-world-model", "twm", "discrete-world-model"],
+    "stages": [
+      {
+        "id": "etm_vq",
+        "label": "Frame VQ-VAE Discrete Image Tokenization (16 Tokens/Frame)",
+        "badge": "OBS VQ TOKENS",
+        "opKind": "latent",
+        "shapeExpr": "[B, T * (K_vq + 1_action)]",
+        "formula": "Seq = [z_{t,1}, ..., z_{t,16}, a_t, z_{t+1,1}, ...]",
+        "summary": "Encodes visual observations into crisp compact VQ discrete token sequences interleaved directly with discrete action tokens.",
+        "subModules": ["Convolutional Frame VQ-VAE", "Action + Frame Token Stream Interleaver"],
+        "tensorPatterns": ["tokenizer"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "etm_tr",
+        "label": "Causal GPT Next-Token Transition Simulator",
+        "badge": "WORLD GPT",
+        "opKind": "attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 10,
+        "shapeExpr": "[B, L_rollout, D]",
+        "formula": "p(z_{t+1} | z_{<=t}, a_{<=t}) = CausalTransformer(Seq)",
+        "summary": "Simulates multi-frame environment rollouts cleanly in pure autoregressive token language-model fashion.",
+        "subModules": ["Causal Self-Attention Over Imagined Frames", "Transition FFN Blocks"],
+        "tensorPatterns": ["world_model\\.transformer"],
+        "previewKind": "causal",
+        "edgesFrom": ["etm_vq"]
+      },
+      {
+        "id": "etm_ac",
+        "label": "Discrete Reward, Termination & Imagined Actor-Critic Head",
+        "badge": "REWARD + POLICY",
+        "opKind": "head",
+        "shapeExpr": "r_t + done_t + Next Obs Tokens",
+        "formula": "Train Policy solely on Imagined VQ Frame Rollouts",
+        "summary": "Predicts transition rewards/terminations alongside next visual tokens enabling sample-efficient Atari/control training.",
+        "subModules": ["Next Token + Reward/Done Heads", "In-Imagination Actor-Critic Learner"],
+        "tensorPatterns": ["head_observations", "head_rewards", "head_ends"],
+        "previewKind": "head",
+        "edgesFrom": ["etm_tr"]
+      }
+    ]
+  },
+  {
+    "id": "world_models.reward_value_dynamics",
+    "domainFamily": "world_models",
+    "title": "Value-Equivalent Latent Dynamics & MCTS Planner (MuZero / EfficientZero)",
+    "priority": "P6",
+    "status": "supported",
+    "generativeParadigms": ["generative.latent_world_model"],
+    "trainingObjectives": ["objective.reinforcement_learning"],
+    "taskHeads": ["head.reward_value", "head.action_sequence"],
+    "modelTypes": ["muzero", "efficientzero"],
+    "architectures": ["MuZeroWorldModel", "EfficientZeroModel"],
+    "tensorPatterns": ["representation", "dynamics", "prediction", "mcts"],
+    "pipelineTags": ["reinforcement-learning"],
+    "repoKeywords": ["muzero", "efficientzero", "value-equivalent"],
+    "stages": [
+      {
+        "id": "muz_rep",
+        "label": "h_theta(o_t): Observation -> Root Abstract State s^0 (Zero Pixel Recon!)",
+        "badge": "REPR h(o)",
+        "opKind": "conv",
+        "shapeExpr": "s^0 [B, C_s, H_s, W_s]",
+        "formula": "s^0 = RepresentationResNet(ObservationStack_t)",
+        "summary": "Discards irrelevant pixel details completely—learning ONLY abstract latent states useful for future policy, value, and reward planning.",
+        "subModules": ["ResNet Observation Stem", "Min-Max Feature Normalization"],
+        "tensorPatterns": ["representation_network"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "muz_dyn",
+        "label": "g_theta(s^{k-1}, a^k): Action-Conditioned Dynamics + Reward Recurrence",
+        "badge": "DYNAMICS g(s,a)",
+        "opKind": "rnn",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 5,
+        "shapeExpr": "(r^k, s^k) at search depth k",
+        "formula": "(r^k, s^k) = DynamicsResNet(Concat(s^{k-1}, OneHotSpatial(a^k)))",
+        "summary": "Predicts latent next states and intermediate rewards deterministically inside tree search rollouts with optional Self-Supervised Consistency (EfficientZero).",
+        "subModules": ["Action-Plane State Conditioning", "Dynamics ResNet Transition", "Support-Categorical Reward Head"],
+        "tensorPatterns": ["dynamics_network", "reward"],
+        "previewKind": "causal",
+        "edgesFrom": ["muz_rep"]
+      },
+      {
+        "id": "muz_mcts",
+        "label": "f_theta(s^k): Policy Prior p & Value v -> Upper Confidence MCTS Search",
+        "badge": "MCTS POLICY+VALUE",
+        "opKind": "head",
+        "shapeExpr": "(pi_MCTS [A], V_MCTS [1])",
+        "formula": "a* = argmax_a (N(s,a)) from K=50..800 PUCT MCTS simulations over g_theta & f_theta",
+        "summary": "Combines learned value-equivalent transitions with PUCT Monte-Carlo Tree Search to master Go, Chess, Shogi, and Atari superhumanly without rulebooks.",
+        "subModules": ["Policy Prior + Scalar Value Predictor f_theta", "PUCT Monte-Carlo Tree Search Planner"],
+        "tensorPatterns": ["prediction_network", "value", "policy"],
+        "previewKind": "head",
+        "edgesFrom": ["muz_dyn"]
+      }
+    ]
+  },
+  {
+    "id": "world_models.simulator_surrogate",
+    "domainFamily": "world_models",
+    "title": "Real-Time Neural Game/Physics Frame Emulator (GameNGen / Neural Engine)",
+    "priority": "P6",
+    "status": "supported",
+    "generativeParadigms": ["generative.diffusion_score"],
+    "modelTypes": ["gamengen_sim", "neural_physics_sim"],
+    "architectures": ["GameNGenSimulatorModel", "NeuralEngineEmulator"],
+    "tensorPatterns": ["noise_aug", "history_frames", "emulator_unet"],
+    "pipelineTags": ["video-classification"],
+    "repoKeywords": ["gamengen", "neural-game-engine"],
+    "stages": [
+      {
+        "id": "sim_buf",
+        "label": "Noise-Augmented 64-Frame Sliding Latent Buffer + Controller Keys",
+        "badge": "NOISE AUG BUFFER",
+        "opKind": "embed",
+        "shapeExpr": "[B, T_hist*4, H/8, W/8] + NoiseLevel t_aug",
+        "formula": "z_hist = AddNoise(VAE_Enc(Frames_{t-64:t}), sigma_aug) + ActionHistoryCond",
+        "summary": "Injects random Gaussian perturbation + noise-level embedding across autoregressive past context frames to prevent multi-minute frame drift.",
+        "subModules": ["Autoencoder Latent Frame Ring", "Noise-Level Augmentation Conditioning", "Keyboard / Joystick Key Cross-Attn"],
+        "tensorPatterns": ["noise_aug", "action_embed"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "sim_unet",
+        "label": "4-Step Distilled UNet Interactive Frame Emulator (20–50 FPS)",
+        "badge": "4-STEP SIM UNET",
+        "opKind": "conv",
+        "repeatCountKey": "layers_per_block",
+        "defaultRepeatCount": 4,
+        "shapeExpr": "[B, 4, H/8, W/8]",
+        "formula": "z_{t+1} = DDIM_4step(v_pred(UNet(z_t, z_hist, action_seq, t)))",
+        "summary": "Synthesizes game HUD counters, enemy physics, door triggers, and 3D lighting interactively purely in neural weights without any game engine code.",
+        "subModules": ["Fast 4-Step v-Prediction UNet", "Cross-Attn Action Trajectory Injector"],
+        "tensorPatterns": ["unet", "up_blocks"],
+        "previewKind": "windowed_vision",
+        "edgesFrom": ["sim_buf"]
+      },
+      {
+        "id": "sim_vae",
+        "label": "Fine-Tuned Detail Tiny-VAE / KL Frame Decoder",
+        "badge": "LIVE PIXELS 20FPS",
+        "opKind": "renderer",
+        "shapeExpr": "[B, 3, H, W] @ 20+ FPS",
+        "formula": "Frame_{t+1} = FinetunedVAE_Dec(z_{t+1})  (preserves crisp HUD digits)",
+        "summary": "Decodes sharp pixel textures, HUD text, and weapon sprites via decoder fine-tuning on pixel reconstruction.",
+        "subModules": ["Detail-Tuned VAE Pixel Decoder"],
+        "tensorPatterns": ["vae"],
+        "previewKind": "head",
+        "edgesFrom": ["sim_unet"]
+      }
+    ]
   }
 ]

@@ -896,4 +896,99 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
       expect(tour[0].formula.length).toBeGreaterThan(0)
     }
   })
+
+  it('Batch 9 + Full 268/268 Exhaustive Audit: renders final 27 subfamilies & validates every single one of 268 subfamilies', () => {
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    const batch9Cases: Array<[string, Record<string, any>]> = [
+      // Final Medical (1)
+      ['medical.survival_risk_model', { model_type: 'deepsurv', hidden_size: 256, num_layers: 4 }],
+      // All P6 Biosignal (6)
+      ['biosignal.ecg_encoder', { model_type: 'ecg_fm', hidden_size: 768, num_leads: 12, sampling_rate_hz: 500 }],
+      ['biosignal.eeg_encoder', { model_type: 'eeg_conformer', hidden_size: 256, eeg_channels: 64 }],
+      ['biosignal.emg_encoder', { model_type: 'emgnet', hidden_size: 128, num_layers: 4 }],
+      ['biosignal.multichannel_temporal_fusion', { model_type: 'wearable_fusion', hidden_size: 512, num_layers: 8 }],
+      ['biosignal.sleep_stage_sequence', { model_type: 'deepsleepnet', hidden_size: 512, num_layers: 2 }],
+      ['biosignal.activity_recognition', { model_type: 'wearable_har', hidden_size: 128, num_layers: 4 }],
+      // Final Science/Physics (1)
+      ['science_physics.quantum_classical_hybrid', { model_type: 'vqc_quantum', num_qubits: 8, ansatz_layers: 6 }],
+      // Remaining Robotics & Control (8)
+      ['robotics_control.hierarchical_policy', { model_type: 'saycan', hidden_size: 2048, num_hidden_layers: 16 }],
+      ['robotics_control.model_predictive_policy', { model_type: 'pets_mpc', hidden_size: 256, num_layers: 4 }],
+      ['robotics_control.behavior_cloning_policy', { model_type: 'visuomotor_bc', hidden_size: 512, num_layers: 4 }],
+      ['robotics_control.autoregressive_action_tokens', { model_type: 'rt1_robotics', hidden_size: 512, num_layers: 8 }],
+      ['robotics_control.tactile_manipulation', { model_type: 'tactile_vla', hidden_size: 512, num_tactile_sensors: 2 }],
+      ['robotics_control.robot_navigation', { model_type: 'nomad_nav', hidden_size: 256, num_layers: 4 }],
+      ['robotics_control.visual_servoing', { model_type: 'ibvs_net', hidden_size: 256 }],
+      ['robotics_control.multi_agent_policy', { model_type: 'qmix', hidden_size: 256 }],
+      // Remaining World Models (3)
+      ['world_models.environment_token_model', { model_type: 'iris_world', hidden_size: 512, num_layers: 10 }],
+      ['world_models.reward_value_dynamics', { model_type: 'muzero', hidden_size: 256, num_layers: 5 }],
+      ['world_models.simulator_surrogate', { model_type: 'gamengen_sim', hidden_size: 320, layers_per_block: 4 }],
+      // All 8 Optional Classical ML (8)
+      ['classical_ml.decision_tree', { model_type: 'decision_tree', max_depth: 6 }],
+      ['classical_ml.random_forest_extra_trees', { model_type: 'random_forest', n_estimators: 100 }],
+      ['classical_ml.gradient_boosted_trees', { model_type: 'xgboost', n_estimators: 250, learning_rate: 0.05 }],
+      ['classical_ml.kernel_methods', { model_type: 'svm', kernel: 'rbf' }],
+      ['classical_ml.linear_glm', { model_type: 'logistic_regression' }],
+      ['classical_ml.nearest_neighbor', { model_type: 'knn_index' }],
+      ['classical_ml.gaussian_process', { model_type: 'gaussian_process' }],
+      ['classical_ml.probabilistic_graphical', { model_type: 'hmm' }],
+    ]
+
+    for (const [expectedSubfamily, cfg] of batch9Cases) {
+      const spec = parseConfig(cfg, `test/${expectedSubfamily}`)
+      expect(spec.domainClassification?.subfamilyId).toBe(expectedSubfamily)
+      const tree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, spec, state)
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).toContain('<svg')
+
+      const atlas = buildModelAtlas(spec, {
+        preset: 2,
+        depth: 'compact',
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        grid: null,
+        tokens: [{ text: '<s>', tokenId: 1 }],
+      })
+      expect(atlas.blocks.length).toBeGreaterThan(0)
+      expect(atlas.sections.length).toBeGreaterThan(0)
+      expect(atlas.flows.size).toBeGreaterThan(0)
+
+      const flow = buildFlowTimeline(spec, tree, layout, {
+        prompt: 'Sample test',
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      expect(flow.length).toBeGreaterThan(0)
+
+      const tour = getWalkthroughSteps(spec, tree, layout, 2, 0, 0)
+      expect(tour.length).toBeGreaterThan(0)
+      expect(tour[0].formula.length).toBeGreaterThan(0)
+    }
+
+    // Exhaustive 268/268 catalog integrity & unique IDs check
+    const allSubfamilies = getCatalogSubfamilies()
+    expect(allSubfamilies.length).toBe(268)
+    const idSet = new Set(allSubfamilies.map(s => s.id))
+    expect(idSet.size).toBe(268)
+    for (const entry of allSubfamilies) {
+      expect(['supported', 'optional']).toContain(entry.status)
+      if (!entry.usesNativeTransformerRenderer) {
+        expect(entry.stages?.length ?? 0).toBeGreaterThanOrEqual(2)
+        const stageIds = new Set(entry.stages?.map(st => st.id) ?? [])
+        expect(stageIds.size).toBe(entry.stages?.length)
+      }
+    }
+  })
 })

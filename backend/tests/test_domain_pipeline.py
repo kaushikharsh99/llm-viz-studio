@@ -191,3 +191,26 @@ def test_python_batch8_audio_video_geospatial_medical_parity() -> None:
         spec = parse_config(cfg, f"test/{expected_id}")
         assert spec.domain_classification is not None
         assert spec.domain_classification.subfamilyId == expected_id
+
+
+def test_python_batch9_and_full_268_catalog_audit() -> None:
+    from app.engine.domains import CATALOG
+
+    cases = [
+        ("medical.survival_risk_model", {"model_type": "deepsurv"}),
+        ("biosignal.eeg_encoder", {"model_type": "eeg_conformer", "eeg_channels": 64}),
+        ("science_physics.quantum_classical_hybrid", {"model_type": "vqc_quantum", "num_qubits": 8}),
+        ("robotics_control.tactile_manipulation", {"model_type": "tactile_vla", "num_tactile_sensors": 2}),
+        ("world_models.reward_value_dynamics", {"model_type": "muzero"}),
+        ("classical_ml.gaussian_process", {"model_type": "gaussian_process"}),
+        ("classical_ml.probabilistic_graphical", {"model_type": "hmm"}),
+    ]
+    for expected_id, cfg in cases:
+        spec = parse_config(cfg, f"test/{expected_id}")
+        assert spec.domain_classification is not None
+        assert spec.domain_classification.subfamilyId == expected_id
+
+    subfamilies = CATALOG["subfamilies"]
+    assert len(subfamilies) == 268
+    assert len({s["id"] for s in subfamilies}) == 268
+    assert all(s["status"] in ("supported", "optional") for s in subfamilies)

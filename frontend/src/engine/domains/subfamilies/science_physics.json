@@ -506,5 +506,59 @@
         "edgesFrom": ["dsim_ana", "dsim_nn"]
       }
     ]
+  },
+  {
+    "id": "science_physics.quantum_classical_hybrid",
+    "domainFamily": "science_physics",
+    "title": "Parameterized Variational Quantum Circuit Hybrid (VQC / QNN)",
+    "priority": "P6",
+    "status": "supported",
+    "modelTypes": ["vqc_quantum", "qnn_hybrid"],
+    "architectures": ["VariationalQuantumClassifier", "HybridQNNModel"],
+    "configKeys": ["num_qubits", "ansatz_layers"],
+    "tensorPatterns": ["theta_ansatz", "q_layer", "classical_pre"],
+    "repoKeywords": ["qnn", "vqc", "pennylane", "qiskit"],
+    "stages": [
+      {
+        "id": "qnn_pre",
+        "label": "Classical Neural Feature Compressor -> Quantum Angle/Amplitude Map",
+        "badge": "ANGLE ENCODING",
+        "opKind": "embed",
+        "shapeExpr": "x_angles in [0, 2*pi]^{n_qubits}",
+        "formula": "|psi_in> = TensorProd_{i=1}^n RY(theta_i(ClassicalMLP(x))) |0>",
+        "summary": "Compresses classical inputs via small MLP into single-qubit Pauli rotation angles initializing the quantum Hilbert state.",
+        "subModules": ["Classical Compression Linear/CNN", "Angle/IQP Feature Map Rotations"],
+        "tensorPatterns": ["classical_pre", "feature_map"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "qnn_pqc",
+        "label": "Entangling Variational Ansatz Unitary U(theta_l) Stack",
+        "badge": "PQC ANSATZ",
+        "opKind": "spectral",
+        "repeatCountKey": "ansatz_layers",
+        "defaultRepeatCount": 6,
+        "shapeExpr": "Hilbert Space C^{2^{n_qubits}}",
+        "formula": "U(theta) = Prod_{l=1}^L (CNOT_entangler * Rot_XYZ(theta_l))",
+        "summary": "Applies trainable single-qubit SU(2) rotation gates interleaved with multi-qubit CNOT/CZ entangling rings inside exponentially large quantum state space.",
+        "subModules": ["Parameterized RX/RY/RZ Rotation Gates", "Circular CNOT/CRZ Entangling Cascade"],
+        "tensorPatterns": ["theta_ansatz", "q_layer"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["qnn_pre"]
+      },
+      {
+        "id": "qnn_obs",
+        "label": "Pauli-Z Expectation Measurement & Parameter-Shift Gradient Head",
+        "badge": "<Z> EXPECTATION",
+        "opKind": "head",
+        "shapeExpr": "<Z_k> in [-1, +1]^{n_qubits} -> Class",
+        "formula": "y = W_post * [<psi| Z_i |psi>];  dL/dtheta via Parameter-Shift 0.5*(f(theta+pi/2)-f(theta-pi/2))",
+        "summary": "Measures Pauli observable expectation values driving downstream classical classification or quantum chemistry VQE energies.",
+        "subModules": ["Multi-Qubit Pauli-<Z> Measurement", "Classical Post-Processing Linear Layer"],
+        "tensorPatterns": ["classical_post", "head"],
+        "previewKind": "head",
+        "edgesFrom": ["qnn_pqc"]
+      }
+    ]
   }
 ]
