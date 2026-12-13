@@ -89,10 +89,64 @@ export function inferComponentKind(node: ConcreteTopologyNode, ir: SubfamilyEngi
   if (node.opKind === 'attention') return 'attention_block'
   if (node.opKind === 'rnn') return 'linear_rnn'
   if (node.opKind === 'head' || node.opKind === 'pool' || node.opKind === 'renderer') return 'task_head'
+  if (node.opKind === 'embed' || node.opKind === 'io') return 'token_embed'
   return 'attention_block'
 }
 
 const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
+  token_embed: [
+    {
+      suffix: 'tokenize',
+      title: node => `${node.label}: Input Piece Tokenization`,
+      headline: () => 'Split sequence into vocabulary tokens or discrete IDs',
+      body: (_node, ir) => [
+        `Raw sequence text or discrete input frames enter ${ir.subfamilyTitle} and map onto fixed integer vocabulary indices.`,
+        'Every token position becomes one column carried down the sequence stack.',
+      ],
+      legend: [{ role: 'io', text: 'Tile strip mapping each input piece to its integer ID.' }],
+      formula: () => 'ids = Tokenize(input) in Z^{B x S}',
+      shape: () => '[B, S] (int64 IDs)',
+      role: 'tokenizer',
+      animKind: 'tokens',
+      visualKind: 'tokens',
+      tensorPatterns: ['embed_tokens', 'word_embeddings', 'wte'],
+    },
+    {
+      suffix: 'embed_lookup',
+      title: (node, H) => `${node.label}: Learned Embedding Lookup (D=${fmt(H)})`,
+      headline: (_n, H) => `Copy one ${fmt(H)}-wide learned vector per sequence index`,
+      body: (node, _ir, H) => [
+        `${node.summary}`,
+        `Each integer ID indexes a row in embedding matrix W_E of width ${fmt(H)}, forming the initial tensor stream.`,
+      ],
+      legend: [
+        { role: 'weight', text: 'Blue W_E learned vocabulary embedding table.' },
+        { role: 'act', text: 'Green sequence vectors filling token by token.' },
+      ],
+      analogy: 'Like looking up every numbered word in a dictionary where each entry holds a dense vector of features.',
+      formula: node => node.formula,
+      shape: node => node.shapeStr,
+      role: 'weights',
+      animKind: 'embed',
+      visualKind: 'embed',
+      tensorPatterns: ['embeddings', 'embed_tokens', 'wte'],
+    },
+    {
+      suffix: 'pos_signal',
+      title: node => `${node.label}: Position / Coordinate Injection`,
+      headline: () => 'Attach sequence ordering or segment coordinates to vectors',
+      body: () => [
+        'Sequence order, relative distance offsets, segment/memory IDs, or structural coordinates are folded into the activation stream before downstream mixing layers.',
+      ],
+      legend: [{ role: 'agg', text: 'Amber positional or structural coordinate signal added per position.' }],
+      formula: () => 'H_0 = Embed(ids) + PosOrCoordSignal(pos)',
+      shape: node => node.shapeStr,
+      role: 'activation',
+      animKind: 'norm',
+      visualKind: 'rope',
+    },
+  ],
+
   clip_text_encoder: [
     {
       suffix: 'tokenize',
@@ -694,36 +748,53 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
   linear_rnn: [
     {
       suffix: 'lrnn_proj',
-      title: node => `${node.label}: Query/Key/Value & Decay Gate Projections`,
-      headline: () => 'Project sequence vectors plus data-dependent forget/decay gate',
+      title: node => `${node.label}: Input / Forget-Gate Projections`,
+      headline: () => 'Project sequence vectors alongside data-dependent forget & update gates',
       body: () => [
-        'Unlike quadratic softmax attention, linear-time recurrence computes Q, K, V alongside learnable decay/forget gates beta_t or alpha_t directly from the input.',
+        'Unlike quadratic softmax attention, linear-time recurrence computes Q/K/V or cell gates directly from normalized hidden states.',
       ],
-      legend: [{ role: 'weight', text: 'Blue Q/K/V and forget-gate projection weights.' }],
+      legend: [{ role: 'weight', text: 'Blue Q/K/V and recurrent gate projection weights.' }],
       formula: () => 'q_t, k_t, v_t, alpha_t = Projections(Norm(h_t))',
       shape: node => node.shapeStr,
       role: 'weights',
       animKind: 'qkv',
       visualKind: 'qkv',
-      tensorPatterns: ['q_proj', 'k_proj', 'v_proj', 'g_proj'],
+      tensorPatterns: ['q_proj', 'k_proj', 'v_proj', 'g_proj', 'weight_ih'],
     },
     {
       suffix: 'lrnn_state',
-      title: node => `${node.label}: Associative Matrix State Update`,
-      headline: () => 'Accumulate outer-product associative memory S_t in linear time',
+      title: node => `${node.label}: Associative Matrix / Recurrent State Update`,
+      headline: () => 'Accumulate recurrent hidden state h_t / S_t in linear time',
       body: (node) => [
         `${node.summary}`,
-        'The recurrent associative matrix state updates as S_t = alpha_t * S_{t-1} + k_t * v_t^T and answers queries via S_t * q_t in O(1) memory per token.',
+        'The recurrent memory updates token-by-token (h_t = f_t * h_{t-1} + i_t * z_t or S_t = alpha_t * S_{t-1} + k_t * v_t^T), keeping inference memory constant O(1) per step.',
       ],
-      legend: [{ role: 'agg', text: 'Amber constant-size associative memory matrix updating per step.' }],
+      legend: [{ role: 'agg', text: 'Amber constant-size recurrent memory updating across sequence steps.' }],
+      analogy: 'Like updating a live summary ledger at every new entry instead of rereading the whole archive.',
       formula: node => node.formula,
       shape: node => node.shapeStr,
       role: 'aggregate',
       animKind: 'rope',
       visualKind: 'ssm_scan',
+      tensorPatterns: ['o_proj', 'decay', 'weight_hh'],
+    },
+    {
+      suffix: 'lrnn_stack',
+      title: node => `${node.label}: Output Gate & Recurrent Stack Sweep`,
+      headline: node => `Gate output and sweep ${Math.max(1, node.repeatCount)} stacked recurrent layers`,
+      body: (node) => [
+        'Multiplicative output gating filters recalled memory features before projecting back to residual width.',
+        node.repeatCount > 1 ? `This recurrent mixer stacks across ${node.repeatCount} independent layers.` : 'Signals advance to the prediction head.',
+      ],
+      legend: [{ role: 'act', text: 'Green gated recurrent activations passing down residual depth.' }],
+      formula: () => 'y = h + W_out * (gate (*) StateReadout)',
+      shape: node => node.shapeStr,
+      role: 'activation',
+      animKind: 'residual',
+      visualKind: 'layer_stack',
       isCascade: true,
-      layerWords: ['Recurrent Block', 'Recurrent Block'],
-      tensorPatterns: ['o_proj', 'decay'],
+      layerWords: ['Recurrent Layer', 'Recurrent Layer'],
+      tensorPatterns: ['o_proj', 'out_proj'],
     },
   ],
 
@@ -1262,7 +1333,7 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       title: node => `${node.label}: Final Norm & Task Readout Pool`,
       headline: () => 'Normalize final representations before task projection',
       body: () => [
-        'Final LayerNorm / GroupNorm rescales activations and pools sequence/spatial tokens according to the downstream task objective.',
+        'Final LayerNorm / RMSNorm rescales representations across the last layer and pools sequence/spatial tokens according to the downstream task objective.',
       ],
       legend: [{ role: 'agg', text: 'Amber final normalized features ready for head projection.' }],
       formula: () => 'h_final = ReadoutPool(FinalNorm(H))',
@@ -1274,21 +1345,35 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
     {
       suffix: 'head_proj',
       title: node => `${node.label}: Task Output Projection`,
-      headline: () => 'Map final hidden representations to target predictions',
+      headline: () => 'Map final hidden representations to target logits or scores',
       body: (node) => [
         `${node.summary}`,
         `The output projection transforms representations cleanly into target space (${node.shapeStr}).`,
       ],
       legend: [
         { role: 'weight', text: 'Blue linear/conv output head weights.' },
-        { role: 'io', text: 'Final model output predictions.' },
+        { role: 'io', text: 'Final model output logits before distribution sampling.' },
       ],
       formula: node => node.formula,
+      shape: node => node.shapeStr,
+      role: 'weights',
+      animKind: 'logits',
+      visualKind: 'logits',
+      tensorPatterns: ['lm_head', 'head', 'classifier', 'conv_out', 'proj_out'],
+    },
+    {
+      suffix: 'head_dist',
+      title: node => `${node.label}: Output Distribution & Decoding`,
+      headline: () => 'Convert raw logits or predictions into final model outputs',
+      body: () => [
+        'Softmax / task calibration turns raw projection scores into final normalized probabilities, predicted coordinates, or structured decisions.',
+      ],
+      legend: [{ role: 'io', text: 'Final output probability / prediction distribution.' }],
+      formula: () => 'p(y | x) = NormalizeOrDecode(Logits)',
       shape: node => node.shapeStr,
       role: 'output',
       animKind: 'logits',
       visualKind: 'logits',
-      tensorPatterns: ['lm_head', 'head', 'classifier', 'conv_out', 'proj_out'],
     },
   ],
 }

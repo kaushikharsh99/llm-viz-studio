@@ -5,77 +5,177 @@
     "title": "3D-RoPE Spatiotemporal Video Flow DiT (Wan / LTX / CogVideoX / HunyuanVideo)",
     "priority": "P2",
     "status": "supported",
-    "generativeParadigms": ["generative.flow_matching"],
-    "trainingObjectives": ["objective.reconstruction"],
-    "modelTypes": ["wan", "wan_vace", "ltx_video", "ltx2", "cogvideox", "hunyuan_video", "mochi", "cosmos_video"],
-    "diffusersClasses": [
-      "WanTransformer3DModel", "LTXVideoTransformer3DModel", "LTX2Transformer3DModel",
-      "CogVideoXTransformer3DModel", "HunyuanVideoTransformer3DModel", "HunyuanVideo15Transformer3DModel",
-      "MochiTransformer3DModel", "CosmosTransformer3DModel", "AllegroTransformer3DModel",
-      "LatteTransformer3DModel", "EasyAnimateTransformer3DModel", "ConsisIDTransformer3DModel",
-      "HeliosTransformer3DModel", "MotifTransformer3DModel", "PAN2Transformer3DModel",
-      "ChronoEditTransformer3DModel", "AnyFlowTransformer3DModel"
+    "generativeParadigms": [
+      "generative.flow_matching"
     ],
-    "configKeys": ["rope_axes_dim", "temporal_compression_ratio"],
-    "tensorPatterns": ["patch_embedding", "blocks\\.", "rope_3d", "time_embedder"],
-    "pipelineTags": ["text-to-video", "image-to-video"],
-    "repoKeywords": ["wan2", "ltx-video", "cogvideox", "hunyuanvideo", "mochi"],
+    "trainingObjectives": [
+      "objective.reconstruction"
+    ],
+    "modelTypes": [
+      "wan",
+      "wan_vace",
+      "ltx_video",
+      "ltx2",
+      "cogvideox",
+      "hunyuan_video",
+      "mochi",
+      "cosmos_video"
+    ],
+    "diffusersClasses": [
+      "WanTransformer3DModel",
+      "LTXVideoTransformer3DModel",
+      "LTX2Transformer3DModel",
+      "CogVideoXTransformer3DModel",
+      "HunyuanVideoTransformer3DModel",
+      "HunyuanVideo15Transformer3DModel",
+      "MochiTransformer3DModel",
+      "CosmosTransformer3DModel",
+      "AllegroTransformer3DModel",
+      "LatteTransformer3DModel",
+      "EasyAnimateTransformer3DModel",
+      "ConsisIDTransformer3DModel",
+      "HeliosTransformer3DModel",
+      "MotifTransformer3DModel",
+      "PAN2Transformer3DModel",
+      "ChronoEditTransformer3DModel",
+      "AnyFlowTransformer3DModel"
+    ],
+    "configKeys": [
+      "rope_axes_dim",
+      "temporal_compression_ratio"
+    ],
+    "tensorPatterns": [
+      "patch_embedding",
+      "blocks\\.",
+      "rope_3d",
+      "time_embedder"
+    ],
+    "pipelineTags": [
+      "text-to-video",
+      "image-to-video"
+    ],
+    "repoKeywords": [
+      "wan2",
+      "ltx-video",
+      "cogvideox",
+      "hunyuanvideo",
+      "mochi"
+    ],
     "stages": [
       {
         "id": "vdit_cond",
-        "label": "UMT5/LLM Text Prompt + Flow Time + Optional I2V",
-        "badge": "PROMPT + I2V",
-        "column": "left",
+        "label": "Long-Context Text Prompt Encoder (UMT5 / T5 / LLaMA)",
+        "badge": "PROMPT ENC",
         "opKind": "embed",
-        "shapeExpr": "[B, L_txt, D] + [B, 6*D]",
-        "formula": "c_txt = Proj(UMT5_or_LLM(prompt)); t_mod = AdaLN_MLP(t)",
-        "summary": "Encodes multilingual video prompts, flow timesteps, and optional reference I2V conditioning frames/masks.",
-        "subModules": ["UMT5 / LLM Text Projector", "Sinusoidal Flow Time Embed", "Optional I2V CLIP + Latent Concat"],
-        "tensorPatterns": ["condition_embedder", "text_embedding", "time_embedding"],
-        "previewKind": "embed"
+        "componentKind": "clip_text_encoder",
+        "shapeExpr": "[B, L_txt, D]",
+        "formula": "c_txt = PromptProj(T5_or_LLM(prompt))",
+        "summary": "Encodes rich temporal motion, camera panning, and scene instructions into conditioning vectors.",
+        "subModules": [
+          "Prompt Tokenize",
+          "Text Self-Attn",
+          "Context Linear Align"
+        ],
+        "tensorPatterns": [
+          "text_encoder",
+          "condition_embedder"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left",
+        "defaultRepeatCount": 12
+      },
+      {
+        "id": "vdit_time",
+        "label": "Flow Timestep Sinusoidal Schedule & Frame-Rate Cond",
+        "badge": "FLOW SCHEDULE",
+        "opKind": "embed",
+        "componentKind": "timestep_schedule",
+        "shapeExpr": "[B, D_t]",
+        "formula": "t_emb = MLP(Sinusoid(t)) + FPS_Embed",
+        "summary": "Generates flow-matching velocity step t conditioning shared across every 3D DiT block.",
+        "subModules": [
+          "Timestep Sinusoid",
+          "Flow Schedule MLP"
+        ],
+        "tensorPatterns": [
+          "time_embedder"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right"
       },
       {
         "id": "vdit_vae_in",
-        "label": "Causal 3D Video VAE 3D-Patchify & 3D RoPE",
-        "badge": "3D VAE + ROPE",
-        "column": "right",
+        "label": "3D Causal Spatio-Temporal VAE Video Compressor",
+        "badge": "3D CAUSAL VAE",
         "opKind": "conv",
-        "shapeExpr": "[B, (T/4)*(H/8)*(W/8), D]",
-        "formula": "z_3d = Conv3D(VAE_Enc(V)) + RoPE_3D(t, y, x)",
-        "summary": "Compresses video clips across space and time into causal 3D tubelet tokens with separate (t, y, x) rotary frequencies.",
-        "subModules": ["Causal 3D Convolution Stem", "3-Axis (t, h, w) RoPE"],
-        "tensorPatterns": ["patch_embedding", "vae"],
-        "previewKind": "embed"
+        "componentKind": "vae_encoder",
+        "shapeExpr": "[B, C_lat, T/4, H/8, W/8]",
+        "formula": "z_t = Causal3DVAE_Enc(Video) * (1 - t) + eps * t",
+        "summary": "Compresses pixels spatially by 8x and temporally by 4x via causal 3D convolutions with temporal feature caching.",
+        "subModules": [
+          "Causal 3D Conv Pyramid",
+          "Mid Bottleneck Attn",
+          "Latent Video Code"
+        ],
+        "tensorPatterns": [
+          "vae\\.encoder"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "vdit_cond",
+          "vdit_time"
+        ]
       },
       {
         "id": "vdit_blocks",
-        "label": "Full / Decoupled 3D Spatiotemporal Flow DiT Stack",
-        "badge": "3D VIDEO DIT",
-        "column": "center",
+        "label": "3D Axial RoPE Spatio-Temporal DiT + Flow Stack",
+        "badge": "3D-ROPE DIT",
         "opKind": "attention",
+        "componentKind": "dit_block",
+        "shapeExpr": "[B, N_vtok, D]",
+        "formula": "H = AdaLN_3DRoPE_SelfAttn(CrossAttn(H, c_txt)); z_{t-dt} = z_t - dt * v_theta",
+        "summary": "Attends jointly across (T, H, W) latent coordinates with decoupled 3D RoPE, text cross-attention, and optional audio track synchronization.",
+        "subModules": [
+          "Latent Tubelet Patchify + 3D RoPE",
+          "AdaLN-Zero Modulation",
+          "3D Joint & Text Cross-Attn",
+          "Rectified-Flow Denoise Loop"
+        ],
+        "tensorPatterns": [
+          "blocks",
+          "transformer_blocks"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 30,
-        "shapeExpr": "[B, N_st, D]",
-        "formula": "H_{l+1} = FFN(CrossAttn(SelfAttn_3DRoPE(AdaLN(H_l)), c_txt))",
-        "summary": "Models multi-frame motion and scene physics via full 3D self-attention (and optional synchronized audio stream) plus text cross-attention.",
-        "subModules": ["3D-RoPE Full/Factorized Self-Attn", "Text/Audio Cross-Attention", "AdaLN SwiGLU FFN"],
-        "tensorPatterns": ["blocks\\.", "transformer_blocks\\.", "attn2"],
-        "previewKind": "cross_attention",
-        "edgesFrom": ["vdit_cond", "vdit_vae_in"]
+        "edgesFrom": [
+          "vdit_vae_in"
+        ]
       },
       {
         "id": "vdit_out",
-        "label": "3D Flow Velocity Unpatchify & Causal Video VAE",
-        "badge": "VIDEO VAE OUT",
-        "column": "center",
+        "label": "3D Causal VAE Video Decoder (+ Audio Vocoder)",
+        "badge": "3D VAE DECODE",
         "opKind": "renderer",
-        "shapeExpr": "[B, 3, T, H, W]",
-        "formula": "v_theta = ProjOut(AdaLN(H_L)); V_hat = CausalVAE3D_Dec(ODE(z_t, v_theta))",
-        "summary": "Predicts 3D spatiotemporal flow velocity fields and decodes temporally coherent RGB frames through the causal 3D VAE.",
-        "subModules": ["AdaLN Modulation Out", "3D Tubelet Unpatchify", "Causal 3D VAE Decoder"],
-        "tensorPatterns": ["proj_out", "norm_out", "vae\\.decoder"],
-        "previewKind": "head",
-        "edgesFrom": ["vdit_blocks"]
+        "componentKind": "vae_decoder",
+        "shapeExpr": "[B, 3, T_vid, H, W]",
+        "formula": "Video_hat = Causal3DVAE_Dec(z_0)",
+        "summary": "Expands denoised 3D latents 4x temporally and 8x spatially back into smooth coherent video frames.",
+        "subModules": [
+          "Post-Quant 3D Conv",
+          "4x Time / 8x Space Up-Blocks",
+          "RGB Video Synthesis"
+        ],
+        "tensorPatterns": [
+          "vae\\.decoder",
+          "proj_out"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "vdit_blocks"
+        ]
       }
     ]
   },
@@ -85,54 +185,158 @@
     "title": "Spatio-Temporal Motion U-Net (SVD / AnimateDiff / I2VGenXL)",
     "priority": "P2",
     "status": "supported",
-    "generativeParadigms": ["generative.diffusion_score"],
-    "trainingObjectives": ["objective.reconstruction"],
-    "modelTypes": ["svd", "animatediff", "i2vgen_xl", "unet3d_video"],
-    "diffusersClasses": ["UNet3DConditionModel", "UNetSpatioTemporalConditionModel", "UNetMotionModel", "MotionAdapter", "I2VGenXLUNet"],
-    "configKeys": ["num_frames", "addition_time_embed_dim"],
-    "tensorPatterns": ["temporal_transformer_blocks", "motion_modules", "temp_conv"],
-    "pipelineTags": ["image-to-video", "text-to-video"],
-    "repoKeywords": ["svd", "animatediff", "i2vgen"],
+    "generativeParadigms": [
+      "generative.diffusion_score"
+    ],
+    "trainingObjectives": [
+      "objective.reconstruction"
+    ],
+    "modelTypes": [
+      "svd",
+      "animatediff",
+      "i2vgen_xl",
+      "unet3d_video"
+    ],
+    "diffusersClasses": [
+      "UNet3DConditionModel",
+      "UNetSpatioTemporalConditionModel",
+      "UNetMotionModel",
+      "MotionAdapter",
+      "I2VGenXLUNet"
+    ],
+    "configKeys": [
+      "num_frames",
+      "addition_time_embed_dim"
+    ],
+    "tensorPatterns": [
+      "temporal_transformer_blocks",
+      "motion_modules",
+      "temp_conv"
+    ],
+    "pipelineTags": [
+      "image-to-video",
+      "text-to-video"
+    ],
+    "repoKeywords": [
+      "svd",
+      "animatediff",
+      "i2vgen"
+    ],
     "stages": [
       {
-        "id": "vunet_in",
-        "label": "Frame Image/Text Context + Motion Bucket Embed",
-        "badge": "I2V + MOTION ID",
+        "id": "vunet_cond",
+        "label": "CLIP Image / Text Conditioning & Motion Bucket",
+        "badge": "CLIP + MOTION",
         "opKind": "embed",
-        "shapeExpr": "[B*T, C_lat, H/8, W/8]",
-        "formula": "z_in = Concat(z_t, Expand_T(VAE(I_cond))); t_emb = MLP(t, fps, motion_id)",
-        "summary": "Replicates initial image conditioning latents across T frames and embeds FPS and motion bucket IDs alongside diffusion time.",
-        "subModules": ["Image-Latent Concatenation", "FPS & Motion Bucket Time Embed"],
-        "tensorPatterns": ["add_time_proj", "conv_in"],
-        "previewKind": "embed"
+        "componentKind": "clip_text_encoder",
+        "shapeExpr": "[B, N_ctx, D_c]",
+        "formula": "c = CLIP(img_or_txt); m_emb = Embed(fps, motion_id)",
+        "summary": "Conditions temporal synthesis on reference frame, prompt, frame rate, and motion bucket strength.",
+        "subModules": [
+          "Prompt/Img Tokenize",
+          "CLIP Features",
+          "Motion Bucket Inject"
+        ],
+        "tensorPatterns": [
+          "image_encoder",
+          "add_embedding"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left",
+        "defaultRepeatCount": 12
       },
       {
-        "id": "vunet_st",
-        "label": "Pseudo-3D U-Net: 2D Spatial + 1D Temporal Motion",
-        "badge": "SPATIAL+MOTION",
+        "id": "vunet_time",
+        "label": "Diffusion Timestep Schedule MLP",
+        "badge": "TIMESTEP",
+        "opKind": "embed",
+        "componentKind": "timestep_schedule",
+        "shapeExpr": "[B, D_t]",
+        "formula": "t_emb = MLP(Sinusoid(t))",
+        "summary": "Encodes diffusion timestep scalar t modulating both spatial and temporal ResBlocks.",
+        "subModules": [
+          "Timestep Sinusoid",
+          "Time Projection MLP"
+        ],
+        "tensorPatterns": [
+          "time_embedding"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right"
+      },
+      {
+        "id": "vunet_down",
+        "label": "Factorized Spatial 2D + 1D Motion U-Net Down",
+        "badge": "2D+1D DOWN",
         "opKind": "conv",
-        "repeatCountKey": "layers_per_block",
+        "componentKind": "unet_down",
+        "shapeExpr": "[B*T, C_s, H_s, W_s]",
+        "formula": "h = Mix_alpha(SpatialBlock(h), Temporal1DBlock(Reshape_T(h)))",
+        "summary": "Alternates frozen 2D SD spatial convolutions with inserted 1D temporal attention modules along frame axis T.",
+        "subModules": [
+          "ConvIn Stem",
+          "2D+1D Motion ResBlocks",
+          "Spatial+Temporal CrossAttn",
+          "Skip Pyramid Down"
+        ],
+        "tensorPatterns": [
+          "down_blocks",
+          "temporal_transformer"
+        ],
+        "previewKind": "bidirectional",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, T, C_s, H_s, W_s]",
-        "formula": "h = AlphaBlend(TemporalTransformer_T(SpatialResAttn_HW(h)), h)",
-        "summary": "Interleaves frozen/adapted 2D U-Net spatial layers with inserted 1D temporal convolutions and across-frame self-attention.",
-        "subModules": ["2D Spatial ResNet + Cross-Attn", "Alpha-Blended 1D Temporal Conv", "Temporal Across-Frame Transformer"],
-        "tensorPatterns": ["down_blocks", "temporal_transformer_blocks", "motion_modules"],
-        "previewKind": "cross_attention",
-        "edgesFrom": ["vunet_in"]
+        "edgesFrom": [
+          "vunet_cond",
+          "vunet_time"
+        ]
       },
       {
-        "id": "vunet_out",
-        "label": "Spatio-Temporal U-Net Decoder & Video VAE",
-        "badge": "TEMPORAL VAE",
+        "id": "vunet_up",
+        "label": "Skip-Connected 3D U-Net Up + Denoising Loop",
+        "badge": "UP + DENOISE",
+        "opKind": "sampler",
+        "componentKind": "unet_up",
+        "shapeExpr": "[B*T, 4, H/8, W/8]",
+        "formula": "z_{t-1} = DenoiseStep(UpBlock3D(Concat(h_up, skip)))",
+        "summary": "Upsamples denoised spatiotemporal latents across skip rails over multi-step scheduler iterations.",
+        "subModules": [
+          "Skip Concat",
+          "2D+1D Up-Blocks",
+          "CFG Noise Prediction",
+          "Denoising Loop"
+        ],
+        "tensorPatterns": [
+          "up_blocks",
+          "conv_out"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 16,
+        "edgesFrom": [
+          "vunet_down"
+        ]
+      },
+      {
+        "id": "vunet_vae",
+        "label": "Video / Image KL-VAE Decoder",
+        "badge": "KL-VAE DECODE",
         "opKind": "renderer",
-        "shapeExpr": "[B, 3, T, H, W]",
-        "formula": "V_hat = TemporalVAE_Dec(UpSkipBlocks(h_mid))",
-        "summary": "Reconstructs frame-consistent denoised latents via encoder skip residuals and temporal chunked VAE decoding.",
-        "subModules": ["Temporal Skip-Concat Up-Blocks", "Temporal Consistency VAE Decoder"],
-        "tensorPatterns": ["up_blocks", "conv_out", "temporal_decoder"],
-        "previewKind": "head",
-        "edgesFrom": ["vunet_st"]
+        "componentKind": "vae_decoder",
+        "shapeExpr": "[B, T, 3, H, W]",
+        "formula": "Video_hat = VAE_Dec(z_0)",
+        "summary": "Reconstructs sharp RGB video frames from denoised temporal latent sequence.",
+        "subModules": [
+          "Post-Quant Conv",
+          "Frame Upsample Pyramid",
+          "RGB Frame Synthesis"
+        ],
+        "tensorPatterns": [
+          "vae"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "vunet_up"
+        ]
       }
     ]
   },
@@ -142,52 +346,120 @@
     "title": "Divided Space-Time Video Transformer (TimeSformer)",
     "priority": "P3",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification", "head.embedding_pooling"],
-    "modelTypes": ["timesformer", "vivit_factorized"],
-    "architectures": ["TimesformerForVideoClassification", "TimesformerModel"],
-    "tensorPatterns": ["temporal_attention", "temporal_dense", "time_embeddings"],
-    "pipelineTags": ["video-classification"],
-    "repoKeywords": ["timesformer"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.embedding_pooling"
+    ],
+    "modelTypes": [
+      "timesformer",
+      "vivit_factorized"
+    ],
+    "architectures": [
+      "TimesformerForVideoClassification",
+      "TimesformerModel"
+    ],
+    "tensorPatterns": [
+      "temporal_attention",
+      "temporal_dense",
+      "time_embeddings"
+    ],
+    "pipelineTags": [
+      "video-classification"
+    ],
+    "repoKeywords": [
+      "timesformer"
+    ],
     "stages": [
       {
         "id": "fact_in",
-        "label": "Per-Frame 2D Patch Embed + Temporal & Spatial PE",
-        "badge": "FRAME PATCHES",
-        "opKind": "conv",
-        "shapeExpr": "[B, T, N_spatial, D]",
-        "formula": "Z_0 = PatchEmbed_2D(V_t) + Pos_spatial + Pos_temporal(t)",
-        "summary": "Extracts 2D spatial patches per frame and adds separate factorized spatial and temporal position embeddings.",
-        "subModules": ["2D Patch Embedding Stem", "Spatial + Temporal Abs PE", "[CLS] Video Token"],
-        "tensorPatterns": ["embeddings\\.patch_embeddings", "time_embeddings"],
-        "previewKind": "embed"
+        "label": "Frame Patchify + Spatial & Temporal Pos Embed",
+        "badge": "2D+T EMBED",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, T, N_p, D_enc]",
+        "formula": "X_0 = PatchEmbed_2D(V) + E_space + E_time",
+        "summary": "Splits each video frame into 2D patches tagged with separate spatial and temporal positional signals.",
+        "subModules": [
+          "Frame Patch Conv2d",
+          "Space+Time Coordinate Signals"
+        ],
+        "tensorPatterns": [
+          "embeddings"
+        ],
+        "previewKind": "bidirectional",
+        "visualKind": "patchify"
       },
       {
-        "id": "fact_blk",
-        "label": "Divided Temporal-Then-Spatial Attention Stack",
-        "badge": "TIME -> SPACE",
+        "id": "fact_time",
+        "label": "Divided Temporal Self-Attention (Same Coordinate Across T)",
+        "badge": "TEMPORAL ATTN",
         "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B*N_p, T, D_enc]",
+        "formula": "Z_t = Softmax(Q_t * K_t^T) * V_t + X",
+        "summary": "First attends strictly along frame axis T at each fixed spatial patch location (O(T^2 * N) savings).",
+        "subModules": [
+          "Pre-Norm",
+          "Same-Coord Temporal QKV",
+          "Temporal Softmax",
+          "Residual Update"
+        ],
+        "tensorPatterns": [
+          "temporal_attention"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, T * N_spatial, D]",
-        "formula": "H' = H + Gate * Attn_time(LN(H)); H'' = H' + Attn_space(LN(H'))",
-        "summary": "Factorizes O(T^2 * N^2) into efficient temporal attention across frames at identical coordinates followed by per-frame spatial attention.",
-        "subModules": ["1D Temporal Attention (Per Spatial Slot)", "Gated Temporal Residual", "2D Spatial Self-Attn + FFN"],
-        "tensorPatterns": ["temporal_attention", "temporal_dense", "encoder\\.layer"],
-        "previewKind": "sliding_window",
-        "edgesFrom": ["fact_in"]
+        "edgesFrom": [
+          "fact_in"
+        ]
+      },
+      {
+        "id": "fact_space",
+        "label": "Divided Spatial Self-Attention + FFN Stack",
+        "badge": "SPATIAL ATTN",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B*T, N_p, D_enc]",
+        "formula": "Z_s = MLP(Softmax(Q_s * K_s^T) * V_s + Z_t)",
+        "summary": "Then attends strictly within each frame spatial grid before MLP mixing.",
+        "subModules": [
+          "Pre-Norm",
+          "Within-Frame QKV",
+          "Spatial Bidirectional Attn",
+          "GELU FFN"
+        ],
+        "tensorPatterns": [
+          "attention",
+          "intermediate"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 12,
+        "edgesFrom": [
+          "fact_time"
+        ]
       },
       {
         "id": "fact_head",
-        "label": "[CLS] Action Recognition Linear Head",
+        "label": "[CLS] Video Summary & Action Classification Head",
         "badge": "ACTION HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, K_actions]",
-        "formula": "logits = Linear(LN(H_L[:, cls]))",
-        "summary": "Projects pooled [CLS] clip representation to action classification logits.",
-        "subModules": ["Post-LayerNorm", "Action Class Linear Head"],
-        "tensorPatterns": ["classifier"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_classes]",
+        "formula": "logits = Classifier(LN(H_[CLS]))",
+        "summary": "Aggregates final space-time summary tokens into video action predictions.",
+        "subModules": [
+          "Final Norm",
+          "Action Linear Classifier",
+          "Class Distribution"
+        ],
+        "tensorPatterns": [
+          "classifier"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["fact_blk"]
+        "edgesFrom": [
+          "fact_space"
+        ]
       }
     ]
   },
@@ -197,54 +469,132 @@
     "title": "Joint Spatiotemporal Tubelet Transformer (ViViT / VideoPrism / XCLIP)",
     "priority": "P3",
     "status": "supported",
-    "trainingObjectives": ["objective.contrastive_alignment", "objective.masked_reconstruction"],
-    "taskHeads": ["head.sequence_classification", "head.embedding_pooling"],
-    "modelTypes": ["vivit", "videoprism", "videomt", "xclip", "tvp"],
-    "architectures": ["VivitForVideoClassification", "XCLIPModel", "TvpForVideoGrounding"],
-    "configKeys": ["tubelet_size"],
-    "tensorPatterns": ["tubelet", "mit\\.", "prompts_generator"],
-    "pipelineTags": ["video-classification", "zero-shot-video-classification"],
-    "repoKeywords": ["vivit", "videoprism", "xclip"],
+    "trainingObjectives": [
+      "objective.contrastive_alignment",
+      "objective.masked_reconstruction"
+    ],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.embedding_pooling"
+    ],
+    "modelTypes": [
+      "vivit",
+      "videoprism",
+      "videomt",
+      "xclip",
+      "tvp"
+    ],
+    "architectures": [
+      "VivitForVideoClassification",
+      "XCLIPModel",
+      "TvpForVideoGrounding"
+    ],
+    "configKeys": [
+      "tubelet_size"
+    ],
+    "tensorPatterns": [
+      "tubelet",
+      "mit\\.",
+      "prompts_generator"
+    ],
+    "pipelineTags": [
+      "video-classification",
+      "zero-shot-video-classification"
+    ],
+    "repoKeywords": [
+      "vivit",
+      "videoprism",
+      "xclip"
+    ],
     "stages": [
       {
         "id": "vid_input",
-        "label": "3D Spatiotemporal Tubelet Stem",
-        "badge": "3D TUBELET",
+        "label": "3D Spatio-Temporal Tubelet Conv3D Stem",
+        "badge": "TUBELET 3D",
         "opKind": "conv",
-        "shapeExpr": "[B, T/t * H/p * W/p, D]",
-        "formula": "Z_0 = Conv3D(V, kernel=(t, p, p)) + Pos_3D",
-        "summary": "Projects clip volumes [B, C, T, H, W] directly into joint 3D tubelet tokens bridging space and time at step 0.",
-        "subModules": ["3D Tubelet Conv3D", "Spatiotemporal PosEmbed", "Optional [CLS] / Message Token"],
-        "tensorPatterns": ["patch_embeddings", "tubelet"],
-        "previewKind": "embed"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, N_t*N_h*N_w, D_enc]",
+        "formula": "X_0 = Conv3d(Video, kernel=(p_t, p_h, p_w)) + Pos3D",
+        "summary": "Extracts non-overlapping 3D volumetric tubelets directly across consecutive video frames.",
+        "subModules": [
+          "Tubelet Conv3D Projection",
+          "3D Positional Encoding"
+        ],
+        "tensorPatterns": [
+          "patch_embeddings"
+        ],
+        "previewKind": "bidirectional",
+        "visualKind": "patchify"
       },
       {
-        "id": "vid_blocks",
-        "label": "Joint Spatiotemporal Self-Attention Stack",
+        "id": "vid_joint",
+        "label": "Joint 3D Spatio-Temporal Multi-Head Attention Stack",
         "badge": "JOINT 3D ATTN",
         "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 12,
-        "shapeExpr": "[B, N_st, D]",
-        "formula": "H_{l+1} = MLP(LN(H' + Attn_joint_3D(LN(H_l))))",
-        "summary": "Attends densely across all spatial and temporal tubelet tokens simultaneously (plus optional cross-frame MIT exchange).",
-        "subModules": ["Joint Space-Time MHSA", "Cross-Frame Message Integration", "GELU / SwiGLU FFN"],
-        "tensorPatterns": ["encoder\\.layer", "mit\\."],
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_3d, D_enc]",
+        "formula": "H = JointTransformer3D(X_0)",
+        "summary": "Lets every 3D tubelet token attend freely across both spatial neighbors and every timestamp simultaneously.",
+        "subModules": [
+          "Pre-Norm",
+          "Joint 3D QKV",
+          "All-Pairs 3D Softmax",
+          "SwiGLU / GELU Stack"
+        ],
+        "tensorPatterns": [
+          "encoder\\.layer"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["vid_input"]
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 12,
+        "edgesFrom": [
+          "vid_input"
+        ]
+      },
+      {
+        "id": "vid_pool",
+        "label": "Attentive / Mean Spatio-Temporal Token Pooler",
+        "badge": "ATTN POOL",
+        "opKind": "cross_attention",
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, D_enc]",
+        "formula": "z_vid = CrossAttn(q_probe, K = H, V = H)",
+        "summary": "Pools 3D tubelet representations via learnable probe queries into compact video-level vectors.",
+        "subModules": [
+          "Probe Query",
+          "3D Token Cross-Attn",
+          "Pooled Video Feature"
+        ],
+        "tensorPatterns": [
+          "pooler",
+          "probe"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "vid_joint"
+        ]
       },
       {
         "id": "vid_head",
-        "label": "Clip Pooler & Action / Contrastive Head",
-        "badge": "CLIP HEAD",
+        "label": "Action / Contrastive Video-Text Align Head",
+        "badge": "VIDEO HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, C_classes]",
-        "formula": "logits = Linear(Pool(H_L))",
-        "summary": "Pools spatiotemporal video tokens into action logits or zero-shot text-aligned video embeddings.",
-        "subModules": ["Attention / Temporal Pooler", "Action Classifier / Contrastive Proj"],
-        "tensorPatterns": ["classifier", "fc_norm", "visual_projection"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, D_out]",
+        "formula": "logits = Head(z_vid)",
+        "summary": "Outputs video action categories or contrastive video-language alignment vectors.",
+        "subModules": [
+          "Post-Norm",
+          "Projection Head"
+        ],
+        "tensorPatterns": [
+          "classifier",
+          "visual_projection"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["vid_blocks"]
+        "edgesFrom": [
+          "vid_pool"
+        ]
       }
     ]
   },
@@ -254,54 +604,119 @@
     "title": "Masked Tube Video Pretraining (VideoMAE / VideoMAE-v2 / MaskFeat)",
     "priority": "P3",
     "status": "supported",
-    "trainingObjectives": ["objective.masked_reconstruction"],
-    "modelTypes": ["videomae", "videomae_v2", "maskfeat"],
-    "architectures": ["VideoMAEForVideoClassification", "VideoMAEForPreTraining"],
-    "tensorPatterns": ["videomae\\.encoder", "decoder\\.decoder_layers", "decoder_pred"],
-    "pipelineTags": ["video-classification"],
-    "repoKeywords": ["videomae", "maskfeat"],
+    "trainingObjectives": [
+      "objective.masked_reconstruction"
+    ],
+    "modelTypes": [
+      "videomae",
+      "videomae_v2",
+      "maskfeat"
+    ],
+    "architectures": [
+      "VideoMAEForVideoClassification",
+      "VideoMAEForPreTraining"
+    ],
+    "tensorPatterns": [
+      "videomae\\.encoder",
+      "decoder\\.decoder_layers",
+      "decoder_pred"
+    ],
+    "pipelineTags": [
+      "video-classification"
+    ],
+    "repoKeywords": [
+      "videomae",
+      "maskfeat"
+    ],
     "stages": [
       {
+        "id": "vmae_in",
+        "label": "3D Tube Masking Stem (Keep ~10% Unmasked)",
+        "badge": "90% TUBE MASK",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, 0.1*N_3d, D_enc]",
+        "formula": "X_vis = Keep10Pct(TubeletEmbed(V) + Sincos3D)",
+        "summary": "Drops 90% of spatiotemporal tubes consistently across frames preventing trivial adjacent-frame leakage.",
+        "subModules": [
+          "Tubelet Conv3D",
+          "90% Tube Masking"
+        ],
+        "tensorPatterns": [
+          "embeddings",
+          "mask_token"
+        ],
+        "previewKind": "bidirectional",
+        "visualKind": "patchify"
+      },
+      {
         "id": "vmae_enc",
-        "label": "Tube-Masked Asymmetric Visible Encoder (90% Mask)",
-        "badge": "90% TUBE ENC",
+        "label": "Asymmetric Deep 3D ViT Visible Encoder",
+        "badge": "VISIBLE 3D ENC",
         "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, 0.1*N_3d, D_enc]",
+        "formula": "H_vis = Joint3DViT(X_vis)",
+        "summary": "Processes remaining 10% visible tubelets deeply across ViT layers.",
+        "subModules": [
+          "Visible Norm",
+          "3D Bidirectional Attn",
+          "Encoder MLP Stack"
+        ],
+        "tensorPatterns": [
+          "encoder"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, 0.1 * N_st, D_enc]",
-        "formula": "H_vis = ViT_Enc(TubeSubset(V, mask_ratio=0.9))",
-        "summary": "Drops 90% of spatial tubelets uniformly across frames to eliminate temporal redundancy and run heavy attention only on 10% visible cubes.",
-        "subModules": ["3D Tubelet Masking (10% Kept)", "Deep Joint ViT Encoder"],
-        "tensorPatterns": ["videomae\\.encoder"],
-        "previewKind": "bidirectional"
+        "edgesFrom": [
+          "vmae_in"
+        ]
       },
       {
         "id": "vmae_dec",
-        "label": "Spacetime Mask Token Insertion + Shallow Decoder",
-        "badge": "TUBE DECODER",
+        "label": "Shallow Masked Tube Reconstruction Decoder",
+        "badge": "MASK DECODER",
         "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_3d, D_dec]",
+        "formula": "H_all = Shallow3DDec(Concat(H_vis, MaskTokens))",
+        "summary": "Inserts shared [MASK] tube tokens and reconstructs missing motion trajectories cleanly.",
+        "subModules": [
+          "[MASK] Insertion",
+          "Decoder 3D Attn",
+          "Lightweight Decoder Stack"
+        ],
+        "tensorPatterns": [
+          "decoder"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "decoder_num_hidden_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, N_st, D_dec]",
-        "formula": "H_dec = ViT_Dec(Unshuffle(Proj(H_vis), mask_token) + SinCos3D)",
-        "summary": "Reconstructs dense spatiotemporal context by inserting shared mask tokens with 3D sin-cos positional embeddings before 4 decoder blocks.",
-        "subModules": ["Channel Proj + [MASK] Unshuffle", "Lightweight 4-Block Decoder"],
-        "tensorPatterns": ["decoder\\."],
-        "previewKind": "windowed_vision",
-        "edgesFrom": ["vmae_enc"]
+        "edgesFrom": [
+          "vmae_enc"
+        ]
       },
       {
         "id": "vmae_head",
-        "label": "Masked Tube RGB / HOG Feature Predictor",
+        "label": "RGB Cube / Motion Pixel Regression Head",
         "badge": "TUBE RECON",
         "opKind": "head",
-        "shapeExpr": "[B, N_masked, t*p^2*3]",
-        "formula": "V_hat = Linear(H_dec_masked)",
-        "summary": "Regresses normalized RGB cube pixels (VideoMAE) or oriented gradient descriptors (MaskFeat) inside masked tubes.",
-        "subModules": ["Linear Cube Projection", "Masked MSE Reconstruction Loss"],
-        "tensorPatterns": ["decoder_pred", "fc_norm", "classifier"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_mask, p_t*p*p*3]",
+        "formula": "Pixels_hat = Linear(H_all[masked])",
+        "summary": "Predicts normalized pixel values inside all masked 3D video cubes.",
+        "subModules": [
+          "Decoder Norm",
+          "Linear Pixel Target Head"
+        ],
+        "tensorPatterns": [
+          "decoder\\.head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["vmae_dec"]
+        "edgesFrom": [
+          "vmae_dec"
+        ]
       }
     ]
   },
@@ -311,56 +726,122 @@
     "title": "3D & SlowFast ConvNet Video Backbone (I3D / R(2+1)D / SlowFast)",
     "priority": "P3",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification"],
-    "modelTypes": ["c3d", "i3d", "r2plus1d", "slowfast"],
-    "architectures": ["SlowFastModel", "I3DModel", "R2Plus1DModel", "C3DModel"],
-    "tensorPatterns": ["slow_path", "fast_path", "conv3d", "r2plus1d"],
-    "pipelineTags": ["video-classification"],
-    "repoKeywords": ["slowfast", "i3d", "r2plus1d", "c3d"],
+    "taskHeads": [
+      "head.sequence_classification"
+    ],
+    "modelTypes": [
+      "c3d",
+      "i3d",
+      "r2plus1d",
+      "slowfast"
+    ],
+    "architectures": [
+      "SlowFastModel",
+      "I3DModel",
+      "R2Plus1DModel",
+      "C3DModel"
+    ],
+    "tensorPatterns": [
+      "slow_path",
+      "fast_path",
+      "conv3d",
+      "r2plus1d"
+    ],
+    "pipelineTags": [
+      "video-classification"
+    ],
+    "repoKeywords": [
+      "slowfast",
+      "i3d",
+      "r2plus1d",
+      "c3d"
+    ],
     "stages": [
       {
         "id": "c3d_slow",
-        "label": "Slow Semantic Pathway (Low FPS, High Channels)",
-        "badge": "SLOW PATHWAY",
-        "column": "left",
+        "label": "Slow Semantic Pathway (3D Convs @ Low FPS)",
+        "badge": "SLOW PATH",
         "opKind": "conv",
-        "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B, C_slow, T/8, H/32, W/32]",
-        "formula": "S_k = Bottleneck3D(S_{k-1} + LateralConv(F_{k-1}))",
-        "summary": "Processes sparse keyframes at high channel capacity to capture static appearance and long-range semantics.",
-        "subModules": ["2D-ResNet Inflated / 3D Conv", "Semantic Channel Pyramid"],
-        "tensorPatterns": ["slow_path", "pathway0"],
-        "previewKind": "ffn"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, C_s, T/8, H_s, W_s]",
+        "formula": "F_slow = ResBlock3D_Sparse(V_slow)",
+        "summary": "Processes low-framerate pathway with wide channels specializing on rich object semantics and scene identity.",
+        "subModules": [
+          "Slow Stem 3D",
+          "Sparse Frame 3D ResBlocks"
+        ],
+        "tensorPatterns": [
+          "fast_path",
+          "pathway0"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left",
+        "defaultRepeatCount": 4
       },
       {
         "id": "c3d_fast",
-        "label": "Fast Motion Pathway (High FPS, Narrow Width)",
-        "badge": "FAST PATHWAY",
-        "column": "right",
+        "label": "Fast Motion Pathway (Slim 3D Convs @ High FPS)",
+        "badge": "FAST PATH",
         "opKind": "conv",
-        "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B, C_slow/8, T, H/32, W/32]",
-        "formula": "F_k = Conv3D_{(3,1,1)+(1,3,3)}(F_{k-1})",
-        "summary": "Samples dense video frames with lightweight 1/8 channels and time-strided lateral fusion into the slow branch.",
-        "subModules": ["High Frame-Rate 3D Conv", "Time-Strided Lateral Fusion"],
-        "tensorPatterns": ["fast_path", "pathway1", "lateral"],
-        "previewKind": "ffn"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, C_s/8, T, H_s, W_s]",
+        "formula": "F_fast = ResBlock3D_Dense(V_fast)",
+        "summary": "Processes high-framerate pathway with 1/8 narrow channel width capturing rapid micro-motion without heavy FLOPs.",
+        "subModules": [
+          "Fast Dense Frame Stem",
+          "High-FPS Narrow 3D ResBlocks"
+        ],
+        "tensorPatterns": [
+          "pathway1"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right",
+        "defaultRepeatCount": 4
+      },
+      {
+        "id": "c3d_fuse",
+        "label": "Time-Strided Lateral Fusion Bridge",
+        "badge": "LATERAL FUSE",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, C_total, T/8, H/32, W/32]",
+        "formula": "F_merged = Concat(F_slow, StridedConv3D(F_fast))",
+        "summary": "Transfers high-speed motion activations from Fast into Slow pathway across pyramid stages.",
+        "subModules": [
+          "Lateral Strided Conv",
+          "Dual-Path Merge"
+        ],
+        "tensorPatterns": [
+          "lateral"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "c3d_slow",
+          "c3d_fast"
+        ]
       },
       {
         "id": "c3d_head",
-        "label": "Dual-Path Spatiotemporal Pool + Action Head",
-        "badge": "3D POOL HEAD",
-        "column": "center",
+        "label": "Global 3D Spatio-Temporal Pool & Action Classifier",
+        "badge": "3D ACTION HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, K_actions]",
-        "formula": "logits = Linear(Concat(AvgPool3D(S_L), AvgPool3D(F_L)))",
-        "summary": "Globally pools slow and fast 3D volumes, concatenates descriptors, and classifies fine-grained temporal actions.",
-        "subModules": ["3D Adaptive Average Pool", "Concatenation + Action Classifier"],
-        "tensorPatterns": ["head", "classifier", "projection"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_actions]",
+        "formula": "logits = Classifier(Dropout(AvgPool3D(F_merged)))",
+        "summary": "Pools merged slow-fast spatiotemporal activations into video action labels.",
+        "subModules": [
+          "Global 3D Pool",
+          "Dropout + Classifier"
+        ],
+        "tensorPatterns": [
+          "blocks\\.6",
+          "proj"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["c3d_slow", "c3d_fast"]
+        "edgesFrom": [
+          "c3d_fuse"
+        ]
       }
     ]
   },
@@ -370,52 +851,120 @@
     "title": "3D Window & Multiscale Pooling Transformer (Video Swin / MViTv2)",
     "priority": "P3",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification", "head.embedding_pooling"],
-    "modelTypes": ["video_swin", "mvit", "mvitv2"],
-    "architectures": ["VideoSwinModel", "MViTV2Model", "MViTForVideoClassification"],
-    "tensorPatterns": ["w_msa_3d", "pool_q", "pool_k", "patch_merging"],
-    "pipelineTags": ["video-classification"],
-    "repoKeywords": ["video-swin", "mvit", "mvitv2"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.embedding_pooling"
+    ],
+    "modelTypes": [
+      "video_swin",
+      "mvit",
+      "mvitv2"
+    ],
+    "architectures": [
+      "VideoSwinModel",
+      "MViTV2Model",
+      "MViTForVideoClassification"
+    ],
+    "tensorPatterns": [
+      "w_msa_3d",
+      "pool_q",
+      "pool_k",
+      "patch_merging"
+    ],
+    "pipelineTags": [
+      "video-classification"
+    ],
+    "repoKeywords": [
+      "video-swin",
+      "mvit",
+      "mvitv2"
+    ],
     "stages": [
       {
         "id": "vswin_stem",
-        "label": "4x4x2 Spatiotemporal Patch Partition",
+        "label": "3D Patch Partition & MViT Multi-Scale Stem",
         "badge": "3D PATCH STEM",
         "opKind": "conv",
+        "componentKind": "conv_pyramid",
         "shapeExpr": "[B, T/2, H/4, W/4, C]",
-        "formula": "Z_0 = LayerNorm(Conv3D_{(2,4,4)}(V))",
-        "summary": "Divides input video volumes into overlapping/non-overlapping 3D local patches preserving temporal resolution.",
-        "subModules": ["Conv3D Stem", "Channels-Last LayerNorm"],
-        "tensorPatterns": ["patch_embed"],
-        "previewKind": "embed"
+        "formula": "X_0 = Conv3d_2x4x4(V)",
+        "summary": "Initializes hierarchical space-time patch volume with channel depth C.",
+        "subModules": [
+          "3D Patch Conv Stem",
+          "LayerNorm"
+        ],
+        "tensorPatterns": [
+          "patch_embed"
+        ],
+        "previewKind": "bidirectional",
+        "visualKind": "patchify"
       },
       {
         "id": "vswin_stages",
-        "label": "4-Stage 3D Shifted-Window / Pooled Attention Pyramid",
-        "badge": "3D WINDOW/MVIT",
+        "label": "Multi-Stage 3D Shifted-Window Attention (4 Scales)",
+        "badge": "3D SWIN STAGES",
         "opKind": "attention",
-        "repeatCountKey": "num_hidden_layers",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, T_s*H_s*W_s, C_s]",
+        "formula": "H = WMSA_3D_Shift(X) + PatchMerge3D",
+        "summary": "Computes local 3D cuboid window attention, shifts cuboids halfway across space-time, and merges patches hierarchically.",
+        "subModules": [
+          "3D Local Cuboid Attn",
+          "Shifted 3D Window Attn",
+          "4-Stage Pyramid Merge"
+        ],
+        "tensorPatterns": [
+          "layers"
+        ],
+        "previewKind": "bidirectional",
+        "repeatCountKey": "depths",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[B, T', H/32, W/32, 8*C]",
-        "formula": "H_s = 3D_SW_MSA_or_PoolAttn(PatchMerge(H_{s-1}))",
-        "summary": "Builds multiscale spatiotemporal resolution hierarchies via 3D shifted-window attention or strided Q/K/V pooling attention.",
-        "subModules": ["3D Window / Shifted Window Attn", "Multiscale Strided K/V Pooling", "Spatial Patch Merging"],
-        "tensorPatterns": ["layers\\.", "blocks\\.", "pool_q"],
-        "previewKind": "windowed_vision",
-        "edgesFrom": ["vswin_stem"]
+        "edgesFrom": [
+          "vswin_stem"
+        ]
+      },
+      {
+        "id": "vswin_norm",
+        "label": "Global Spatio-Temporal Feature Norm & AvgPool",
+        "badge": "3D POOL",
+        "opKind": "pool",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_4]",
+        "formula": "z = Mean_{t,h,w}(LayerNorm(H_final))",
+        "summary": "Pools final coarse semantic stage across space and time.",
+        "subModules": [
+          "Post-Norm",
+          "3D Spatial-Temporal Pool"
+        ],
+        "tensorPatterns": [
+          "norm"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "vswin_stages"
+        ]
       },
       {
         "id": "vswin_head",
-        "label": "3D Global Pool + Action Classification Head",
-        "badge": "PYRAMID HEAD",
+        "label": "Action Recognition Linear Classifier",
+        "badge": "ACTION HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, K_actions]",
-        "formula": "logits = Linear(Mean_{T,H,W}(LN(H_stage4)))",
-        "summary": "Pools top-level multiscale spatiotemporal features to classify clip actions or extract dense video features.",
-        "subModules": ["3D Feature AvgPool", "Norm + Linear Classifier"],
-        "tensorPatterns": ["head", "classifier"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_classes]",
+        "formula": "logits = Classifier(z)",
+        "summary": "Projects pooled hierarchical features to video action probabilities.",
+        "subModules": [
+          "Linear Action Head",
+          "Class Scores"
+        ],
+        "tensorPatterns": [
+          "head",
+          "cls_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["vswin_stages"]
+        "edgesFrom": [
+          "vswin_norm"
+        ]
       }
     ]
   },
@@ -425,71 +974,126 @@
     "title": "Streaming Video Memory Attention (SAM 2 Video / Cutie / XMem)",
     "priority": "P3",
     "status": "supported",
-    "taskHeads": ["head.instance_segmentation"],
-    "modelTypes": ["sam2_video", "sam3_video", "cutie", "xmem", "deva"],
-    "architectures": ["Sam2VideoModel", "Sam3VideoModel", "CutieModel"],
-    "configKeys": ["num_maskmem", "memory_attention_config"],
-    "tensorPatterns": ["memory_attention", "memory_encoder", "obj_ptr_proj"],
-    "pipelineTags": ["video-classification", "mask-generation"],
-    "repoKeywords": ["sam2", "sam3", "cutie", "xmem"],
+    "taskHeads": [
+      "head.instance_segmentation"
+    ],
+    "modelTypes": [
+      "sam2_video",
+      "sam3_video",
+      "cutie",
+      "xmem",
+      "deva"
+    ],
+    "architectures": [
+      "Sam2VideoModel",
+      "Sam3VideoModel",
+      "CutieModel"
+    ],
+    "configKeys": [
+      "num_maskmem",
+      "memory_attention_config"
+    ],
+    "tensorPatterns": [
+      "memory_attention",
+      "memory_encoder",
+      "obj_ptr_proj"
+    ],
+    "pipelineTags": [
+      "video-classification",
+      "mask-generation"
+    ],
+    "repoKeywords": [
+      "sam2",
+      "sam3",
+      "cutie",
+      "xmem"
+    ],
     "stages": [
       {
         "id": "strm_enc",
-        "label": "Per-Frame Streaming Image Encoder (Hiera FPN)",
+        "label": "Streaming Frame Visual Encoder",
         "badge": "FRAME ENC",
-        "column": "left",
         "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, H_p*W_p, D]",
+        "formula": "F_t = FrameEncoder(I_t)",
+        "summary": "Encodes live incoming video frame t online without needing future frames.",
+        "subModules": [
+          "Frame Patch Embed",
+          "Window/Global Encoder Attn",
+          "FPN Spatial Feature"
+        ],
+        "tensorPatterns": [
+          "image_encoder"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 12,
-        "shapeExpr": "[B, 256, 64, 64] at t",
-        "formula": "F_t = StreamingHieraFPN(Frame_t)",
-        "summary": "Encodes incoming video frames one-by-one online without buffering future frames.",
-        "subModules": ["Hiera Window Attention Backbone", "Spatial FPN Feature Neck"],
-        "tensorPatterns": ["vision_encoder", "image_encoder"],
-        "previewKind": "windowed_vision"
-      },
-      {
-        "id": "strm_bank",
-        "label": "FIFO Temporal Mask Memory Bank + Object Pointers",
-        "badge": "MEMORY BANK",
-        "column": "right",
-        "opKind": "memory",
-        "shapeExpr": "[B, M_frames * H*W, 64] + ObjPtrs",
-        "formula": "Mem_{t-k..t-1} = MaskMemEncoder(F_{t-i}, Mask_{t-i}) + RoPE_t",
-        "summary": "Maintains fixed FIFO sliding window of recent spatial mask memories and compressed object pointer vectors across occlusions.",
-        "subModules": ["Mask Memory Downsampler CNN", "FIFO Memory Queue (N=6..7 Frames)", "Object Pointer Projection + Occ Gate"],
-        "tensorPatterns": ["memory_encoder", "maskmem_tpos_enc", "obj_ptr"],
-        "previewKind": "sliding_window"
+        "defaultRepeatCount": 12
       },
       {
         "id": "strm_memattn",
-        "label": "Memory Cross-Attention Conditioning Block",
-        "badge": "MEMORY ATTN",
-        "column": "center",
+        "label": "Memory Cross-Attention Against Rolling Frame Bank",
+        "badge": "MEMORY X-ATTN",
         "opKind": "cross_attention",
-        "repeatCountKey": "num_layers",
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, H_p*W_p, D]",
+        "formula": "F_cond = CrossAttn(Q = F_t + Pos, KV = MemoryBank_{t-K..t-1})",
+        "summary": "Retrieves tracked object identities, appearance cues, and occlusion masks from past frames stored in the rolling FIFO ring buffer.",
+        "subModules": [
+          "Rolling Memory Buffer Lookup",
+          "Cross-Frame Memory Attn",
+          "Identity Residual Merge"
+        ],
+        "tensorPatterns": [
+          "memory_attention"
+        ],
+        "previewKind": "bidirectional",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, H*W, 256]",
-        "formula": "F_cond_t = CrossAttn_RoPE(SelfAttn(F_t), Mem_{t-k..t-1}, ObjPtrs)",
-        "summary": "Conditions current frame visual embeddings against past frame masks and object pointers to track instances across time.",
-        "subModules": ["2D+Temporal RoPE Self-Attention", "Spatial-Temporal Memory Cross-Attn"],
-        "tensorPatterns": ["memory_attention"],
-        "previewKind": "cross_attention",
-        "edgesFrom": ["strm_enc", "strm_bank"]
+        "edgesFrom": [
+          "strm_enc"
+        ]
       },
       {
         "id": "strm_dec",
-        "label": "Promptable Two-Way Mask Decoder + Memory Writeback",
-        "badge": "MASK + WRITEBACK",
-        "column": "center",
-        "opKind": "head",
-        "shapeExpr": "[B, 1, H, W]",
-        "formula": "Mask_t = MaskDec(F_cond_t, PromptTokens) -> PushToBank(Mask_t)",
-        "summary": "Decodes frame t object mask and writes spatial features + mask confidence back into the streaming temporal FIFO bank.",
-        "subModules": ["Two-Way Mask Decoder", "Occlusion Score MLP & Bank Update"],
-        "tensorPatterns": ["sam_mask_decoder", "obj_score_logits"],
+        "label": "Prompted Two-Way Mask Prediction Decoder",
+        "badge": "MASK DECODER",
+        "opKind": "cross_attention",
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, H/4, W/4]",
+        "formula": "Mask_t = MaskDecoder(F_cond, ObjectPointer_t)",
+        "summary": "Decodes crisp per-frame segmentation mask and object pointer embedding for frame t.",
+        "subModules": [
+          "Object Pointer Cross-Attn",
+          "Transposed Conv Mask Up"
+        ],
+        "tensorPatterns": [
+          "sam_mask_decoder"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "strm_memattn"
+        ]
+      },
+      {
+        "id": "strm_bank",
+        "label": "Memory Encoder & Rolling FIFO Ring Update",
+        "badge": "FIFO UPDATE",
+        "opKind": "memory",
+        "componentKind": "task_head",
+        "shapeExpr": "Bank [K_past, H_p, W_p, D_mem]",
+        "formula": "Mem_new = MemoryEnc(F_t, Mask_t); PushFIFO(Mem_new)",
+        "summary": "Encodes current mask + appearance into compact memory slot written into ring buffer for frame t+1.",
+        "subModules": [
+          "Mask+Frame Fusion",
+          "Ring Buffer Evict/Push"
+        ],
+        "tensorPatterns": [
+          "memory_encoder"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["strm_memattn"]
+        "edgesFrom": [
+          "strm_dec"
+        ]
       }
     ]
   },
@@ -499,52 +1103,114 @@
     "title": "Temporal Shift & Dynamic Multi-Scale Temporal CNN (TSM / TAM)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification"],
-    "modelTypes": ["tsm", "tam_video"],
-    "architectures": ["TSMVideoClassifier", "TAMVideoModel"],
-    "tensorPatterns": ["temporal_shift", "tam_branch", "conv2d"],
-    "pipelineTags": ["video-classification"],
-    "repoKeywords": ["tsm", "temporal-shift", "tam"],
+    "taskHeads": [
+      "head.sequence_classification"
+    ],
+    "modelTypes": [
+      "tsm",
+      "tam_video"
+    ],
+    "architectures": [
+      "TSMVideoClassifier",
+      "TAMVideoModel"
+    ],
+    "tensorPatterns": [
+      "temporal_shift",
+      "tam_branch",
+      "conv2d"
+    ],
+    "pipelineTags": [
+      "video-classification"
+    ],
+    "repoKeywords": [
+      "tsm",
+      "temporal-shift",
+      "tam"
+    ],
     "stages": [
       {
         "id": "tsm_shift",
-        "label": "Zero-FLOP Bi-Directional Channel Temporal Shift Module",
-        "badge": "ZERO-FLOP SHIFT",
+        "label": "Zero-FLOP Bidirectional Temporal Channel Shift (TSM)",
+        "badge": "TEMPORAL SHIFT",
         "opKind": "conv",
-        "shapeExpr": "[B, T, C, H, W]",
-        "formula": "X_shifted = [X_{t-1}^{1:c/8}, X_{t+1}^{c/8:c/4}, X_t^{c/4:C}]  (0 params!)",
-        "summary": "Shifts a small fraction of feature channels +/- 1 frame forward and backward along time inside standard residual 2D blocks at zero multiply-add cost.",
-        "subModules": ["Bi-Directional In-Place Channel Buffer Shift"],
-        "tensorPatterns": ["shift"],
-        "previewKind": "embed"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B*T, C, H, W]",
+        "formula": "Shift(X[:, :C/8, t-1]); Shift(X[:, C/8:C/4, t+1])",
+        "summary": "Shifts a slice of channel tensors one frame backward and forward in time along buffer memory at zero FLOP cost.",
+        "subModules": [
+          "Channel Buffer Temporal Shift",
+          "Bidirectional Frame Mix"
+        ],
+        "tensorPatterns": [
+          "shift"
+        ],
+        "previewKind": "bidirectional",
+        "visualKind": "conv_scan"
       },
       {
         "id": "tsm_2d",
-        "label": "ResNet-50 2D Backbone + Dynamic Temporal Adaptive Convs (TAM)",
-        "badge": "2D+TEMP CONV",
+        "label": "Standard 2D Spatial ResNet Convolutions Over Shifted Channels",
+        "badge": "2D RESNET",
         "opKind": "conv",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B, T, C_out, H/32, W/32]",
-        "formula": "H = ResNet2D_Block(X_shifted) * LocalTAM(GAP_HW(X))",
-        "summary": "Combines high-efficiency ImageNet-pretrained 2D spatial filters cleanly with residual temporal mixing and input-adaptive global temporal kernels.",
-        "subModules": ["Shared 2D Bottleneck ResNet Blocks", "Local + Global Temporal Adaptive Kernels"],
-        "tensorPatterns": ["layer1", "layer2", "layer3", "layer4", "tam"],
-        "previewKind": "sliding_window",
-        "edgesFrom": ["tsm_shift"]
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B*T, C_out, H/32, W/32]",
+        "formula": "F_t = ResNet2D_Blocks(ShiftedFeatures_t)",
+        "summary": "Runs fast 2D spatial convolutions that now implicitly mix temporal features cleanly through shifted channels.",
+        "subModules": [
+          "Conv2D Bottleneck Stack",
+          "Temporal Residual Merge"
+        ],
+        "tensorPatterns": [
+          "base_model",
+          "layer"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 8,
+        "edgesFrom": [
+          "tsm_shift"
+        ]
+      },
+      {
+        "id": "tsm_pool",
+        "label": "Temporal Frame Consensus Average Pool",
+        "badge": "TEMPORAL CONSENSUS",
+        "opKind": "pool",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_out]",
+        "formula": "z_vid = Mean_{t}(F_t)",
+        "summary": "Averages per-frame embeddings across temporal segments.",
+        "subModules": [
+          "Per-Frame Feature Norm",
+          "Temporal Segment Consensus"
+        ],
+        "tensorPatterns": [
+          "consensus"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "tsm_2d"
+        ]
       },
       {
         "id": "tsm_head",
-        "label": "Temporal Consensus Frame Averaging & Action Classifier",
-        "badge": "TSM ACTION",
+        "label": "Linear Video Action Classifier",
+        "badge": "CLASSIFIER",
         "opKind": "head",
-        "shapeExpr": "[B, K_actions]",
-        "formula": "logits = Mean_t(W_cls * AvgPool2D(H_T))",
-        "summary": "Pools temporal clip logits uniformly for fast low-latency edge video action classification.",
-        "subModules": ["Temporal Logit Consensus AvgPool", "Action Linear Classifier"],
-        "tensorPatterns": ["fc", "new_fc"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_classes]",
+        "formula": "logits = W_cls * Dropout(z_vid)",
+        "summary": "Outputs final video action probabilities cleanly.",
+        "subModules": [
+          "Dropout + Linear Head",
+          "Action Distribution"
+        ],
+        "tensorPatterns": [
+          "fc"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["tsm_2d"]
+        "edgesFrom": [
+          "tsm_pool"
+        ]
       }
     ]
   },
@@ -554,56 +1220,117 @@
     "title": "End-to-End Query Propagation Multi-Object Tracker (MOTR / TrackFormer)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.object_detection"],
-    "modelTypes": ["motr", "trackformer"],
-    "architectures": ["MOTRTrackerModel", "TrackFormerModel"],
-    "tensorPatterns": ["track_query", "qim", "detr\\.decoder"],
-    "pipelineTags": ["object-detection"],
-    "repoKeywords": ["motr", "trackformer", "multi-object-tracking"],
+    "taskHeads": [
+      "head.object_detection"
+    ],
+    "modelTypes": [
+      "motr",
+      "trackformer"
+    ],
+    "architectures": [
+      "MOTRTrackerModel",
+      "TrackFormerModel"
+    ],
+    "tensorPatterns": [
+      "track_query",
+      "qim",
+      "detr\\.decoder"
+    ],
+    "pipelineTags": [
+      "object-detection"
+    ],
+    "repoKeywords": [
+      "motr",
+      "trackformer",
+      "multi-object-tracking"
+    ],
     "stages": [
       {
         "id": "motr_det",
-        "label": "Deformable DETR Spatial Backbone + Encoder Frame Memory",
-        "badge": "FRAME MEMORY",
-        "column": "left",
+        "label": "Frame Visual Backbone & Deformable DETR Encoder",
+        "badge": "DETECTOR ENC",
         "opKind": "attention",
-        "repeatCountKey": "encoder_layers",
-        "defaultRepeatCount": 6,
-        "shapeExpr": "[B, Sum(H_s W_s), D] at frame t",
-        "formula": "M_t = DeformableEnc(ResNetFPN(Frame_t))",
-        "summary": "Extracts multi-scale visual encoder memory per incoming video frame.",
-        "subModules": ["ResNet + Deformable Transformer Encoder"],
-        "tensorPatterns": ["backbone", "encoder"],
-        "previewKind": "embed"
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_spatial, D]",
+        "formula": "F_t = DeformEnc(Backbone(I_t))",
+        "summary": "Extracts multi-scale frame spatial encodings for joint tracking + detection.",
+        "subModules": [
+          "ResNet/Swin Frame Stem",
+          "Deformable Frame Encoder"
+        ],
+        "tensorPatterns": [
+          "backbone",
+          "encoder"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 6
       },
       {
         "id": "motr_qim",
-        "label": "Query Interaction Module (QIM): Propagated Track Queries + New Detect Queries",
-        "badge": "TRACK + DETECT QUERIES",
-        "column": "right",
+        "label": "Track Query Interaction Module (Birth / Update / Death)",
+        "badge": "TRACK QIM",
         "opKind": "memory",
-        "shapeExpr": "Q_t = Concat(TrackQueries_{t-1}, NewDetQueries)",
-        "formula": "TrackQ_t = QIM_TemporalAttn(FilterHighScore(DecOut_{t-1}))",
-        "summary": "Eliminates heuristic Kalman Filter + Hungarian IoU matching completely by carrying persistent Track Query embeddings frame-to-frame.",
-        "subModules": ["High-Confidence Track Query Selector", "Query Interaction Self-Attn FFN (QIM)", "New Entry Fixed Detect Queries"],
-        "tensorPatterns": ["qim", "track_embed", "query_embed"],
-        "previewKind": "sliding_window"
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, N_track + N_det, D]",
+        "formula": "Q_track(t) = UpdateQIM(SelfAttn(Q_track(t-1)), FilterLowConf)",
+        "summary": "Maintains persistent track-query identities across frames, spawning newly entered objects and retiring exited tracks.",
+        "subModules": [
+          "Track Confidence Filter",
+          "Temporal Track Self-Attn",
+          "Detect + Track Query Concat"
+        ],
+        "tensorPatterns": [
+          "track_embed",
+          "qim"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "motr_det"
+        ]
       },
       {
         "id": "motr_dec",
-        "label": "Iterative Track-Aware Deformable Decoder & Persistent ID Boxes",
-        "badge": "PERSISTENT IDS",
-        "column": "center",
+        "label": "Joint Track+Detect Transformer Cross-Attn Decoder",
+        "badge": "TRACK DECODER",
         "opKind": "cross_attention",
-        "repeatCountKey": "decoder_layers",
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, N_track + N_det, D]",
+        "formula": "Q_out = CrossAttn(Q_merged, F_t)",
+        "summary": "Decodes updated bounding boxes and ID-consistent track embeddings directly without heuristic IoU association.",
+        "subModules": [
+          "Joint Query Self-Attn",
+          "Frame Deform Cross-Attn"
+        ],
+        "tensorPatterns": [
+          "decoder"
+        ],
+        "previewKind": "bidirectional",
         "defaultRepeatCount": 6,
-        "shapeExpr": "Persistent Object Boxes + IDs [N_tracks, 4]",
-        "formula": "Out_t = DeformDecoder(Q_t, M_t) -> Feed Retained Embeddings to Frame t+1",
-        "summary": "Jointly updates tracked object identities and spawns new object tracks across occlusions via unified bipartite set prediction.",
-        "subModules": ["Joint Detect+Track Deformable Decoder", "Box + Class & Track Birth/Death Readout"],
-        "tensorPatterns": ["decoder", "bbox_embed", "class_embed"],
+        "edgesFrom": [
+          "motr_qim"
+        ]
+      },
+      {
+        "id": "motr_head",
+        "label": "Tracked Box, Score & Persistent ID Head",
+        "badge": "TRACK BOXES",
+        "opKind": "head",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_track, 4 + C]",
+        "formula": "boxes, cls = BoxMLP(Q_out), ClsLinear(Q_out)",
+        "summary": "Outputs continuous ID-linked object boxes per frame.",
+        "subModules": [
+          "Box Coordinate Regression",
+          "Track Confidence Scores"
+        ],
+        "tensorPatterns": [
+          "bbox_embed",
+          "class_embed"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["motr_det", "motr_qim"]
+        "edgesFrom": [
+          "motr_dec"
+        ]
       }
     ]
   },
@@ -613,52 +1340,115 @@
     "title": "Anchor-Free Multi-Scale Temporal Action Pyramid (ActionFormer / TriDet)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.object_detection"],
-    "modelTypes": ["actionformer", "tridet"],
-    "architectures": ["ActionFormerModel", "TriDetModel"],
-    "tensorPatterns": ["pyramid_feat", "local_window_attn", "reg_head"],
-    "pipelineTags": ["video-classification"],
-    "repoKeywords": ["actionformer", "tridet", "temporal-action-localization"],
+    "taskHeads": [
+      "head.object_detection"
+    ],
+    "modelTypes": [
+      "actionformer",
+      "tridet"
+    ],
+    "architectures": [
+      "ActionFormerModel",
+      "TriDetModel"
+    ],
+    "tensorPatterns": [
+      "pyramid_feat",
+      "local_window_attn",
+      "reg_head"
+    ],
+    "pipelineTags": [
+      "video-classification"
+    ],
+    "repoKeywords": [
+      "actionformer",
+      "tridet",
+      "temporal-action-localization"
+    ],
     "stages": [
       {
         "id": "actf_in",
-        "label": "Pre-Extracted Video Clip Feature Sequence (T_steps, D_feat)",
-        "badge": "CLIP STREAM",
+        "label": "Pre-Extracted Video Feature Temporal Stem Conv1D",
+        "badge": "TEMPORAL STEM",
         "opKind": "conv",
-        "shapeExpr": "[B, T_steps, D]",
-        "formula": "Z_0 = DepthwiseConvProj(VideoFeatures_{1:T}) + RelPos",
-        "summary": "Projects dense 1D temporal snippet features extracted along untrimmed hour-long videos.",
-        "subModules": ["1D Conv Embedding Stem", "Relative Temporal Pos Bias"],
-        "tensorPatterns": ["embd", "proj"],
-        "previewKind": "embed"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, C, T_feat]",
+        "formula": "F_0 = ReLU(Conv1d(V_features))",
+        "summary": "Embeds dense per-second video clip features cleanly along temporal timeline.",
+        "subModules": [
+          "Temporal Conv1D Projection",
+          "Local Continuity Stem"
+        ],
+        "tensorPatterns": [
+          "embd"
+        ],
+        "previewKind": "bidirectional",
+        "visualKind": "conv_scan"
       },
       {
         "id": "actf_pyr",
-        "label": "Downsampling Local-Window Transformer Temporal Pyramid",
-        "badge": "TEMPORAL PYRAMID",
+        "label": "Multi-Scale Temporal Pyramid Local Self-Attention",
+        "badge": "TEMPORAL PYR",
         "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 5,
-        "shapeExpr": "Multi-Scale F_l [B, T / 2^l, D]",
-        "formula": "F_l = LocalWindowAttn(MaxPool_s2(F_{l-1})) + ConvFPN_Neck",
-        "summary": "Builds multi-resolution 1D temporal feature pyramids simultaneously detecting 1-second micro-actions and 5-minute activity intervals.",
-        "subModules": ["Local Window 1D Multi-Head Attn", "2x Strided Temporal Pyramid Downsampling", "Lightweight 1D FPN"],
-        "tensorPatterns": ["backbone", "neck", "branch"],
-        "previewKind": "sliding_window",
-        "edgesFrom": ["actf_in"]
+        "componentKind": "attention_block",
+        "shapeExpr": "List[[B, D, T/2^s]]",
+        "formula": "F_s = LocalWindowAttn(Downsample2x_1D(F_{s-1}))",
+        "summary": "Downsamples timeline across multiple temporal scales capturing short micro-actions up to multi-minute events.",
+        "subModules": [
+          "Local Temporal Window Attn",
+          "2x Strided Temporal Pyramid"
+        ],
+        "tensorPatterns": [
+          "backbone"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 6,
+        "edgesFrom": [
+          "actf_in"
+        ]
+      },
+      {
+        "id": "actf_fpn",
+        "label": "1D Temporal FPN Cross-Scale Feature Fusion",
+        "badge": "TEMPORAL FPN",
+        "opKind": "conv",
+        "componentKind": "unet_up",
+        "shapeExpr": "List[[B, D, T/2^s]]",
+        "formula": "P_s = Conv1d(F_s + Upsample2x(P_{s+1}))",
+        "summary": "Combines fine boundary timing with deep semantic action context via 1D FPN.",
+        "subModules": [
+          "Top-Down 1D FPN Merge",
+          "Boundary Refine Convs"
+        ],
+        "tensorPatterns": [
+          "neck"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "actf_pyr"
+        ]
       },
       {
         "id": "actf_head",
-        "label": "Anchor-Free Action Onset/Offset Distance & Category Head",
-        "badge": "(t_start, t_end)",
+        "label": "Boundary Offset Regression (d_start, d_end) + Action Head",
+        "badge": "ACTION SPAN",
         "opKind": "head",
-        "shapeExpr": "[B, Sum(T/2^l), K_cls + 2]",
-        "formula": "(cls_t, d_onset, d_offset) = SharedConv1DHeads(F_l); Soft-NMS",
-        "summary": "Directly predicts classification logits and left/right temporal boundary distances from every pyramid moment without anchor boxes.",
-        "subModules": ["Action Classification Conv1d Head", "Onset/Offset Distance Regression + Soft-NMS"],
-        "tensorPatterns": ["cls_head", "reg_head"],
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_anchors, 2 + C]",
+        "formula": "span_t = (t - d_s, t + d_e); cls_t = Sigmoid(ClsHead(P_s))",
+        "summary": "Decodes exact action start/end timestamps and category labels cleanly.",
+        "subModules": [
+          "Start/End Offset Regress",
+          "Action Span Classification"
+        ],
+        "tensorPatterns": [
+          "cls_head",
+          "reg_head"
+        ],
         "previewKind": "head",
-        "edgesFrom": ["actf_pyr"]
+        "edgesFrom": [
+          "actf_fpn"
+        ]
       }
     ]
   },
@@ -668,53 +1458,122 @@
     "title": "Causal 3D LFQ/VQ Video Tokenizer (MAGVIT-v2 / Cosmos-Tokenizer)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.vq_latent"],
-    "trainingObjectives": ["objective.reconstruction"],
-    "modelTypes": ["magvit", "magvit_v2", "cosmos_tokenizer_dv"],
-    "architectures": ["MAGVITv2Tokenizer", "CosmosDiscreteVideoTokenizer"],
-    "tensorPatterns": ["causal_conv3d", "lfq", "quantizer"],
-    "pipelineTags": ["video-classification"],
-    "repoKeywords": ["magvit", "cosmos-tokenizer", "lfq"],
+    "generativeParadigms": [
+      "generative.vq_latent"
+    ],
+    "trainingObjectives": [
+      "objective.reconstruction"
+    ],
+    "modelTypes": [
+      "magvit",
+      "magvit_v2",
+      "cosmos_tokenizer_dv"
+    ],
+    "architectures": [
+      "MAGVITv2Tokenizer",
+      "CosmosDiscreteVideoTokenizer"
+    ],
+    "tensorPatterns": [
+      "causal_conv3d",
+      "lfq",
+      "quantizer"
+    ],
+    "pipelineTags": [
+      "video-classification"
+    ],
+    "repoKeywords": [
+      "magvit",
+      "cosmos-tokenizer",
+      "lfq"
+    ],
     "stages": [
       {
-        "id": "vtok_enc",
-        "label": "Causal 3D ResNet Spatio-Temporal Compressor (T/4 x H/8 x W/8)",
-        "badge": "CAUSAL 3D ENC",
+        "id": "vtok_stem",
+        "label": "Video Frame Buffer & Causal 3D Stem",
+        "badge": "3D STEM",
         "opKind": "conv",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B, D_lat, 1 + (T-1)/4, H/8, W/8]",
-        "formula": "z_e = CausalConv3D_ResBlocks(V)  (zero future frame lookahead padding)",
-        "summary": "Unifies discrete tokenization of BOTH static images (T=1) and streaming video clips cleanly via causal Temporal-First padding.",
-        "subModules": ["Causal 3D Space-Time Downsample", "3D Adaptive GroupNorm ResBlocks"],
-        "tensorPatterns": ["encoder", "causal_conv"],
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, 128, T, H, W]",
+        "formula": "h_0 = CausalConv3d_3x3x3(Video)",
+        "summary": "Applies causal 3D convolutional feature lifting without lookahead across video timestamps.",
+        "subModules": [
+          "Frame Norm",
+          "Causal Conv3D Stem",
+          "Temporal Context Feature"
+        ],
+        "tensorPatterns": [
+          "encoder\\.conv_in"
+        ],
         "previewKind": "embed"
       },
       {
+        "id": "vtok_enc",
+        "label": "3D Causal Factorized Spatio-Temporal Conv Encoder",
+        "badge": "3D CODEC ENC",
+        "opKind": "conv",
+        "componentKind": "vae_encoder",
+        "shapeExpr": "[B, D_lat, T/4, H/8, W/8]",
+        "formula": "z_e = CausalConv3D_Down(Video)",
+        "summary": "Compresses raw video pixels spatially and causally across frames using 3D residual convolutions.",
+        "subModules": [
+          "3D Causal Conv Stem",
+          "Spatiotemporal Down Pyramid",
+          "Bottleneck Attention"
+        ],
+        "tensorPatterns": [
+          "encoder"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "vtok_stem"
+        ]
+      },
+      {
         "id": "vtok_lfq",
-        "label": "Lookup-Free Quantization (LFQ: 2^{18} Hypercube Binary Bits)",
-        "badge": "LFQ HYPERCUBE",
+        "label": "Lookup-Free Quantization (LFQ Binary Sign Projection)",
+        "badge": "LFQ QUANTIZER",
         "opKind": "latent",
-        "shapeExpr": "Discrete Codes in [0, 2^18 = 262,144]",
-        "formula": "q(z) = sign(z)  (Binarizes 18 dims directly: ZERO lookup table embeddings!)",
-        "summary": "Eliminates lookup-table memory explosions for huge 262K vocabularies via Lookup-Free Quantization sign projection + entropy maximization.",
-        "subModules": ["Signum Binary Hypercube Projector", "Bitwise Index Packing", "Codebook Entropy Commitment"],
-        "tensorPatterns": ["quantize", "lfq"],
-        "previewKind": "moe",
-        "edgesFrom": ["vtok_enc"]
+        "componentKind": "rvq_codebook",
+        "shapeExpr": "[B, T/4, H/8, W/8] (discrete)",
+        "formula": "z_q = sign(z_e) -> Base-2 Code Index in [0..2^K)",
+        "summary": "Quantizes continuous channels bit-by-bit via simple scalar sign without massive parametric codebook tables (MAGVIT-v2).",
+        "subModules": [
+          "Channel Sign Binarization",
+          "Bitwise Codebook Packing",
+          "Binary Embedding Read"
+        ],
+        "tensorPatterns": [
+          "quantizer"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "vtok_enc"
+        ]
       },
       {
         "id": "vtok_dec",
-        "label": "Cond-GroupNorm 3D Pixel Video Reconstruction Decoder",
-        "badge": "3D PIXEL DEC",
+        "label": "Symmetric 3D Causal Conv Video Decoder",
+        "badge": "3D CODEC DEC",
         "opKind": "renderer",
+        "componentKind": "vae_decoder",
         "shapeExpr": "[B, 3, T, H, W]",
-        "formula": "V_hat = Causal3D_DepthToSpaceUp(z_q)",
-        "summary": "Decodes discrete binary video tokens crisply back into temporally smooth full-res RGB clips.",
-        "subModules": ["3D Depth-to-Space Spatiotemporal Upsample", "3D PatchGAN Discriminator Supervision"],
-        "tensorPatterns": ["decoder"],
-        "previewKind": "head",
-        "edgesFrom": ["vtok_lfq"]
+        "formula": "Video_hat = CausalConv3D_Up(z_q)",
+        "summary": "Upsamples quantized discrete tokens cleanly back into temporally consistent video pixels.",
+        "subModules": [
+          "Post-Quant 3D Conv",
+          "3D Upsample ResBlocks",
+          "RGB Video Synthesis"
+        ],
+        "tensorPatterns": [
+          "decoder"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "vtok_lfq"
+        ]
       }
     ]
   },
@@ -724,53 +1583,124 @@
     "title": "Next-Frame / Spatiotemporal Token AR Generator (VideoGPT / LVM)",
     "priority": "P6",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive", "generative.vq_latent"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "modelTypes": ["videogpt", "lvm_video"],
-    "architectures": ["VideoGPTModel", "LVMForCausalModeling"],
-    "tensorPatterns": ["vqvae", "axial_attn", "gpt_blocks"],
-    "pipelineTags": ["text-to-video"],
-    "repoKeywords": ["videogpt", "large-vision-model", "lvm"],
+    "generativeParadigms": [
+      "generative.autoregressive",
+      "generative.vq_latent"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "modelTypes": [
+      "videogpt",
+      "lvm_video"
+    ],
+    "architectures": [
+      "VideoGPTModel",
+      "LVMForCausalModeling"
+    ],
+    "tensorPatterns": [
+      "vqvae",
+      "axial_attn",
+      "gpt_blocks"
+    ],
+    "pipelineTags": [
+      "text-to-video"
+    ],
+    "repoKeywords": [
+      "videogpt",
+      "large-vision-model",
+      "lvm"
+    ],
     "stages": [
       {
         "id": "vgpt_tok",
-        "label": "Pretrained VQGAN / 3D VQ Frame-to-Discrete Visual Sentence",
-        "badge": "VISUAL SENTENCE",
+        "label": "3D VQ-VAE Discrete Video Tube Tokenizer",
+        "badge": "3D VQ TOKENS",
         "opKind": "latent",
-        "shapeExpr": "[B, T * N_patch] token stream",
-        "formula": "Seq = Flatten_Raster(VQTokens(Frame_1), ..., VQTokens(Frame_T))",
-        "summary": "Serializes image sequences or multi-frame clips cleanly into standard 1D discrete token streams without pixel continuity headaches.",
-        "subModules": ["Frozen VQ Tokenizer Table", "3D/2D Spatiotemporal Token Embed"],
-        "tensorPatterns": ["vqvae", "embed_tokens"],
-        "previewKind": "embed"
+        "componentKind": "vae_encoder",
+        "shapeExpr": "[B, T_q*H_q*W_q] (discrete)",
+        "formula": "toks = FlatOrder(VQEnc3D(Video))",
+        "summary": "Tokenizes video clip into raster-ordered discrete 3D VQ vocabulary indices.",
+        "subModules": [
+          "3D Video Conv Encode",
+          "VQ Nearest Centroid",
+          "Raster Token Flatten"
+        ],
+        "tensorPatterns": [
+          "vqvae\\.encoder"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4
+      },
+      {
+        "id": "vgpt_emb",
+        "label": "3D Spatio-Temporal Token + Coord Embedding",
+        "badge": "3D POS EMBED",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, S_3d, D_enc]",
+        "formula": "X_0 = Embed(toks) + Pos_T + Pos_H + Pos_W",
+        "summary": "Embeds discrete video tokens with separate T, H, W axis positional codes.",
+        "subModules": [
+          "Token Lookup",
+          "T/H/W 3D Coordinate Signal"
+        ],
+        "tensorPatterns": [
+          "tok_emb"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "vgpt_tok"
+        ]
       },
       {
         "id": "vgpt_ar",
-        "label": "Causal Next-Token Spatio-Temporal / Axial Transformer",
-        "badge": "CAUSAL VIDEO LM",
+        "label": "Autoregressive 3D Causal Transformer Decoder",
+        "badge": "CAUSAL 3D DEC",
         "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, S_3d, D_enc]",
+        "formula": "H = CausalTransformer_Sparsity3D(X_0)",
+        "summary": "Predicts future spatial-temporal visual tokens one after another strictly conditioned on earlier tubes.",
+        "subModules": [
+          "Causal 3D Pre-Norm",
+          "Sparse/Causal QKV",
+          "SwiGLU / GELU Decoder Stack"
+        ],
+        "tensorPatterns": [
+          "blocks",
+          "transformer"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_hidden_layers",
         "defaultRepeatCount": 24,
-        "shapeExpr": "[B, L_vis, D]",
-        "formula": "H_L = CausalTransformer_3DRoPE(Seq)  (pure next-visual-token cross-entropy)",
-        "summary": "Learns physics extrapolation, analogical visual prompting (LVM), and scene motion purely via causal autoregressive next-token prediction.",
-        "subModules": ["Causal GQA / Axial Attention + RoPE", "SwiGLU FFN Stack"],
-        "tensorPatterns": ["model\\.layers", "gpt_blocks"],
-        "previewKind": "causal",
-        "edgesFrom": ["vgpt_tok"]
+        "edgesFrom": [
+          "vgpt_emb"
+        ]
       },
       {
         "id": "vgpt_dec",
-        "label": "Next Visual Token Classifier + VQ Decoder Rollout",
-        "badge": "VIDEO VQ ROLLOUT",
+        "label": "Next-Tubelet Logits & 3D VQ-VAE Render",
+        "badge": "LOGITS + VQDEC",
         "opKind": "renderer",
-        "shapeExpr": "[B, 3, T_new, H, W]",
-        "formula": "tok_t ~ Sample(W_vq * H_L); V_hat = VQ_Dec(tok_{1..T})",
-        "summary": "Autoregressively synthesizes next video token blocks and renders pixel frames via the frozen VQ decoder.",
-        "subModules": ["VQ Codebook Softmax Head", "Discrete Frame VQ Decoder"],
-        "tensorPatterns": ["lm_head", "decoder"],
-        "previewKind": "head",
-        "edgesFrom": ["vgpt_ar"]
+        "componentKind": "vae_decoder",
+        "shapeExpr": "[B, 3, T, H, W]",
+        "formula": "Video = VQDec3D(Sample(Softmax(W_lm * H)))",
+        "summary": "Samples discrete next-token IDs and decodes complete sequence through the 3D VQ decoder.",
+        "subModules": [
+          "Logits Sample -> Token Sequence",
+          "3D VQ Upsample Pyramid",
+          "Final Rendered Video"
+        ],
+        "tensorPatterns": [
+          "lm_head",
+          "vqvae\\.decoder"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "vgpt_ar"
+        ]
       }
     ]
   }

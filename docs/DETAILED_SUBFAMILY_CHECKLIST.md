@@ -1,4 +1,4 @@
-# Detailed Animation, Card & Explanation Subfamily Checklist (`54 / 268`)
+# Detailed Animation, Card & Explanation Subfamily Checklist (`94 / 268`)
 
 >Companion quality checklist alongside [ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](./ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md). While the taxonomy roadmap tracks basic 18-family routing and initial stage registration (`268 / 268`), **this checklist tracks LLM-grade depth, animations, and explanations for every single subfamily starting from `0 / 268`**.
 
@@ -17,8 +17,8 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | Family ID | Domain Label | Total | Completed (`[x]`) | Status |
 | --- | --- | ---: | ---: | --- |
 | `text` | Text & Sequence Language Models | 39 | 39 | Complete (39/39) |
-| `vision` | Computer Vision & Image Generation | 37 | 10 | In Progress (10/37) |
-| `video` | Video & Spatiotemporal Models | 13 | 0 | Pending |
+| `vision` | Computer Vision & Image Generation | 37 | 37 | Complete (37/37) |
+| `video` | Video & Spatiotemporal Models | 13 | 13 | Complete (13/13) |
 | `audio` | Audio, Speech & Music | 25 | 0 | Pending |
 | `multimodal` | Multimodal & Vision-Language Systems | 23 | 4 | In Progress (4/23) |
 | `spatial_3d` | Spatial 3D, Geometry & Reconstruction | 15 | 0 | Pending |
@@ -34,7 +34,7 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `medical` | Medical Imaging & Clinical Systems | 8 | 0 | Pending |
 | `biosignal` | Physiological Biosignals (ECG / EEG / EMG) | 6 | 0 | Pending |
 | `classical_ml` | Classical & Non-Neural Statistical ML | 8 | 0 | Pending |
-| **TOTAL** | **All 18 Domain Families** | **268** | **54** | **`54 / 268` (`20.1%`)** |
+| **TOTAL** | **All 18 Domain Families** | **268** | **94** | **`94 / 268` (`35.1%`)** |
 
 ---
 
@@ -82,7 +82,7 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[x]` | `P6` | `text.hybrid_conv_attention` | Implicit Long-Conv + Attention Hybrid (Hyena-Transformer / H3 / Monarch Mixer) | token_embed + ssm_scan + attention_block + task_head | Batch 2 verified (4 stages + reusable primitives) |
 | `[x]` | `P6` | `text.continuous_time_sequence` | Continuous-Time ODE/Liquid Time-Constant Sequence Net (ODE-RNN / LTC) | token_embed + linear_rnn + task_head + task_head | Batch 2 verified (4 stages + reusable primitives) |
 
-## `vision` — Computer Vision & Image Generation (`10 / 37`)
+## `vision` — Computer Vision & Image Generation (`37 / 37`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
@@ -90,57 +90,57 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[x]` | `P1` | `vision.siglip_naflex_pooler` | SigLIP NaFlex & Attention-Pool Vision Encoder | Native ViT + NaFlex + MAP Attention Pool | Batch 1 verified (18 steps, SigLIP pooling) |
 | `[x]` | `P1` | `vision.hierarchical_transformer` | Hierarchical Spatial Pyramid Vision Transformer | Native Swin + depths array parser fix | Batch 1 verified (17 steps, depths sum fixed in spec.ts) |
 | `[x]` | `P1` | `vision.windowed_plus_global_vit` | Windowed + Periodic Global Vision Transformer | Native Windowed + Global ViT Renderer | Batch 1 verified (19 steps, windowed attention) |
-| `[ ]` | `P1` | `vision.modern_cnn` | Modern Depthwise ConvNet (ConvNeXt / InternImage) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P1` | `vision.residual_cnn` | Multi-Stage Residual ConvNet (ResNet / RegNet / BiT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P1` | `vision.mobile_inverted_cnn` | Depthwise Separable / Mobile Hybrid CNN (MobileNet / EfficientNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P1` | `vision.modern_cnn` | Modern Depthwise ConvNet (ConvNeXt / InternImage) | conv_pyramid + conv_pyramid + conv_pyramid + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P1` | `vision.residual_cnn` | Multi-Stage Residual ConvNet (ResNet / RegNet / BiT) | conv_pyramid + conv_pyramid + conv_pyramid + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P1` | `vision.mobile_inverted_cnn` | Depthwise Separable / Mobile Hybrid CNN (MobileNet / EfficientNet) | conv_pyramid + conv_pyramid + conv_pyramid + task_head | Batch 3 verified (4 stages + reusable primitives) |
 | `[x]` | `P2` | `vision.diffusion_latent_unet` | Latent U-Net Diffusion (SD 1.5 / SDXL / Kandinsky) | CLIP + Timestep + UNet Down/Mid/Up + Denoise Loop + KL-VAE | Batch 1 verified (18 steps + SDXL Diffusers structural wiring) |
 | `[x]` | `P2` | `vision.diffusion_mmdit_flow_matching` | MMDiT Rectified Flow Transformer (FLUX / SD3 / QwenImage) | CLIP/T5 + Flow Timestep + PatchRoPE + DiT Stack + 16ch KL-VAE | Batch 1 verified (15 steps, AdaLN-Zero + Rectified Flow) |
 | `[x]` | `P2` | `vision.diffusion_class_dit` | Class/Text AdaLN-Zero DiT (DiT / PixArt / HunyuanDiT / Lumina) | Timestep AdaLN-Zero + Caption + DiT Stack + KL-VAE Decoder | Batch 1 verified (12 steps, AdaLN-Zero + Cross-Attn) |
 | `[x]` | `P2` | `vision.diffusion_linear_attention_dit` | Linear-Attention DiT & Deep Compression AE (Sana) | Gemma Cond + DC-AE Enc + Linear Attn + DC-AE PixelShuffle Dec | Batch 1 verified (11 steps, O(N) linear kernel + DC-AE) |
 | `[x]` | `P2` | `vision.diffusion_spatial_control_adapters` | Zero-Conv Spatial Control & Adapter Branch (ControlNet / T2I) | Hint Conv Pyramid + Timestep + UNet Zero-Conv Copy + Base Inj | Batch 1 verified (13 steps, skip bridges + zero-conv) |
 | `[x]` | `P2` | `vision.diffusion_vae_tokenizer` | Continuous KL-VAE / Tiny-VAE Spatial Autoencoder | ConvIn Stem + VAE Encoder Down/Attn + KL Reparam + VAE Decoder Up | Batch 1 verified (11 steps, reusable Gaussian VAE visuals) |
-| `[ ]` | `P3` | `vision.promptable_segmentation` | Promptable Two-Way Mask Transformer (SAM 1–3) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.object_detection_set` | Set-Prediction Object Detector (DETR / RT-DETR / D-FINE) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.open_vocab_detection` | Open-Vocabulary Grounding Detector (GroundingDINO / OWLv2) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.dense_segmentation` | Universal Pixel-Decoder Masked Attention (Mask2Former / SegFormer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.encoder_only_mask_transformer` | Encoder-Only Mask Transformer (EoMT / DINOv3-EoMT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.depth_estimation_and_dpt` | Dense Prediction Transformer (DPT / DepthAnything / DepthPro) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.masked_image_reconstruction` | Masked Image Modeling Encoder-Decoder (MAE / BEiT / DINOv3) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.multi_teacher_foundation` | Multi-Teacher Distilled Foundation Vision (RADIO / AIMv2 / TipsV2) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.ocr_pipeline_models` | Modular Document OCR & Layout Suite (PP-OCRv5 / DocLayout) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.pose_keypoint` | Human Pose & Keypoint Transformer (ViTPose / Sapiens2 / HRNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.keypoint_matching` | Local Feature Detector & Attentional Matcher (SuperPoint / LightGlue) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.image_restoration` | Transposed-Attn Restoration & Matting U-Net (Restormer / NAFNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.super_resolution` | Window-Attention PixelShuffle Super-Resolution (Swin2SR / EDSR) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.image_tokenizer_vq` | Discrete Visual Codebook Tokenizer (VQGAN / Chameleon / Emu3) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `vision.in_context_segmentation` | In-Context Visual Prompt Segmentation (SegGPT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `vision.diffusion_prior_cascade_unclip` | Prior Cascade & unCLIP Diffusion (Kandinsky 2/3 / Wuerstchen) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `vision.diffusion_masked_token_generator` | Masked Discrete VQ Token Image Generator (aMUSEd / MaskGIT / UniDiffuser) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `vision.diffusion_consistency_distilled` | Few-Step Consistency & Trajectory Distilled Diffusion (LCM / Turbo / MeanFlow) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `vision.diffusion_latent_upsampler_refiner` | Cascaded Latent Upsampler & Img2Img Refiner (SDXL Refiner / LTX-Upsampler) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `vision.perceiver_latent` | Latent Cross-Attention Perceiver (Perceiver / Perceiver IO) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `vision.mlp_mixer` | All-MLP Token+Channel Mixer Vision (MLP-Mixer / ResMLP / gMLP-Vision) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `vision.neural_image_compression` | Learned Hyperprior Rate-Distortion Compression (Balle / Cheng2020 / ELIC) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `vision.event_camera` | Neuromorphic Asynchronous Event Camera Net (RVT / Event Transformer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `vision.optical_flow_tracking` | 4D All-Pairs Correlation + Iterative Tracker (RAFT / CoTracker / TAPIR) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P3` | `vision.promptable_segmentation` | Promptable Two-Way Mask Transformer (SAM 1–3) | attention_block + token_embed + cross_attention + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.object_detection_set` | Set-Prediction Object Detector (DETR / RT-DETR / D-FINE) | conv_pyramid + attention_block + cross_attention + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.open_vocab_detection` | Open-Vocabulary Grounding Detector (GroundingDINO / OWLv2) | attention_block + clip_text_encoder + cross_attention + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.dense_segmentation` | Universal Pixel-Decoder Masked Attention (Mask2Former / SegFormer) | conv_pyramid + unet_up + cross_attention + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.encoder_only_mask_transformer` | Encoder-Only Mask Transformer (EoMT / DINOv3-EoMT) | token_embed + attention_block + cross_attention + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.depth_estimation_and_dpt` | Dense Prediction Transformer (DPT / DepthAnything / DepthPro) | token_embed + attention_block + unet_up + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.masked_image_reconstruction` | Masked Image Modeling Encoder-Decoder (MAE / BEiT / DINOv3) | token_embed + attention_block + attention_block + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.multi_teacher_foundation` | Multi-Teacher Distilled Foundation Vision (RADIO / AIMv2 / TipsV2) | token_embed + attention_block + cross_attention + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.ocr_pipeline_models` | Modular Document OCR & Layout Suite (PP-OCRv5 / DocLayout) | conv_pyramid + attention_block + task_head | Batch 3 verified (3 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.pose_keypoint` | Human Pose & Keypoint Transformer (ViTPose / Sapiens2 / HRNet) | token_embed + attention_block + vae_decoder + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.keypoint_matching` | Local Feature Detector & Attentional Matcher (SuperPoint / LightGlue) | conv_pyramid + conv_pyramid + graph_mp + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.image_restoration` | Transposed-Attn Restoration & Matting U-Net (Restormer / NAFNet) | conv_pyramid + unet_down + unet_up + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.super_resolution` | Window-Attention PixelShuffle Super-Resolution (Swin2SR / EDSR) | conv_pyramid + attention_block + vae_decoder + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.image_tokenizer_vq` | Discrete Visual Codebook Tokenizer (VQGAN / Chameleon / Emu3) | vae_encoder + rvq_codebook + vae_decoder | Batch 3 verified (3 stages + reusable primitives) |
+| `[x]` | `P3` | `vision.in_context_segmentation` | In-Context Visual Prompt Segmentation (SegGPT) | token_embed + attention_block + vae_decoder + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `vision.diffusion_prior_cascade_unclip` | Prior Cascade & unCLIP Diffusion (Kandinsky 2/3 / Wuerstchen) | clip_text_encoder + timestep_schedule + dit_block + unet_up | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `vision.diffusion_masked_token_generator` | Masked Discrete VQ Token Image Generator (aMUSEd / MaskGIT / UniDiffuser) | token_embed + timestep_schedule + attention_block + vae_decoder | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `vision.diffusion_consistency_distilled` | Few-Step Consistency & Trajectory Distilled Diffusion (LCM / Turbo / MeanFlow) | clip_text_encoder + timestep_schedule + unet_down + vae_decoder | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `vision.diffusion_latent_upsampler_refiner` | Cascaded Latent Upsampler & Img2Img Refiner (SDXL Refiner / LTX-Upsampler) | unet_down + timestep_schedule + unet_up + vae_decoder | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `vision.perceiver_latent` | Latent Cross-Attention Perceiver (Perceiver / Perceiver IO) | token_embed + cross_attention + attention_block + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `vision.mlp_mixer` | All-MLP Token+Channel Mixer Vision (MLP-Mixer / ResMLP / gMLP-Vision) | conv_pyramid + attention_block + conv_pyramid + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `vision.neural_image_compression` | Learned Hyperprior Rate-Distortion Compression (Balle / Cheng2020 / ELIC) | vae_encoder + vae_reparam + vae_decoder | Batch 3 verified (3 stages + reusable primitives) |
+| `[x]` | `P6` | `vision.event_camera` | Neuromorphic Asynchronous Event Camera Net (RVT / Event Transformer) | token_embed + attention_block + linear_rnn + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `vision.optical_flow_tracking` | 4D All-Pairs Correlation + Iterative Tracker (RAFT / CoTracker / TAPIR) | conv_pyramid + graph_mp + linear_rnn + task_head | Batch 3 verified (4 stages + reusable primitives) |
 
-## `video` — Video & Spatiotemporal Models (`0 / 13`)
+## `video` — Video & Spatiotemporal Models (`13 / 13`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P2` | `video.diffusion_dit_flow_generation` | 3D-RoPE Spatiotemporal Video Flow DiT (Wan / LTX / CogVideoX / HunyuanVideo) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `video.diffusion_unet_temporal` | Spatio-Temporal Motion U-Net (SVD / AnimateDiff / I2VGenXL) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `video.factorized_spatiotemporal_transformer` | Divided Space-Time Video Transformer (TimeSformer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `video.joint_spatiotemporal_transformer` | Joint Spatiotemporal Tubelet Transformer (ViViT / VideoPrism / XCLIP) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `video.masked_video_pretraining` | Masked Tube Video Pretraining (VideoMAE / VideoMAE-v2 / MaskFeat) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `video.cnn_3d` | 3D & SlowFast ConvNet Video Backbone (I3D / R(2+1)D / SlowFast) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `video.hierarchical_window_transformer` | 3D Window & Multiscale Pooling Transformer (Video Swin / MViTv2) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P3` | `video.streaming_memory` | Streaming Video Memory Attention (SAM 2 Video / Cutie / XMem) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `video.temporal_convolution` | Temporal Shift & Dynamic Multi-Scale Temporal CNN (TSM / TAM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `video.object_tracking_memory` | End-to-End Query Propagation Multi-Object Tracker (MOTR / TrackFormer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `video.temporal_action_localization` | Anchor-Free Multi-Scale Temporal Action Pyramid (ActionFormer / TriDet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `video.video_tokenizer_codec` | Causal 3D LFQ/VQ Video Tokenizer (MAGVIT-v2 / Cosmos-Tokenizer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `video.autoregressive_generation` | Next-Frame / Spatiotemporal Token AR Generator (VideoGPT / LVM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P2` | `video.diffusion_dit_flow_generation` | 3D-RoPE Spatiotemporal Video Flow DiT (Wan / LTX / CogVideoX / HunyuanVideo) | clip_text_encoder + timestep_schedule + vae_encoder + dit_block + vae_decoder | Batch 3 verified (5 stages + reusable primitives) |
+| `[x]` | `P2` | `video.diffusion_unet_temporal` | Spatio-Temporal Motion U-Net (SVD / AnimateDiff / I2VGenXL) | clip_text_encoder + timestep_schedule + unet_down + unet_up + vae_decoder | Batch 3 verified (5 stages + reusable primitives) |
+| `[x]` | `P3` | `video.factorized_spatiotemporal_transformer` | Divided Space-Time Video Transformer (TimeSformer) | token_embed + attention_block + attention_block + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `video.joint_spatiotemporal_transformer` | Joint Spatiotemporal Tubelet Transformer (ViViT / VideoPrism / XCLIP) | conv_pyramid + attention_block + cross_attention + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `video.masked_video_pretraining` | Masked Tube Video Pretraining (VideoMAE / VideoMAE-v2 / MaskFeat) | token_embed + attention_block + attention_block + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `video.cnn_3d` | 3D & SlowFast ConvNet Video Backbone (I3D / R(2+1)D / SlowFast) | conv_pyramid + conv_pyramid + conv_pyramid + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `video.hierarchical_window_transformer` | 3D Window & Multiscale Pooling Transformer (Video Swin / MViTv2) | conv_pyramid + attention_block + task_head + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P3` | `video.streaming_memory` | Streaming Video Memory Attention (SAM 2 Video / Cutie / XMem) | attention_block + cross_attention + cross_attention + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `video.temporal_convolution` | Temporal Shift & Dynamic Multi-Scale Temporal CNN (TSM / TAM) | conv_pyramid + conv_pyramid + task_head + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `video.object_tracking_memory` | End-to-End Query Propagation Multi-Object Tracker (MOTR / TrackFormer) | attention_block + cross_attention + cross_attention + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `video.temporal_action_localization` | Anchor-Free Multi-Scale Temporal Action Pyramid (ActionFormer / TriDet) | conv_pyramid + attention_block + unet_up + task_head | Batch 3 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `video.video_tokenizer_codec` | Causal 3D LFQ/VQ Video Tokenizer (MAGVIT-v2 / Cosmos-Tokenizer) | vae_encoder + rvq_codebook + vae_decoder | Batch 3 verified (3 stages + reusable primitives) |
+| `[x]` | `P6` | `video.autoregressive_generation` | Next-Frame / Spatiotemporal Token AR Generator (VideoGPT / LVM) | vae_encoder + token_embed + attention_block + vae_decoder | Batch 3 verified (4 stages + reusable primitives) |
 
 ## `audio` — Audio, Speech & Music (`0 / 25`)
 

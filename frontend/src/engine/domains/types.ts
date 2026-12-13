@@ -174,6 +174,7 @@ export type PreviewMatrixKind =
   | 'moe'
 
 export type ComponentKind =
+  | 'token_embed'
   | 'clip_text_encoder'
   | 'timestep_schedule'
   | 'vae_encoder'
