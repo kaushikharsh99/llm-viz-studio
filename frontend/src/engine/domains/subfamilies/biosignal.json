@@ -5,54 +5,131 @@
     "title": "12-Lead Cardiac ECG Masked/ResNet Encoder (ECG-FM)",
     "priority": "P6",
     "status": "supported",
-    "trainingObjectives": ["objective.masked_reconstruction", "objective.contrastive_alignment"],
-    "taskHeads": ["head.sequence_classification", "head.anomaly_score"],
-    "modelTypes": ["ecg_fm", "ecg_resnet"],
-    "architectures": ["ECGFMModel", "ECGResNet1D"],
-    "configKeys": ["num_leads", "sampling_rate_hz"],
-    "tensorPatterns": ["lead_conv", "wav2vec_ecg", "classifier"],
-    "pipelineTags": ["tabular-classification"],
-    "repoKeywords": ["ecg-fm", "ecg", "arrhythmia", "12-lead"],
+    "trainingObjectives": [
+      "objective.masked_reconstruction",
+      "objective.contrastive_alignment"
+    ],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.anomaly_score"
+    ],
+    "modelTypes": [
+      "ecg_fm",
+      "ecg_resnet"
+    ],
+    "architectures": [
+      "ECGFMModel",
+      "ECGResNet1D"
+    ],
+    "configKeys": [
+      "num_leads",
+      "sampling_rate_hz"
+    ],
+    "tensorPatterns": [
+      "lead_conv",
+      "wav2vec_ecg",
+      "classifier"
+    ],
+    "pipelineTags": [
+      "tabular-classification"
+    ],
+    "repoKeywords": [
+      "ecg-fm",
+      "ecg",
+      "arrhythmia",
+      "12-lead"
+    ],
     "stages": [
       {
         "id": "ecg_in",
-        "label": "Multi-Lead 1D Conv Stem + Standard 12-Lead Channel Embedding",
+        "label": "12-Lead Cardiac Filterbank & Morphological Conv1d Tokenizer (P-QRS-T)",
         "badge": "12-LEAD ECG STEM",
+        "opKind": "spectral",
+        "componentKind": "audio_frontend",
+        "shapeExpr": "[B, T_patch, D]",
+        "formula": "Z_0 = MultiScaleConv1d(Lead_12_ECG_500Hz) + LeadPosEmb(I..V6)",
+        "summary": "Separates synchronized 12-lead cardiac millivolt traces into multi-scale kernels tuned to sharp QRS spikes and broader P/T wave repolarization.",
+        "subModules": [
+          "12-Lead ECG Input",
+          "Multi-Kernel QRS Conv",
+          "Lead Spatial Emb"
+        ],
+        "tensorPatterns": [
+          "patch_embed",
+          "conv_stem"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "ecg_res",
+        "label": "1D Residual Dilated Beat-Morphology Feature Pyramid",
+        "badge": "BEAT MORPHOLOGY CNN",
         "opKind": "conv",
-        "shapeExpr": "[B, 12 leads, T_samples @ 500Hz]",
-        "formula": "Z_0 = Conv1d_Stem(X_{I, II, III, aVR..V6}) + LeadID_Emb + TimePos",
-        "summary": "Processes synchronized 12-lead surface electrocardiogram channels across P-QRS-T cardiac depolarization complexes.",
-        "subModules": ["Multi-Lead Spatial-Temporal Conv1d", "Anatomical Lead Positional Embed"],
-        "tensorPatterns": ["feature_extractor", "lead_embed"],
-        "previewKind": "embed"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, C, T_beat]",
+        "formula": "F_beat = ResNet1D_SE(Z_0) [Captures ST elevation, QTc, bundle blocks]",
+        "summary": "Extracts beat-to-beat cardiac waveform shapes and Squeeze-Excite channel balances across limb and precordial leads.",
+        "subModules": [
+          "ResNet1D SE Blocks",
+          "Local QRS / ST Segment",
+          "2x Temporal Strides"
+        ],
+        "tensorPatterns": [
+          "resnet",
+          "stages"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "ecg_in"
+        ]
       },
       {
         "id": "ecg_tr",
-        "label": "Wave2Vec / Conformer Cardiac Rhythm Transformer",
-        "badge": "ECG CONFORMER",
+        "label": "Rhythm & Beat-Interval Cardiac Transformer Encoder",
+        "badge": "RHYTHM TRANSFORMER",
         "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 12,
-        "shapeExpr": "[B, T_frames, D]",
-        "formula": "H_L = BidirectionalTransformer_RoPE(MaskSpan(Z_0))",
-        "summary": "Captures beat-to-beat RR variability, ST-segment elevations, and atrial fibrillation rhythms cleanly.",
-        "subModules": ["Masked Acoustic-Style Self-Attention", "1D Depthwise Conv Modules"],
-        "tensorPatterns": ["encoder\\.layers", "conformer"],
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, T_beat, D]",
+        "formula": "H_ecg = Transformer_L(F_beat) [Models arrhythmias over 10s+ strips]",
+        "summary": "Detects irregular R-R interval rhythms, paroxysmal atrial fibrillation, and premature ventricular complexes across full strips.",
+        "subModules": [
+          "Long-Strip Rhythm Attn",
+          "Lead Coupling Context",
+          "Cardio Norm"
+        ],
+        "tensorPatterns": [
+          "blocks",
+          "encoder"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["ecg_in"]
+        "defaultRepeatCount": 6,
+        "edgesFrom": [
+          "ecg_res"
+        ]
       },
       {
         "id": "ecg_head",
-        "label": "Multi-Label Arrhythmia & Cardiac Pathology Classifier",
+        "label": "Multi-Label Arrhythmia, STEMI & Ejection-Fraction Clinical Head",
         "badge": "CARDIAC DIAG HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, K_conditions]",
-        "formula": "p_diag = Sigmoid(W_cls * AttnPool(H_L))",
-        "summary": "Outputs calibrated arrhythmia diagnostic labels and patient cardiac embeddings.",
-        "subModules": ["Attentive Temporal Pool", "Multi-Label Clinical Sigmoid Head"],
-        "tensorPatterns": ["classifier", "fc"],
-        "previewKind": "head",
-        "edgesFrom": ["ecg_tr"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_cardio]",
+        "formula": "p_diag = Sigmoid(AttentionPool(H_ecg))",
+        "summary": "Classifies life-threatening arrhythmias, ST-elevation myocardial infarction, and silent structural heart biomarkers.",
+        "subModules": [
+          "Rhythm Saliency Pool",
+          "Multi-Label Diagnostic",
+          "Clinical Thresholds"
+        ],
+        "tensorPatterns": [
+          "classifier",
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "ecg_tr"
+        ]
       }
     ]
   },
@@ -62,53 +139,131 @@
     "title": "Spatial-Electrode Brain BCI Transformer (EEGNet / EEG-Conformer / BENDR)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification", "head.anomaly_score"],
-    "modelTypes": ["eegnet", "eeg_conformer", "bendr", "labram"],
-    "architectures": ["EEGNetModel", "EEGConformerModel", "BENDRModel", "LaBraMModel"],
-    "configKeys": ["montage", "eeg_channels"],
-    "tensorPatterns": ["spatial_conv", "temporal_conv", "electrode_pos"],
-    "pipelineTags": ["audio-classification"],
-    "repoKeywords": ["eegnet", "eeg-conformer", "bendr", "labram", "bci"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.anomaly_score"
+    ],
+    "modelTypes": [
+      "eegnet",
+      "eeg_conformer",
+      "bendr",
+      "labram"
+    ],
+    "architectures": [
+      "EEGNetModel",
+      "EEGConformerModel",
+      "BENDRModel",
+      "LaBraMModel"
+    ],
+    "configKeys": [
+      "montage",
+      "eeg_channels"
+    ],
+    "tensorPatterns": [
+      "spatial_conv",
+      "temporal_conv",
+      "electrode_pos"
+    ],
+    "pipelineTags": [
+      "audio-classification"
+    ],
+    "repoKeywords": [
+      "eegnet",
+      "eeg-conformer",
+      "bendr",
+      "labram",
+      "bci"
+    ],
     "stages": [
       {
         "id": "eeg_in",
-        "label": "Bandpass Temporal Conv2d -> Depthwise Spatial Electrode Filter",
-        "badge": "ELECTRODE MONTAGE",
-        "opKind": "conv",
-        "shapeExpr": "[B, C_elec, T_samples] -> Depthwise Spatial Pool",
-        "formula": "Z_0 = SeparableConv(DepthwiseSpatial(TemporalFreqFilter(EEG), montage))",
-        "summary": "Learns interpretable frequency-band neural oscillations (alpha/beta/gamma) paired with spatial scalp dipole weights per montage electrode.",
-        "subModules": ["Temporal Oscillation Bandpass Conv", "10-20 Montage Electrode Spatial Filter", "Channel Position Embedding"],
-        "tensorPatterns": ["temporal_conv", "spatial_conv", "chans_emb"],
-        "previewKind": "embed"
+        "label": "Multi-Channel 10-20 Scalp Electrode Spatial + Spectral Patcher (BIOT/LaBraM)",
+        "badge": "10-20 EEG + FFT STEM",
+        "opKind": "spectral",
+        "componentKind": "audio_frontend",
+        "shapeExpr": "[B, N_chan*T_win, D]",
+        "formula": "Z_0 = TemporalConv_plus_FFT(EEG_uV) + ElectrodeCoordEmb(Cz, Fp1, O2)",
+        "summary": "Pairs 1-second EEG patches and Delta/Theta/Alpha/Beta/Gamma spectral bands with arbitrary scalp 10-20 electrode spatial encodings.",
+        "subModules": [
+          "10-20 Channel Coords",
+          "Delta..Gamma Spectral",
+          "Per-Patch RMS Norm"
+        ],
+        "tensorPatterns": [
+          "patch_embed",
+          "pos_embed"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "eeg_chan",
+        "label": "Inter-Electrode Spatial Volume-Conduction Graph / Mixing Step",
+        "badge": "SCALP TOPOGRAPHY",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B, N_chan, T_win, D]",
+        "formula": "H_spat = ScalpSpatialMix(Z_0, InterElectrodeGraph)",
+        "summary": "Exchanges functional phase synchronization and hemispherical symmetry cues across neighboring scalp EEG electrodes.",
+        "subModules": [
+          "Hemispheric Symmetry",
+          "Phase-Lock Coupling",
+          "Channel Invariant Pool"
+        ],
+        "tensorPatterns": [
+          "spatial_conv"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "eeg_in"
+        ]
       },
       {
         "id": "eeg_tr",
-        "label": "Spatial-Temporal Brain Rhythm Self-Attention",
-        "badge": "EEG CONFORMER",
+        "label": "Criss-Cross Spatial-Temporal EEG Foundation Transformer (LaBraM/CBraMod)",
+        "badge": "EEG TRANS ENCODER",
         "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 6,
-        "shapeExpr": "[B, T_win * N_elec, D]",
-        "formula": "H_L = TransformerEncoder(Z_0)",
-        "summary": "Models global cortical synchrony across distant EEG electrodes for motor imagery BCI, seizure onset, and neural decoding.",
-        "subModules": ["Cross-Electrode Temporal Attention", "GELU Residual FFN"],
-        "tensorPatterns": ["transformer", "encoder"],
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_tok, D]",
+        "formula": "H_eeg = SpatialTemporalTransformer_L(H_spat) [Channel-Independent + Joint]",
+        "summary": "Pretrained via Masked Neural Tokenizer codebook prediction across diverse hospital montages and channel counts.",
+        "subModules": [
+          "Spatial-Temporal MHSA",
+          "Vector Quantized Target",
+          "Montage-Agnostic Attn"
+        ],
+        "tensorPatterns": [
+          "blocks",
+          "transformer"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["eeg_in"]
+        "repeatCountKey": "depth",
+        "defaultRepeatCount": 12,
+        "edgesFrom": [
+          "eeg_chan"
+        ]
       },
       {
         "id": "eeg_head",
-        "label": "BCI Motor Imagery / Seizure Detection Head",
-        "badge": "BCI DECODE HEAD",
+        "label": "Seizure Onset, BCI Motor-Imagery & Sleep/Anomaly Readout Head",
+        "badge": "EEG / BCI TASK HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, K_intents]",
-        "formula": "logits = Linear(Flatten_or_Pool(H_L))",
-        "summary": "Decodes real-time BCI motor intent commands or clinical neurological abnormality flags.",
-        "subModules": ["Spatial-Temporal Feature Pooler", "Classification Head"],
-        "tensorPatterns": ["classifier", "fc"],
-        "previewKind": "head",
-        "edgesFrom": ["eeg_tr"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_classes]",
+        "formula": "logits = TaskHead(AttentionPool(H_eeg))",
+        "summary": "Decodes motor-imagery Brain-Computer Interface intents, epileptic spike seizures, and neurological state classifications.",
+        "subModules": [
+          "Spindle / Spike Pool",
+          "BCI Intent Classifier",
+          "Clinical Event Output"
+        ],
+        "tensorPatterns": [
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "eeg_tr"
+        ]
       }
     ]
   },
@@ -118,52 +273,120 @@
     "title": "Surface Myoelectric Gesture & Torque Conv/TCN (EMGNet)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification", "head.action_sequence"],
-    "modelTypes": ["emgnet"],
-    "architectures": ["EMGNetModel"],
-    "tensorPatterns": ["emg_conv", "tcn", "envelope_stem"],
-    "pipelineTags": ["audio-classification"],
-    "repoKeywords": ["emgnet", "semg", "prosthetic"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.action_sequence"
+    ],
+    "modelTypes": [
+      "emgnet"
+    ],
+    "architectures": [
+      "EMGNetModel"
+    ],
+    "tensorPatterns": [
+      "emg_conv",
+      "tcn",
+      "envelope_stem"
+    ],
+    "pipelineTags": [
+      "audio-classification"
+    ],
+    "repoKeywords": [
+      "emgnet",
+      "semg",
+      "prosthetic"
+    ],
     "stages": [
       {
         "id": "emg_in",
-        "label": "High-Rate sEMG Time-Frequency Spectrogram / Raw Envelope Stem",
-        "badge": "SEMG ENVELOPE",
-        "opKind": "conv",
-        "shapeExpr": "[B, C_sensors, T_ms]",
-        "formula": "Z_0 = BandpassRectify_or_STFT(sEMG_{2kHz})",
-        "summary": "Suppresses 50/60Hz power-line noise and extracts motor-unit action potential envelopes across muscle sensor bands.",
-        "subModules": ["High-Pass Notch Rectification", "Sliding Micro-Window Conv1d"],
-        "tensorPatterns": ["emg_conv", "stem"],
-        "previewKind": "embed"
+        "label": "High-Rate Surface EMG Bandpass & Rectified Envelope/Patch Stem (1-2kHz)",
+        "badge": "SEMG BANDPASS STEM",
+        "opKind": "spectral",
+        "componentKind": "audio_frontend",
+        "shapeExpr": "[B, C_ring, T_win]",
+        "formula": "Z_0 = Conv1d_Envelope(Bandpass_20_450Hz(sEMG_Raw)) + ElectrodeRingPos",
+        "summary": "Extracts motor unit action potential (MUAP) firing amplitudes and zero-crossing bursts from dense forearm/leg EMG sleeve rings.",
+        "subModules": [
+          "20-450Hz Motor Unit Band",
+          "RMS / Temporal Conv Stem",
+          "Forearm Ring Geometry"
+        ],
+        "tensorPatterns": [
+          "stem",
+          "conv_in"
+        ],
+        "previewKind": "causal"
       },
       {
         "id": "emg_tcn",
-        "label": "Multi-Branch Dilated Temporal ConvNet (Causal Prosthetic Latency < 50ms)",
-        "badge": "CAUSAL TCN",
+        "label": "Low-Latency Causal Dilated Temporal ConvNet (Sub-10ms Prosthetic Response)",
+        "badge": "CAUSAL EMG TCN",
         "opKind": "conv",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B, D_hid, T_ms]",
-        "formula": "H_l = DilatedCausalResConv1d(H_{l-1}) + CrossMuscleSpatialMix",
-        "summary": "Operates strictly causally within ultra-tight 50ms prosthetic/wristband response budgets invariant to sensor armband shift.",
-        "subModules": ["Multi-Scale Causal 1D Convs", "Channel Attention Muscle Weighting"],
-        "tensorPatterns": ["tcn", "blocks"],
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, D, T_win]",
+        "formula": "H_t = CausalDilatedConv1d_Pyramid(Z_0) [Zero Future Lookahead]",
+        "summary": "Processes streaming muscle contraction bursts strictly causally over sliding ~50ms windows for natural zero-lag prosthetic/XR interaction.",
+        "subModules": [
+          "Causal Left-Pad Conv",
+          "Muscle Synergy Weights",
+          "Sub-10ms Streaming"
+        ],
+        "tensorPatterns": [
+          "tcn",
+          "blocks"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["emg_in"]
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "emg_in"
+        ]
+      },
+      {
+        "id": "emg_rnn",
+        "label": "Streaming Sequence Hysteresis & Force Smoothness State Filter",
+        "badge": "MUSCLE STATE FILTER",
+        "opKind": "rnn",
+        "componentKind": "linear_rnn",
+        "shapeExpr": "[B, T_win, D_h]",
+        "formula": "s_t = CausalGRU_or_LSTM(H_t, s_{t-1})",
+        "summary": "Filters transient electrode motion artifacts and preserves continuous grip force persistence cleanly across gestures.",
+        "subModules": [
+          "Motion-Artifact Filter",
+          "Continuous Force Carry",
+          "Recurrent State Reset"
+        ],
+        "tensorPatterns": [
+          "rnn",
+          "gru"
+        ],
+        "previewKind": "causal",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "emg_tcn"
+        ]
       },
       {
         "id": "emg_head",
-        "label": "Hand Gesture Class & Continuous Joint Angle/Force Regression",
-        "badge": "GESTURE / FORCE",
+        "label": "Continuous Joint Finger Angles, Force & Discrete Gesture Head",
+        "badge": "MYOELECTRIC CTRL",
         "opKind": "head",
-        "shapeExpr": "[B, K_gestures] / Force [B, DoF]",
-        "formula": "y = Linear(H_last)",
-        "summary": "Predicts discrete myoelectric prosthetic hand grips or continuous tendon force commands.",
-        "subModules": ["Output Projection Head"],
-        "tensorPatterns": ["classifier", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["emg_tcn"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_dof]",
+        "formula": "Pose_hand, Gesture = LinearRegress(s_t), Softmax(ClsHead(s_t))",
+        "summary": "Outputs smooth 20-DoF dexterous hand kinematic trajectories, pinch gestures, or prosthetic myoelectric commands.",
+        "subModules": [
+          "20-DoF Finger Kinematics",
+          "Pinch/Wrist Classifier",
+          "Real-Time XR/Bionic Out"
+        ],
+        "tensorPatterns": [
+          "head",
+          "regressor"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "emg_rnn"
+        ]
       }
     ]
   },
@@ -173,53 +396,124 @@
     "title": "Wearable Multi-Sensor Health Foundation (PPG / EDA / Temp / Resp)",
     "priority": "P6",
     "status": "supported",
-    "trainingObjectives": ["objective.contrastive_alignment", "objective.masked_reconstruction"],
-    "taskHeads": ["head.embedding_pooling", "head.anomaly_score"],
-    "modelTypes": ["ppg_foundation", "wearable_fusion"],
-    "architectures": ["WearableHealthFoundationModel", "PPGFoundationEncoder"],
-    "tensorPatterns": ["channel_enc", "cross_signal_attn", "daily_summary"],
-    "pipelineTags": ["feature-extraction"],
-    "repoKeywords": ["wearable-foundation", "ppg", "smartwatch-ai"],
+    "trainingObjectives": [
+      "objective.contrastive_alignment",
+      "objective.masked_reconstruction"
+    ],
+    "taskHeads": [
+      "head.embedding_pooling",
+      "head.anomaly_score"
+    ],
+    "modelTypes": [
+      "ppg_foundation",
+      "wearable_fusion"
+    ],
+    "architectures": [
+      "WearableHealthFoundationModel",
+      "PPGFoundationEncoder"
+    ],
+    "tensorPatterns": [
+      "channel_enc",
+      "cross_signal_attn",
+      "daily_summary"
+    ],
+    "pipelineTags": [
+      "feature-extraction"
+    ],
+    "repoKeywords": [
+      "wearable-foundation",
+      "ppg",
+      "smartwatch-ai"
+    ],
     "stages": [
       {
         "id": "mctf_ind",
-        "label": "Per-Channel Modality Tokenizers (PPG 100Hz, Temp 1Hz, SkinCond)",
-        "badge": "MIXED-RATE SENSORS",
-        "opKind": "conv",
-        "shapeExpr": "Dict[sensor, [B, N_patch, D]]",
-        "formula": "E_m = ChannelPatchConv_m(ResampledSignal_m) + SensorTypeEmbed(m)",
-        "summary": "Handles heterogeneous physiological sampling rates simultaneously cleanly without upsampling sparse channels.",
-        "subModules": ["Per-Sensor Adaptive Patch Stems", "Sensor Modality Type Embeddings"],
-        "tensorPatterns": ["channel_enc", "patch_embed"],
-        "previewKind": "embed"
+        "label": "Per-Modality Unimodal Stem Encoders (ECG + PPG + EDA + SpO2 + Resp)",
+        "badge": "MULTI-SENSOR STEMS",
+        "opKind": "spectral",
+        "componentKind": "audio_frontend",
+        "shapeExpr": "{m: [B, T, D_m]}",
+        "formula": "Z_m = ModalityEncoder_m(Signal_m, SampleRate_m) for m in Sensors",
+        "summary": "Resamples and encodes heterogeneous clinical sensors (500Hz ECG, 64Hz PPG, 4Hz EDA skin conductance) independently onto synced time steps.",
+        "subModules": [
+          "Per-Sample-Rate Conv",
+          "Missing Sensor Dropout",
+          "Time Grid Alignment"
+        ],
+        "tensorPatterns": [
+          "modality_encoders"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left"
+      },
+      {
+        "id": "mctf_late",
+        "label": "Physiological Cross-Sensor Coupling Branch (Heart-Lung-Autonomic)",
+        "badge": "AUTONOMIC GRAPH",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B, N_sensors, T, D]",
+        "formula": "H_phys = SensorInteractionGraph(Concat_m Z_m)",
+        "summary": "Models physiological coupling laws (pulse transit time between ECG-R & PPG peaks, respiratory sinus arrhythmia).",
+        "subModules": [
+          "ECG-PPG Pulse Transit",
+          "Resp-Cardiac Coupling",
+          "Sensor Imputation Mask"
+        ],
+        "tensorPatterns": [
+          "sensor_graph"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "mctf_ind"
+        ]
       },
       {
         "id": "mctf_fuse",
-        "label": "Factorized Intra-Signal Temporal -> Cross-Signal Physiological Attention",
-        "badge": "CROSS-PHYSIOLOGY",
-        "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 8,
-        "shapeExpr": "[B, M_sensors * N_p, D]",
-        "formula": "H = CrossSensorAttn(PerSensorTemporalAttn(E))",
-        "summary": "Models homeostatic autonomic interactions between optical heart rate PPG, electrodermal sweat, skin temperature, and respiration.",
-        "subModules": ["Channel-Independent Temporal Attn", "Asynchronous Cross-Signal Autonomic Attn"],
-        "tensorPatterns": ["cross_signal_attn", "encoder"],
-        "previewKind": "sliding_window",
-        "edgesFrom": ["mctf_ind"]
+        "label": "Cross-Modal Missing-Robust Transformer Fusion Encoder",
+        "badge": "MULTIMODAL FUSE ATTN",
+        "opKind": "cross_attention",
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, T_sync, D]",
+        "formula": "H_fuse = CrossSensorAttention([Z_1..Z_M], Mask_present)",
+        "summary": "Attends cleanly across available biometric modalities\u2014maintaining accurate state tracking even when a wearable sensor disconnects.",
+        "subModules": [
+          "Present-Sensor Mask",
+          "Cross-Channel Temporal Attn",
+          "Artifact Weight Downscale"
+        ],
+        "tensorPatterns": [
+          "fusion_transformer"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "mctf_late"
+        ]
       },
       {
         "id": "mctf_head",
-        "label": "VO2Max / Stress / SpO2 & Physiological Embedding Head",
-        "badge": "HEALTH METRICS",
+        "label": "Physiological Stress, Hypotension, Sepsis & Vitals Forecast Head",
+        "badge": "AUTONOMIC ALERT OUT",
         "opKind": "head",
-        "shapeExpr": "[B, K_metrics]",
-        "formula": "y = Regressor_or_Head(Pool(H_L))",
-        "summary": "Produces daily health scores, atrial stress anomaly flags, and zero-shot physiological retrieval vectors.",
-        "subModules": ["Health Endpoint Regression / Classifier"],
-        "tensorPatterns": ["head", "classifier"],
-        "previewKind": "head",
-        "edgesFrom": ["mctf_fuse"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_alerts]",
+        "formula": "p_alert = TaskHead(Pool(H_fuse))",
+        "summary": "Outputs continuous patient stability indices, stress load, and early clinical decompensation alarms.",
+        "subModules": [
+          "Autonomic Risk Score",
+          "Calibrated ICU Alert",
+          "Multi-Sensor Summary"
+        ],
+        "tensorPatterns": [
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "mctf_fuse"
+        ]
       }
     ]
   },
@@ -229,52 +523,119 @@
     "title": "Dual-Scale Epoch CNN + Overnight PSG Sequence Net (DeepSleepNet / U-Sleep)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.token_classification"],
-    "modelTypes": ["deepsleepnet", "usleep"],
-    "architectures": ["DeepSleepNetModel", "USleepModel"],
-    "tensorPatterns": ["small_cnn", "large_cnn", "epoch_bilstm"],
-    "pipelineTags": ["token-classification"],
-    "repoKeywords": ["deepsleepnet", "u-sleep", "polysomnography"],
+    "taskHeads": [
+      "head.token_classification"
+    ],
+    "modelTypes": [
+      "deepsleepnet",
+      "usleep"
+    ],
+    "architectures": [
+      "DeepSleepNetModel",
+      "USleepModel"
+    ],
+    "tensorPatterns": [
+      "small_cnn",
+      "large_cnn",
+      "epoch_bilstm"
+    ],
+    "pipelineTags": [
+      "token-classification"
+    ],
+    "repoKeywords": [
+      "deepsleepnet",
+      "u-sleep",
+      "polysomnography"
+    ],
     "stages": [
       {
-        "id": "slp_dual",
-        "label": "Dual Small (Temporal Detail) + Large (Freq Filter) Epoch 1D CNN",
-        "badge": "DUAL-SCALE EPOCH",
+        "id": "slp_time",
+        "label": "Epoch-Level Fast Time-Domain Filterbank CNN Branch (30s Epoch)",
+        "badge": "TIME WAVEFORM CNN",
         "opKind": "conv",
-        "shapeExpr": "[B, N_epochs (~960 30s), D_epoch]",
-        "formula": "z_e = Concat(SmallFilterConv(PSG_30s), LargeFilterConv(PSG_30s))",
-        "summary": "Captures transient K-complex/sleep-spindle waveforms (small kernel) alongside global delta/theta slow waves (large kernel) per 30-second epoch.",
-        "subModules": ["High-Time-Res Small-Kernel Branch", "High-Freq-Res Large-Kernel Branch"],
-        "tensorPatterns": ["small_cnn", "large_cnn"],
-        "previewKind": "embed"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B*N_epoch, D_t]",
+        "formula": "z_t = MultiScaleCNN_30s(PSG_EEG_EOG_EMG_epoch)",
+        "summary": "Detects short transient sleep waveforms inside 30-second polysomnography epochs (K-complexes, sleep spindles, rapid eye blinks).",
+        "subModules": [
+          "Fine+Coarse 1D Convs",
+          "Spindle & K-Complex",
+          "Epoch Feature Compress"
+        ],
+        "tensorPatterns": [
+          "time_cnn"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left",
+        "defaultRepeatCount": 3
+      },
+      {
+        "id": "slp_freq",
+        "label": "Epoch-Level Multitaper / STFT Spectral Power Ratio Branch",
+        "badge": "SPECTRAL EPOCH CNN",
+        "opKind": "spectral",
+        "componentKind": "audio_frontend",
+        "shapeExpr": "[B*N_epoch, D_f]",
+        "formula": "z_f = SpectralEncoder(Delta_Theta_Alpha_Sigma_Beta(PSG_epoch))",
+        "summary": "Summarizes macroscopic frequency-band power shifts (e.g., slow-wave Delta dominance in N3 vs Theta/Alpha transitions).",
+        "subModules": [
+          "0.5-30Hz Polysomnography",
+          "Delta/Alpha/Sigma Bands",
+          "Spectral Epoch Vec"
+        ],
+        "tensorPatterns": [
+          "freq_cnn"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right"
       },
       {
         "id": "slp_seq",
-        "label": "Whole-Night 8-Hour Residual BiLSTM / U-Time Macro-Architecture Sequence",
-        "badge": "OVERNIGHT BI-RNN",
-        "opKind": "rnn",
+        "label": "Overnight Sequence Transformer / BiGRU Context Over 1,000 Epochs",
+        "badge": "OVERNIGHT SEQ CONTEXT",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_epochs, D]",
+        "formula": "H_night = SeqTransformer_or_BiGRU(Concat(z_t, z_f)_{1..960})",
+        "summary": "Applies sleep architecture rules across the full 8-hour night timeline (90-min NREM->REM cycles and wake/N1 boundary continuity).",
+        "subModules": [
+          "8-Hour Cycle Context",
+          "Ultradian REM Sequence",
+          "Boundary Smooth Carry"
+        ],
+        "tensorPatterns": [
+          "sequence_encoder",
+          "gru"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 2,
-        "shapeExpr": "[B, N_epochs, 2*H]",
-        "formula": "H_night = z_e * W_res + BiLSTM(z_e)  across all 960 consecutive sleep epochs",
-        "summary": "Enforces circadian hypnogram macro-architecture (N1->N2->N3->REM cycle transitions) across an entire overnight sleep session.",
-        "subModules": ["Overnight Bidirectional LSTM / Transformer", "Residual Epoch Shortcut Bypass"],
-        "tensorPatterns": ["bilstm", "seq_encoder"],
-        "previewKind": "causal",
-        "edgesFrom": ["slp_dual"]
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "slp_time",
+          "slp_freq"
+        ]
       },
       {
         "id": "slp_head",
-        "label": "5-Stage AASM Epoch Sequence Labeler (W, N1, N2, N3, REM)",
-        "badge": "SLEEP HYPNOGRAM",
+        "label": "Per-30s Epoch 5-Stage Hypnogram Head (Wake / N1 / N2 / N3 / REM)",
+        "badge": "5-STAGE HYPNOGRAM",
         "opKind": "head",
-        "shapeExpr": "[B, N_epochs, 5 stages]",
-        "formula": "stage_e = Softmax(W_cls * H_night[:, e])",
-        "summary": "Generates clinically standardized overnight AASM sleep hypnogram trajectories.",
-        "subModules": ["Per-Epoch 5-Stage Softmax Head"],
-        "tensorPatterns": ["classifier", "dense"],
-        "previewKind": "head",
-        "edgesFrom": ["slp_seq"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_epochs, 5]",
+        "formula": "Stage_t = Argmax(Softmax(Linear(H_night[t])))",
+        "summary": "Labels every 30-second overnight epoch into AASM sleep stages, generating full clinical hypnograms and apnea metrics.",
+        "subModules": [
+          "5-Class AASM Logits",
+          "HMM / Viterbi Smooth Opt",
+          "Clinical Hypnogram"
+        ],
+        "tensorPatterns": [
+          "classifier"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "slp_seq"
+        ]
       }
     ]
   },
@@ -284,52 +645,121 @@
     "title": "6-Axis IMU Accelerometer + Gyroscope HAR Net (Wearable HAR)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification", "head.anomaly_score"],
-    "modelTypes": ["wearable_har", "imu_har"],
-    "architectures": ["IMUHARMotionModel", "WearableHARNet"],
-    "tensorPatterns": ["imu_conv", "gyro_proj", "accel_proj"],
-    "pipelineTags": ["audio-classification"],
-    "repoKeywords": ["har", "imu", "accelerometer", "fall-detection"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.anomaly_score"
+    ],
+    "modelTypes": [
+      "wearable_har",
+      "imu_har"
+    ],
+    "architectures": [
+      "IMUHARMotionModel",
+      "WearableHARNet"
+    ],
+    "tensorPatterns": [
+      "imu_conv",
+      "gyro_proj",
+      "accel_proj"
+    ],
+    "pipelineTags": [
+      "audio-classification"
+    ],
+    "repoKeywords": [
+      "har",
+      "imu",
+      "accelerometer",
+      "fall-detection"
+    ],
     "stages": [
       {
         "id": "har_in",
-        "label": "Tri-Axial Gravity/Linear Accel + Gyro Angular Velocity Stem",
-        "badge": "ACCEL + GYRO IMU",
+        "label": "Sliding Wearable Triaxial Accel + Gyroscope IMU Segment Stem",
+        "badge": "IMU TRI-AXIAL STEM",
+        "opKind": "spectral",
+        "componentKind": "audio_frontend",
+        "shapeExpr": "[B, 6_or_9, T_win]",
+        "formula": "X_0 = GravityHighPass_Normalize([Acc_xyz, Gyro_xyz, Mag_xyz])",
+        "summary": "Separates gravity DC tilt orientation from high-frequency dynamic body acceleration across 50-100Hz smartwatch/phone IMUs.",
+        "subModules": [
+          "Acc + Gyro Axis Pack",
+          "Gravity Filter Split",
+          "Sliding Window Norm"
+        ],
+        "tensorPatterns": [
+          "conv1"
+        ],
+        "previewKind": "causal"
+      },
+      {
+        "id": "har_conv",
+        "label": "Local Kinematic Motif 1D CNN / Depthwise Temporal Stem",
+        "badge": "KINEMATIC MOTIF CNN",
         "opKind": "conv",
-        "shapeExpr": "[B, 6_or_9_axes, T_win]",
-        "formula": "Z_0 = Conv1d(Concat(Acc_xyz, Gyro_xyz, ||Acc||_2))",
-        "summary": "Preserves rotational-magnitude invariants alongside continuous gravitational orientation cues from wrist/pocket inertial sensors.",
-        "subModules": ["Magnitude + Orientation Axis Stem", "Ultra-Low-Power 1D Conv Embed"],
-        "tensorPatterns": ["imu_conv", "conv1"],
-        "previewKind": "embed"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, D, T/4]",
+        "formula": "F_kin = Conv1d_ReLU_Pool(X_0) [Stride frequency capture]",
+        "summary": "Detects cyclic footfalls, arm swings, sit-to-stand acceleration peaks, and rotational wrist turns.",
+        "subModules": [
+          "Axis Cross-Channel Conv",
+          "Stride Gait Period",
+          "Local Motif Features"
+        ],
+        "tensorPatterns": [
+          "conv_blocks"
+        ],
+        "previewKind": "causal",
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "har_in"
+        ]
       },
       {
         "id": "har_enc",
-        "label": "Multi-Kernel Temporal Conv + Squeeze-Excitation Self-Attention",
-        "badge": "LIGHT IMU BACKBONE",
-        "opKind": "conv",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B, N_subwin, D]",
-        "formula": "H = SE_Conv1d_or_LightAttn(Z_0)  (sub-mW MCU deployable)",
-        "summary": "Distinguishes repetitive locomotion gaits (walking, stairs, cycling) from sudden transient events (impacts, falls).",
-        "subModules": ["SE-Channel Reweighted Temporal Convs", "Compact Axis Self-Attention"],
-        "tensorPatterns": ["blocks", "se_block"],
-        "previewKind": "sliding_window",
-        "edgesFrom": ["har_in"]
+        "label": "Sensor-Channel Attention & Recurrent Temporal Context Stack",
+        "badge": "IMU ATTN + STATE",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, D]",
+        "formula": "z_har = AttnPool(Transformer_or_BiLSTM(F_kin))",
+        "summary": "Fuses multi-axis periodicity and wearable orientation invariance across 2-5 second motion windows.",
+        "subModules": [
+          "Temporal Motif Attn",
+          "Orientation Robustness",
+          "Activity Summary Pool"
+        ],
+        "tensorPatterns": [
+          "transformer",
+          "lstm"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "har_conv"
+        ]
       },
       {
         "id": "har_head",
-        "label": "Real-Time Activity State & Fall-Detection Head",
-        "badge": "ACTIVITY + FALL",
+        "label": "Human Activity Classification, Step Count & Fall Detection Head",
+        "badge": "ACTIVITY / FALL HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, K_activities]",
-        "formula": "logits = Linear(GAP(H_L))",
-        "summary": "Classifies continuous physical activities and triggers low-latency fall-detection alerts on wearables.",
-        "subModules": ["Global Temporal AvgPool + Linear Head"],
-        "tensorPatterns": ["classifier", "fc"],
-        "previewKind": "head",
-        "edgesFrom": ["har_enc"]
+        "formula": "p_act = Softmax(Linear(z_har)) [Walk, Run, Stairs, Sit, Fall]",
+        "summary": "Classifies everyday locomotion, workout reps, and high-sensitivity emergency elderly fall triggers on ultra-low-power MCUs.",
+        "subModules": [
+          "Activity Class Logits",
+          "High-Recall Fall Alert",
+          "TinyML MCU Ready"
+        ],
+        "tensorPatterns": [
+          "fc",
+          "classifier"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "har_enc"
+        ]
       }
     ]
   }

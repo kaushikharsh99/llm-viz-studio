@@ -5,52 +5,100 @@
     "title": "Feature-Token Column Transformer (FT-Transformer / TabTransformer / SAINT)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification", "head.anomaly_score"],
-    "modelTypes": ["ft_transformer", "tabtransformer", "saint"],
-    "architectures": ["FTTransformerModel", "TabTransformerModel", "SAINTModel"],
-    "tensorPatterns": ["feature_tokenizer", "num_tokenizer", "cat_tokenizer", "cls_token"],
-    "pipelineTags": ["tabular-classification", "tabular-regression"],
-    "repoKeywords": ["ft-transformer", "tabtransformer", "saint"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.anomaly_score"
+    ],
+    "modelTypes": [
+      "ft_transformer",
+      "tabtransformer",
+      "saint"
+    ],
+    "architectures": [
+      "FTTransformerModel",
+      "TabTransformerModel",
+      "SAINTModel"
+    ],
+    "tensorPatterns": [
+      "feature_tokenizer",
+      "num_tokenizer",
+      "cat_tokenizer",
+      "cls_token"
+    ],
+    "pipelineTags": [
+      "tabular-classification",
+      "tabular-regression"
+    ],
+    "repoKeywords": [
+      "ft-transformer",
+      "tabtransformer",
+      "saint"
+    ],
     "stages": [
       {
         "id": "ft_tok",
-        "label": "Numerical & Categorical Column Feature Tokenizer + [CLS]",
-        "badge": "FEATURE TOKENS",
-        "opKind": "embed",
-        "shapeExpr": "[B, 1 + F_num + F_cat, D]",
-        "formula": "T_j = b_j + W_j * x_j (num)  or  E_j[x_j] (cat); Prepend [CLS]",
-        "summary": "Maps every scalar numerical column (via per-feature affine/periodic weights) and categorical column into dense D-dimensional tokens.",
-        "subModules": ["Per-Column Numerical W_j*x+b_j", "Categorical Lookup Tables", "Learnable [CLS] Summary Token"],
-        "tensorPatterns": ["feature_tokenizer", "num_tokenizer", "cat_tokenizer"],
-        "previewKind": "embed"
+        "label": "FeatureTokenizer (W_j * x_j + b_j Numerical + Cat Table) + [CLS]",
+        "badge": "COLUMN TOKENIZER",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, N_cols+1, D]",
+        "formula": "T_0 = [CLS ; Linear_num(x_num) ; Emb_cat(x_cat)] [Every column -> D vector]",
+        "summary": "Turns heterogeneous scalar numbers and categorical columns into uniform D-dimensional tokens prepended by [CLS].",
+        "subModules": [
+          "Periodic / Linear Num Proj",
+          "Categorical Lookup",
+          "[CLS] Summary Slot"
+        ],
+        "tensorPatterns": [
+          "feature_tokenizer"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "ft_attn",
-        "label": "Column-Interaction Pre-Norm Transformer (+ Row SAINT Attn)",
-        "badge": "COLUMN ATTN",
+        "label": "Pre-Norm Feature-Interaction Transformer Stack (FT-Transformer / SAINT)",
+        "badge": "FEATURE INTERACT",
         "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B, 1 + F_cols, D]",
-        "formula": "H_{l+1} = ReGLU_FFN(LN(H_l + MHSA_cols(LN(H_l))))",
-        "summary": "Computes higher-order multiplicative feature interactions across columns (and across batch rows in SAINT Intersample Attention).",
-        "subModules": ["Feature-Wise Multi-Head Self-Attn", "Optional Intersample Row Attention", "ReGLU / GEGLU Feed-Forward"],
-        "tensorPatterns": ["transformer\\.blocks", "attention", "ffn"],
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_cols+1, D]",
+        "formula": "H = Transformer_L(T_0) [Self-Attn across feature columns + GEGLU FFN]",
+        "summary": "Discovers higher-order nonlinear cross-column interactions dynamically via multi-head self-attention.",
+        "subModules": [
+          "Cross-Column MHSA",
+          "GEGLU Tabular FFN",
+          "Optional Row Mix (SAINT)"
+        ],
+        "tensorPatterns": [
+          "transformer.blocks"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["ft_tok"]
+        "repeatCountKey": "n_blocks",
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "ft_tok"
+        ]
       },
       {
         "id": "ft_head",
-        "label": "[CLS] Tabular Prediction MLP Head",
-        "badge": "[CLS] HEAD",
+        "label": "Calibrated Tabular [CLS] ReLU + LayerNorm Prediction Head",
+        "badge": "CLS TABULAR HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, K_classes or 1]",
-        "formula": "y_hat = Linear(ReLU(LN(H_L[:, 0])))",
-        "summary": "Extracts the global [CLS] interaction representation into classification logits or regression targets.",
-        "subModules": ["[CLS] Slice + Final LayerNorm", "Linear Target Head"],
-        "tensorPatterns": ["head\\.linear", "classifier"],
-        "previewKind": "head",
-        "edgesFrom": ["ft_attn"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_or_1]",
+        "formula": "y_hat = Linear(ReLU(LayerNorm(H[:, 0])))",
+        "summary": "Extracts the aggregated [CLS] row representation for classification, regression, or calibrated risk scoring.",
+        "subModules": [
+          "[CLS] LayerNorm Pool",
+          "ReLU Calibration Proj",
+          "Target Prediction"
+        ],
+        "tensorPatterns": [
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "ft_attn"
+        ]
       }
     ]
   },
@@ -60,54 +108,131 @@
     "title": "In-Context Prior-Fitted Tabular Network (TabPFN / TabPFN-v2 / TabICL)",
     "priority": "P4",
     "status": "supported",
-    "compatibilityAliases": ["science.tabular_icl_pfn"],
-    "taskHeads": ["head.sequence_classification"],
-    "modelTypes": ["tabpfn", "tabpfn_v2", "tabicl"],
-    "architectures": ["TabPFNModel", "TabICLModel"],
-    "configKeys": ["num_features", "max_num_classes", "n_cat_features", "n_num_features"],
-    "tensorPatterns": ["y_encoder", "transformer_encoder", "decoder_dict"],
-    "pipelineTags": ["tabular-classification", "tabular-regression"],
-    "repoKeywords": ["tabpfn", "tabicl"],
+    "compatibilityAliases": [
+      "science.tabular_icl_pfn"
+    ],
+    "taskHeads": [
+      "head.sequence_classification"
+    ],
+    "modelTypes": [
+      "tabpfn",
+      "tabpfn_v2",
+      "tabicl"
+    ],
+    "architectures": [
+      "TabPFNModel",
+      "TabICLModel"
+    ],
+    "configKeys": [
+      "num_features",
+      "max_num_classes",
+      "n_cat_features",
+      "n_num_features"
+    ],
+    "tensorPatterns": [
+      "y_encoder",
+      "transformer_encoder",
+      "decoder_dict"
+    ],
+    "pipelineTags": [
+      "tabular-classification",
+      "tabular-regression"
+    ],
+    "repoKeywords": [
+      "tabpfn",
+      "tabicl"
+    ],
     "stages": [
       {
         "id": "tab_tok",
-        "label": "Support (X_train, y_train) & Query X_test Table Embedder",
-        "badge": "ICL TABLE STEM",
-        "opKind": "embed",
-        "shapeExpr": "[N_rows, F_cols, D]",
-        "formula": "E_{r,f} = Embed_num(x_{r,f}) + 1_{train}(r) * y_encoder(y_r)",
-        "summary": "Encodes full training context rows paired with labels alongside unlabeled test rows inside a unified 2D table tensor.",
-        "subModules": ["Column Feature Norm & Missing Mask", "Labeled Support y_encoder", "Feature Group Random PosEmbed"],
-        "tensorPatterns": ["encoder", "y_encoder"],
-        "previewKind": "embed"
+        "label": "In-Context Train Support Set (X_tr, y_tr) + Query Table Row Stem",
+        "badge": "IN-CONTEXT TABLE",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B_tables, N_rows, N_cols, D]",
+        "formula": "E = QuantileScale_Normalize([X_train + LabelEmb(y_train) ; X_test])",
+        "summary": "Packs entire tabular datasets\u2014both labeled support rows and unlabeled test queries\u2014into a single 2D prompt tensor.",
+        "subModules": [
+          "Column Permutation Norm",
+          "Support Label Embed",
+          "Query Mask Row"
+        ],
+        "tensorPatterns": [
+          "encoder",
+          "y_encoder"
+        ],
+        "previewKind": "bidirectional"
       },
       {
-        "id": "tab_attn",
-        "label": "Two-Way Feature x Sample In-Context Attention",
-        "badge": "ROW x COL ICL",
+        "id": "tab_col",
+        "label": "Row-Wise Within-Row Feature Attention Layer (Column Mixing)",
+        "badge": "WITHIN-ROW ATTN",
         "opKind": "attention",
-        "repeatCountKey": "num_layers",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_rows, N_cols, D]",
+        "formula": "H_c = FeatureAttn(H; axis=columns)",
+        "summary": "Computes cross-feature interactions independently inside each table row so arbitrary column orders stay permutation-invariant.",
+        "subModules": [
+          "Column Pairwise QKV",
+          "Feature Normalization",
+          "Row Residual"
+        ],
+        "tensorPatterns": [
+          "col_attn"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left",
         "defaultRepeatCount": 12,
-        "shapeExpr": "[N_rows, F_cols, D]",
-        "formula": "H = Attn_rows_ICL(Attn_features(H), mask=train->test)",
-        "summary": "Alternates column-axis interaction attention with row-axis prefix attention where test rows attend to training context in one forward pass (zero SGD).",
-        "subModules": ["Across-Feature Self-Attention", "Train->Test Prefix Row In-Context Attention", "Half-Precision MLP"],
-        "tensorPatterns": ["transformer_encoder", "layers\\.", "self_attn_between_features"],
-        "previewKind": "prefix_bidirectional",
-        "edgesFrom": ["tab_tok"]
+        "edgesFrom": [
+          "tab_tok"
+        ]
+      },
+      {
+        "id": "tab_row",
+        "label": "Asymmetric Support -> Query Cross-Row In-Context Attention (TabPFN)",
+        "badge": "SUPPORT -> QUERY ATTN",
+        "opKind": "cross_attention",
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, N_test, D]",
+        "formula": "H_r = Attention(Q=QueryRows, K_V=LabeledSupportRows)",
+        "summary": "Matches test query rows against support examples via causal support-to-query masks\u2014solving classification/regression in 1 forward pass with ZERO gradient updates.",
+        "subModules": [
+          "Support Key-Value Bank",
+          "Query Cross-Row Lookup",
+          "Bayesian PFN Posterior"
+        ],
+        "tensorPatterns": [
+          "row_attn",
+          "transformer_encoder"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right",
+        "defaultRepeatCount": 12,
+        "edgesFrom": [
+          "tab_col"
+        ]
       },
       {
         "id": "tab_head",
-        "label": "Bayesian Posterior Predictive Bar Distribution Head",
-        "badge": "PFN POSTERIOR",
+        "label": "Zero-Shot Posterior Predictive Distribution (PPD) Classifier Head",
+        "badge": "BAYESIAN PPD HEAD",
         "opKind": "head",
-        "shapeExpr": "[N_test, K_classes / N_buckets]",
-        "formula": "P(y_test | D_train, x_test) = Softmax(DecoderMLP(h_test))",
-        "summary": "Outputs calibrated Bayesian posterior predictive distributions approximating exact SCM inference.",
-        "subModules": ["Query Feature Pool", "Posterior Class / Bar-Bucket Decoder"],
-        "tensorPatterns": ["decoder", "decoder_dict"],
-        "previewKind": "head",
-        "edgesFrom": ["tab_attn"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B_test, C_classes]",
+        "formula": "P(y_test | x_test, D_train) = Softmax(BarDistribution_or_ClsHead(H_r))",
+        "summary": "Outputs approximated Bayesian posterior predictive class logits or piecewise-constant BarDistribution densities immediately.",
+        "subModules": [
+          "Posterior Density Bins",
+          "Softmax Calibration",
+          "Zero-Shot PFN Readout"
+        ],
+        "tensorPatterns": [
+          "decoder"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "tab_row"
+        ]
       }
     ]
   },
@@ -117,52 +242,119 @@
     "title": "Periodic-Embedding Tabular ResNet (TabResNet / MLP-PLR)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification"],
-    "modelTypes": ["tabular_resnet", "mlp_plr"],
-    "architectures": ["TabularResNetModel", "MLPPLRModel"],
-    "tensorPatterns": ["periodic_embeddings", "plr", "blocks\\.0\\.linear"],
-    "pipelineTags": ["tabular-classification", "tabular-regression"],
-    "repoKeywords": ["mlp-plr", "tab-resnet"],
+    "taskHeads": [
+      "head.sequence_classification"
+    ],
+    "modelTypes": [
+      "tabular_resnet",
+      "mlp_plr"
+    ],
+    "architectures": [
+      "TabularResNetModel",
+      "MLPPLRModel"
+    ],
+    "tensorPatterns": [
+      "periodic_embeddings",
+      "plr",
+      "blocks\\.0\\.linear"
+    ],
+    "pipelineTags": [
+      "tabular-classification",
+      "tabular-regression"
+    ],
+    "repoKeywords": [
+      "mlp-plr",
+      "tab-resnet"
+    ],
     "stages": [
       {
         "id": "tr_plr",
-        "label": "Periodic Sin-Cos Linear-ReLU (PLR) Numerical Embeddings",
-        "badge": "PLR FOURIER",
+        "label": "Periodic Random-Fourier / Piecewise-Linear Scalar Encoding (PLR)",
+        "badge": "PLR / RFF STEM",
         "opKind": "embed",
-        "shapeExpr": "[B, F_total * D_emb]",
-        "formula": "PLR(x_j) = ReLU(W_lin * [sin(2*pi*c_j*x_j), cos(2*pi*c_j*x_j)])",
-        "summary": "Maps continuous scalars through learned frequency sinusoids and piecewise linear embeddings removing MLP spectral bias on sharp thresholds.",
-        "subModules": ["Trainable Frequency Sinusoid Basis", "Linear-ReLU PLR Projection", "One-Hot/Cat Concatenation"],
-        "tensorPatterns": ["periodic", "plr", "embeddings"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, N_num, D_plr]",
+        "formula": "PLR(x) = Linear_ReLU([sin(2*pi*c*x), cos(2*pi*c*x)])",
+        "summary": "Transforms brittle 1D numerical scalars into smooth multi-frequency periodic waves (PLR), eliminating spectral bias cleanly for tabular MLPs.",
+        "subModules": [
+          "Multi-Freq Sin/Cos Basis",
+          "Piecewise Linear Quantiles",
+          "Concat Categorical Emb"
+        ],
+        "tensorPatterns": [
+          "num_embeddings",
+          "plr"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "tr_tab",
+        "label": "Feature-Aligned Normalization & Pre-Head Width Projection",
+        "badge": "TABULAR NORM PROJ",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D]",
+        "formula": "H_0 = Linear(Flatten(PLR(x_num), Emb(x_cat)))",
+        "summary": "Flattens enriched numerical + categorical feature vectors into width D with pre-activation stabilization.",
+        "subModules": [
+          "Flatten Rich Features",
+          "Input Linear Mix",
+          "Batch/LayerNorm"
+        ],
+        "tensorPatterns": [
+          "input_layer"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "tr_plr"
+        ]
       },
       {
         "id": "tr_res",
-        "label": "Pre-Norm BatchNorm Residual MLP Blocks",
-        "badge": "TAB RESNET",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
+        "label": "Tabular Residual Block Cascade (BN -> Linear -> ReLU -> Drop -> Linear + Skip)",
+        "badge": "TABRESNET STACK",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, D]",
+        "formula": "H_{l+1} = H_l + Dropout(Linear(ReLU(BatchNorm(Linear(H_l)))))",
+        "summary": "Deepens classical MLPs robustly with residual skip connections, BatchNorm/LayerNorm calibration, and dropout.",
+        "subModules": [
+          "Pre-Norm Linear Block",
+          "Dropout Regularization",
+          "Identity Residual Highway"
+        ],
+        "tensorPatterns": [
+          "blocks"
+        ],
+        "previewKind": "bidirectional",
+        "repeatCountKey": "n_blocks",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, D_hid]",
-        "formula": "h = h + Dropout(Linear(ReLU(Dropout(Linear(BN(h))))))",
-        "summary": "Refines flat concatenated tabular representations with residual BatchNorm-Linear-Dropout-ReLU blocks competitive with GBDTs.",
-        "subModules": ["BatchNorm1d Pre-Activation", "Two-Layer Residual Bottleneck MLP", "Dropout Regularization"],
-        "tensorPatterns": ["blocks\\.", "res_blocks"],
-        "previewKind": "ffn",
-        "edgesFrom": ["tr_plr"]
+        "edgesFrom": [
+          "tr_tab"
+        ]
       },
       {
         "id": "tr_head",
-        "label": "Normalized Linear Prediction Head",
-        "badge": "RESNET HEAD",
+        "label": "Normalized Final Linear Risk / Regression Output Head",
+        "badge": "TABULAR LINEAR OUT",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, K_out]",
-        "formula": "y = Linear(ReLU(BN(h_L)))",
-        "summary": "Maps final residual hidden vector into classification probabilities or scalar predictions.",
-        "subModules": ["Final Norm + ReLU", "Target Linear Head"],
-        "tensorPatterns": ["head", "classifier"],
-        "previewKind": "head",
-        "edgesFrom": ["tr_res"]
+        "formula": "y_hat = Linear(ReLU(Norm(H_L)))",
+        "summary": "Produces fast calibrated binary/multi-class predictions outperforming naive MLPs across Kaggle-style benchmarks.",
+        "subModules": [
+          "Final Norm & Act",
+          "Linear Head",
+          "Calibrated Probability"
+        ],
+        "tensorPatterns": [
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "tr_res"
+        ]
       }
     ]
   },
@@ -172,52 +364,118 @@
     "title": "Sequential Sparsemax Feature Selector (TabNet)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification", "head.anomaly_score"],
-    "modelTypes": ["tabnet"],
-    "architectures": ["TabNetModel", "TabNetForClassifier"],
-    "tensorPatterns": ["attentive_transformer", "feature_transformer", "sparsemax"],
-    "pipelineTags": ["tabular-classification", "tabular-regression"],
-    "repoKeywords": ["tabnet"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.anomaly_score"
+    ],
+    "modelTypes": [
+      "tabnet"
+    ],
+    "architectures": [
+      "TabNetModel",
+      "TabNetForClassifier"
+    ],
+    "tensorPatterns": [
+      "attentive_transformer",
+      "feature_transformer",
+      "sparsemax"
+    ],
+    "pipelineTags": [
+      "tabular-classification",
+      "tabular-regression"
+    ],
+    "repoKeywords": [
+      "tabnet"
+    ],
     "stages": [
       {
         "id": "tn_in",
-        "label": "BatchNorm Column Vector + Initial Prior Scale P_0",
-        "badge": "BN + PRIOR P",
-        "opKind": "embed",
-        "shapeExpr": "[B, F_features]",
-        "formula": "f_0 = BatchNorm(x); Prior P_0 = ones([B, F])",
-        "summary": "Normalizes raw features across batches and initializes uniform feature-utilization priors updated across reasoning steps.",
-        "subModules": ["Raw BatchNorm1d", "Categorical Embed + Prior Vector P_i"],
-        "tensorPatterns": ["initial_bn", "embedder"],
-        "previewKind": "embed"
+        "label": "Batch Ghost Normalization & Initial Split Transformer Stem",
+        "badge": "GHOST NORM + STEM",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_feat]",
+        "formula": "F_0 = GhostBatchNorm(InputFeatures)",
+        "summary": "Applies virtual-batch Ghost BatchNorm across numerical & embedded columns to stabilize multi-step sparse feature selection.",
+        "subModules": [
+          "Numeric Feature Input",
+          "Ghost BatchNorm",
+          "Initial Split Chunk"
+        ],
+        "tensorPatterns": [
+          "initial_splitter"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "tn_mask",
+        "label": "Attentive Transformer + Prior Scales -> Sparsemax Feature Mask M[i]",
+        "badge": "SPARSEMAX SELECTOR",
+        "opKind": "moe",
+        "componentKind": "moe_router",
+        "shapeExpr": "[B, D_feat]",
+        "formula": "M[i] = Sparsemax(P[i-1] * FC_BN(a[i-1])); P[i] = P[i-1] * (gamma - M[i])",
+        "summary": "Generates sparse instance-specific feature masks (exact zeros!) forcing each step to inspect distinct informative columns tracked by prior gamma.",
+        "subModules": [
+          "Prior Complementary Scale",
+          "Sparsemax Zero Sparsity",
+          "Per-Row Mask Visualize"
+        ],
+        "tensorPatterns": [
+          "feat_transformers",
+          "att_transformers"
+        ],
+        "previewKind": "bidirectional",
+        "repeatCountKey": "n_steps",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "tn_in"
+        ]
       },
       {
         "id": "tn_step",
-        "label": "N Decision Steps: Attentive Sparsemax Mask -> Split GLU Transformer",
-        "badge": "SPARSEMAX STEP",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 5,
-        "shapeExpr": "[B, N_d + N_a] per step i",
-        "formula": "M_i = Sparsemax(P_{i-1} * FC(BN(a_{i-1}))); [d_i, a_i] = FeatTrans(M_i * x); P_i = P_{i-1} * (gamma - M_i)",
-        "summary": "Selects sparse subsets of salient columns per instance at each decision step using Sparsemax, passing masked inputs to shared+step-specific GLU blocks.",
-        "subModules": ["Attentive Transformer + Sparsemax Mask", "Shared & Step-Specific GLU Feature Blocks", "Decision Aggregate Sum ReLU(d_i)"],
-        "tensorPatterns": ["attentive_transformer", "feat_transformer", "shared_layers"],
-        "previewKind": "moe",
-        "edgesFrom": ["tn_in"]
+        "label": "Shared + Step-Specific GLU Feature Transformer Decision Step",
+        "badge": "DECISION STEP GLU",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_d + N_a]",
+        "formula": "d_out[i], a[i] = Split(GLU_Blocks(M[i] * x))",
+        "summary": "Processes only masked active columns through shared + step-specific Gated Linear Units, outputting decision vector d_out[i] and next-step cue a[i].",
+        "subModules": [
+          "Shared TabNet GLU",
+          "Step-Specific Decision MLP",
+          "ReLU Contribution Pool"
+        ],
+        "tensorPatterns": [
+          "steps"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "tn_mask"
+        ]
       },
       {
         "id": "tn_head",
-        "label": "Summed Decision Vector Aggregate Classifier",
-        "badge": "DECISION SUM",
+        "label": "Stepwise Aggregated Decision Logits & Feature Attribution Head",
+        "badge": "ATTRIBUTION + HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, K_out]",
-        "formula": "logits = W_final * Sum_{i=1}^N ReLU(d_i)",
-        "summary": "Combines partial outputs across all decision steps directly yielding sparse per-row feature importance attributions.",
-        "subModules": ["Cumulative ReLU Decision Sum", "Final Linear Mapping"],
-        "tensorPatterns": ["final_mapping"],
-        "previewKind": "head",
-        "edgesFrom": ["tn_step"]
+        "formula": "y_hat = Linear(Sum_{i=1..N} ReLU(d_out[i])); MaskAgg = Sum_i eta_i M[i]",
+        "summary": "Outputs accurate predictions alongside exact row-level feature importance heatmaps verifying which columns drove each decision.",
+        "subModules": [
+          "Decision Step Sum",
+          "Global + Row Attributions",
+          "Sparse Tabular Pred"
+        ],
+        "tensorPatterns": [
+          "final_mapping"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "tn_step"
+        ]
       }
     ]
   },
@@ -227,68 +485,125 @@
     "title": "Higher-Order Factorization Machine + Deep MLP (DeepFM / xDeepFM / AutoInt)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.cross_encoder_score"],
-    "modelTypes": ["deepfm", "xdeepfm", "autoint"],
-    "architectures": ["DeepFMModel", "XDeepFMModel", "AutoIntModel"],
-    "tensorPatterns": ["fm_1st", "cin_layer", "dnn"],
-    "pipelineTags": ["tabular-classification"],
-    "repoKeywords": ["deepfm", "xdeepfm", "autoint"],
+    "taskHeads": [
+      "head.cross_encoder_score"
+    ],
+    "modelTypes": [
+      "deepfm",
+      "xdeepfm",
+      "autoint"
+    ],
+    "architectures": [
+      "DeepFMModel",
+      "XDeepFMModel",
+      "AutoIntModel"
+    ],
+    "tensorPatterns": [
+      "fm_1st",
+      "cin_layer",
+      "dnn"
+    ],
+    "pipelineTags": [
+      "tabular-classification"
+    ],
+    "repoKeywords": [
+      "deepfm",
+      "xdeepfm",
+      "autoint"
+    ],
     "stages": [
       {
         "id": "dfm_emb",
-        "label": "Shared Sparse Field Embedding Table (1st + 2nd Order)",
-        "badge": "FIELD EMBEDS",
+        "label": "Multi-Field Sparse Categorical + Binned Feature Embedding Table",
+        "badge": "FIELD EMBED TABLE",
         "opKind": "embed",
-        "shapeExpr": "[B, F_fields, K_dim]",
-        "formula": "V = [v_1, v_2, ..., v_F] shared between FM & Deep",
-        "summary": "Maps multi-field sparse categorical IDs and dense features into shared latent field vectors without duplicated lookup tables.",
-        "subModules": ["1st-Order Linear Weights", "Shared Sparse Field Embeddings"],
-        "tensorPatterns": ["embedding_dict", "first_order"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, M_fields, D_emb]",
+        "formula": "E = Lookup_Field(x_sparse) [Each feature field gets same k-dim vector]",
+        "summary": "Maps sparse high-cardinality one-hot IDs (user_id, zip, merchant) and numeric buckets into identical k-dimensional vectors.",
+        "subModules": [
+          "Sparse ID Hashing",
+          "Dense Field Projection",
+          "Shared Linear Logit W_1*x"
+        ],
+        "tensorPatterns": [
+          "embedding",
+          "first_order"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "dfm_fm",
-        "label": "Pairwise FM / Compressed Interaction Network (CIN) Branch",
-        "badge": "FM / CIN CROSS",
+        "label": "Explicit Order-2 Factorization Machine / CIN Inner-Product Branch",
+        "badge": "O(NK) FM / CIN CROSS",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, D_cross]",
+        "formula": "y_FM = 0.5 * sum_{f=1..k} [(sum_i e_{i,f})^2 - sum_i e_{i,f}^2] [O(Mk) exact pairs!]",
+        "summary": "Evaluates ALL pairwise cross-feature dot products in linear time via algebraic square-of-sums identity (or CIN / Multi-Head AutoInt).",
+        "subModules": [
+          "Exact O(Mk) Pairwise Dot",
+          "CIN / AutoInt Interaction",
+          "Order-1 Linear Add"
+        ],
+        "tensorPatterns": [
+          "fm",
+          "cin",
+          "autoint"
+        ],
+        "previewKind": "bidirectional",
         "column": "left",
-        "opKind": "projector",
-        "shapeExpr": "[B, 1 + D_cin]",
-        "formula": "y_FM = <w, x> + 1/2 * Sum((Sum_i v_{i,f})^2 - Sum_i v_{i,f}^2)",
-        "summary": "Explicitly computes O(FK) bounded-degree pairwise or vector-wise CIN Hadamard interactions across all column combinations.",
-        "subModules": ["Exact 2nd-Order FM Dot Product", "Vector-Wise CIN Outer Conv (xDeepFM) / MHSA (AutoInt)"],
-        "tensorPatterns": ["fm", "cin", "int_layers"],
-        "previewKind": "ffn",
-        "edgesFrom": ["dfm_emb"]
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "dfm_emb"
+        ]
       },
       {
         "id": "dfm_dnn",
-        "label": "Parallel Deep Dense Interaction MLP Branch",
-        "badge": "DEEP DNN",
-        "column": "right",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 3,
+        "label": "Implicit Higher-Order Deep MLP Branch (Shared Embeddings)",
+        "badge": "DEEP MLP BRANCH",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
         "shapeExpr": "[B, D_dnn]",
-        "formula": "y_DNN = ReLU_BN_MLP(Flatten([v_1 || ... || v_F]))",
-        "summary": "Learns implicit high-order nonlinear feature interactions in parallel from concatenated field embeddings.",
-        "subModules": ["Concatenated Field Input", "Multi-Layer Dense ReLU+BN"],
-        "tensorPatterns": ["dnn", "mlp"],
-        "previewKind": "ffn",
-        "edgesFrom": ["dfm_emb"]
+        "formula": "h_DNN = MLP_BN_ReLU(Flatten(E)) [Reuses exact same embeddings E]",
+        "summary": "Captures complex higher-order 3-way, 4-way non-linear patterns using shared feature embeddings with zero feature-engineering labor.",
+        "subModules": [
+          "Shared Embed Flatten",
+          "BN + ReLU + Dropout",
+          "Higher-Order Deep Mix"
+        ],
+        "tensorPatterns": [
+          "dnn"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right",
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "dfm_emb"
+        ]
       },
       {
         "id": "dfm_out",
-        "label": "Additive Wide+FM+Deep CTR Sigmoid Fusion",
-        "badge": "CTR SIGMOID",
-        "column": "center",
+        "label": "Combined Order-1 + Pairwise-FM + Deep Logit Head",
+        "badge": "WIDE + FM + DEEP",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, 1]",
-        "formula": "y_hat = sigmoid(y_linear + y_FM_or_CIN + W_dnn * y_DNN)",
-        "summary": "Sums linear 1st-order weights, explicit cross features, and implicit DNN logits into calibrated CTR probability.",
-        "subModules": ["Joint Logit Sum", "Sigmoid Output"],
-        "tensorPatterns": ["linear", "out"],
-        "previewKind": "head",
-        "edgesFrom": ["dfm_fm", "dfm_dnn"]
+        "formula": "P(click) = sigmoid(w^T x + y_FM + w_dnn^T h_DNN)",
+        "summary": "Sums memorization (linear + explicit pairwise crosses) cleanly with deep generalization for high-throughput CTR & tabular scoring.",
+        "subModules": [
+          "Wide + Cross Sum",
+          "Deep Logit Calibration",
+          "Calibrated CTR Sigmoid"
+        ],
+        "tensorPatterns": [
+          "linear_head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "dfm_fm",
+          "dfm_dnn"
+        ]
       }
     ]
   },
@@ -298,52 +613,119 @@
     "title": "Neural Oblivious Decision Ensembles (NODE)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.sequence_classification"],
-    "modelTypes": ["node_tabular"],
-    "architectures": ["NODEModel"],
-    "tensorPatterns": ["feature_selection_logits", "entmax", "response"],
-    "pipelineTags": ["tabular-classification", "tabular-regression"],
-    "repoKeywords": ["node-tabular", "oblivious-tree"],
+    "taskHeads": [
+      "head.sequence_classification"
+    ],
+    "modelTypes": [
+      "node_tabular"
+    ],
+    "architectures": [
+      "NODEModel"
+    ],
+    "tensorPatterns": [
+      "feature_selection_logits",
+      "entmax",
+      "response"
+    ],
+    "pipelineTags": [
+      "tabular-classification",
+      "tabular-regression"
+    ],
+    "repoKeywords": [
+      "node-tabular",
+      "oblivious-tree"
+    ],
     "stages": [
       {
         "id": "node_in",
-        "label": "Data-Aware Initialized Threshold & Column Space",
-        "badge": "DATA-INIT TREE",
-        "opKind": "embed",
-        "shapeExpr": "[B, F_features]",
-        "formula": "c_{t,d} = Entmax_alpha(F_{t,d}) (soft sparse feature selector)",
-        "summary": "Learns differentiable Entmax column-selection distributions per oblivious split level across ensembles of trees.",
-        "subModules": ["Entmax Feature Weight Selectors", "Quantile Threshold & Scale Init"],
-        "tensorPatterns": ["feature_selection_logits", "thresholds"],
-        "previewKind": "embed"
+        "label": "Dense Numerical + Normalized Tabular Feature Vector Stem",
+        "badge": "TABULAR INPUT NORM",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_feat]",
+        "formula": "x_norm = QuantileTransform(x_raw) [Prepped for soft split margin]",
+        "summary": "Prepares continuous columns with robust quantile scaling so smooth split thresholds span sharp boundaries reliably.",
+        "subModules": [
+          "Quantile Input Norm",
+          "Learned Feat Scale",
+          "Feature Selection Prep"
+        ],
+        "tensorPatterns": [
+          "input_norm"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "node_trees",
-        "label": "Multi-Layer Dense-Connected Oblivious Soft Tree Ensembles",
-        "badge": "OBLIVIOUS TREES",
-        "opKind": "moe",
+        "label": "Differentiable Entmax Oblivious Decision Tree Layer Stack (NODE)",
+        "badge": "OBLIVIOUS TREE ENSEMBLE",
+        "opKind": "tree",
+        "componentKind": "tabular_tree",
+        "shapeExpr": "[B, N_trees, 2^D_depth]",
+        "formula": "c_d(x) = Entmax15([ (f_{j,d}(x) - b_{j,d}) / tau_{j,d}, 0 ]) -> OuterTensorProd_{d=1..D}",
+        "summary": "Replaces hard step comparisons with smooth Entmax15 soft choice weights across shared level splits (oblivious trees), backpropagating gradients end-to-end.",
+        "subModules": [
+          "Entmax15 Soft Splits",
+          "Learned Choice Feature f_j",
+          "Oblivious Kronecker Tree"
+        ],
+        "tensorPatterns": [
+          "layer",
+          "feature_selection_logits",
+          "feature_thresholds",
+          "log_temperatures"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, N_trees, 2^depth]",
-        "formula": "Choice_{i} = Entmax([f_i(x); 1-f_i(x)]); LeafTensor = OuterProduct_{d=1..depth}(Choice_d)",
-        "summary": "Evaluates depth-uniform oblivious soft routing trees per layer using GPU-friendly tensor outer products and DenseNet layer concatenation.",
-        "subModules": ["Oblivious Level Split Decisions", "Kronecker / Outer Leaf Routing Weights", "DenseNet Multi-Layer Skip Concat"],
-        "tensorPatterns": ["layers\\.", "response", "bin_responses"],
-        "previewKind": "moe",
-        "edgesFrom": ["node_in"]
+        "edgesFrom": [
+          "node_in"
+        ]
+      },
+      {
+        "id": "node_dense",
+        "label": "DenseNet Multi-Layer Tree Concatenation Highway",
+        "badge": "DENSENET TREE CAT",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, L_layers * D_tree]",
+        "formula": "H_{l+1} = Concat(H_l, TreeResponses_l(H_l))",
+        "summary": "Passes raw features alongside earlier tree layer leaf vectors straight into subsequent differentiable oblivious forest blocks.",
+        "subModules": [
+          "Hierarchical Tree Stack",
+          "Dense Skip Concat",
+          "Multi-Tree Reweighting"
+        ],
+        "tensorPatterns": [
+          "dense_block"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "node_trees"
+        ]
       },
       {
         "id": "node_out",
-        "label": "Weighted Ensemble Leaf Response Average",
-        "badge": "ENSEMBLE AVG",
+        "label": "Leaf Response Tensor Readout & Multi-Tree Averaging Head",
+        "badge": "LEAF ENSEMBLE OUT",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, K_out]",
-        "formula": "y_hat = Mean_{trees}(Sum_{leaves} P_leaf(x) * R_leaf)",
-        "summary": "Sums weighted leaf responses across stacked oblivious ensembles cleanly end-to-end with backpropagation.",
-        "subModules": ["Leaf Response Tensor Sum", "Multi-Layer Mean Ensemble Output"],
-        "tensorPatterns": ["head"],
-        "previewKind": "head",
-        "edgesFrom": ["node_trees"]
+        "formula": "y_hat = Mean_{trees, layers}(Sum_{leaf} Weight(leaf | x) * Response_{leaf})",
+        "summary": "Averages expected response weights across all differentiable oblivious trees for tabular accuracy matching GBDTs with neural differentiability.",
+        "subModules": [
+          "Expected Leaf Sum",
+          "Layer Mean Ensemble",
+          "End-to-End Neural GBDT"
+        ],
+        "tensorPatterns": [
+          "response_weights"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "node_dense"
+        ]
       }
     ]
   },
@@ -353,52 +735,119 @@
     "title": "Self-Supervised Masked / Contrastive Tabular Pretrainer (VIME / SCARF)",
     "priority": "P4",
     "status": "supported",
-    "trainingObjectives": ["objective.masked_reconstruction", "objective.contrastive_alignment"],
-    "modelTypes": ["vime", "scarf"],
-    "architectures": ["VIMEModel", "SCARFModel"],
-    "tensorPatterns": ["mask_estimator", "feature_estimator", "corruptor"],
-    "pipelineTags": ["tabular-classification"],
-    "repoKeywords": ["vime", "scarf", "tabular-ssl"],
+    "trainingObjectives": [
+      "objective.masked_reconstruction",
+      "objective.contrastive_alignment"
+    ],
+    "modelTypes": [
+      "vime",
+      "scarf"
+    ],
+    "architectures": [
+      "VIMEModel",
+      "SCARFModel"
+    ],
+    "tensorPatterns": [
+      "mask_estimator",
+      "feature_estimator",
+      "corruptor"
+    ],
+    "pipelineTags": [
+      "tabular-classification"
+    ],
+    "repoKeywords": [
+      "vime",
+      "scarf",
+      "tabular-ssl"
+    ],
     "stages": [
       {
         "id": "tssl_corrupt",
-        "label": "Empirical Marginal Column Resampling & Mask Generator",
-        "badge": "CELL CORRUPT",
+        "label": "Marginal Value Swap Corruption + Binary Mask Generator (VIME/SCARF)",
+        "badge": "SWAP / MASK CORRUPT",
         "opKind": "embed",
-        "shapeExpr": "[B, F_features] + Mask M",
-        "formula": "x_tilde = (1 - M) * x + M * x_bar (empirical marginal resample)",
-        "summary": "Corrupts random column subsets per sample by resampling realistic column values from empirical dataset marginals.",
-        "subModules": ["Bernoulli Mask Matrix M", "Empirical Column Value Sampler"],
-        "tensorPatterns": ["corruptor"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, D_feat], [B, D_feat]",
+        "formula": "x_tilde, m = MarginalColumnSwap(x, p_mask) [Replaces cell from empirical col dist]",
+        "summary": "Generates realistic corrupted tabular rows by resampling masked columns from each feature empirical marginal distribution rather than invalid zeros.",
+        "subModules": [
+          "Random Column Mask m",
+          "Empirical Marginal Draw",
+          "Anchor vs Corrupt View"
+        ],
+        "tensorPatterns": [
+          "mask_gen"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "tssl_enc",
-        "label": "Shared Self-Supervised Tabular Representation Encoder",
-        "badge": "TAB SSL ENC",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
+        "label": "Shared Pretrained Tabular Encoder Backbone (MLP / FT-Trans)",
+        "badge": "TABULAR SSL ENC",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_enc]",
+        "formula": "h_clean, h_corr = Encoder(x), Encoder(x_tilde)",
+        "summary": "Maps both clean rows and corrupted rows into a shared representation space encoding cross-column domain invariants.",
+        "subModules": [
+          "Shared Feature Stem",
+          "Column Interaction Mix",
+          "Projection Projector"
+        ],
+        "tensorPatterns": [
+          "encoder"
+        ],
+        "previewKind": "bidirectional",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, D_repr]",
-        "formula": "z = EncoderMLP(x_tilde)",
-        "summary": "Extracts noise-invariant row representations capturing cross-column constraints for semi-supervised fine-tuning.",
-        "subModules": ["Dense LayerNorm / BatchNorm Encoder", "Nonlinear Representation Projection"],
-        "tensorPatterns": ["encoder"],
-        "previewKind": "ffn",
-        "edgesFrom": ["tssl_corrupt"]
+        "edgesFrom": [
+          "tssl_corrupt"
+        ]
+      },
+      {
+        "id": "tssl_proj",
+        "label": "L2 Projection Head for Contrastive SimCLR / SCARF View Alignment",
+        "badge": "CONTRASTIVE PROJ",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, D_proj]",
+        "formula": "z_1, z_2 = L2Norm(ProjMLP(h_clean)), L2Norm(ProjMLP(h_corr))",
+        "summary": "Aligns representations of identical rows before and after feature corruption via InfoNCE contrastive similarity.",
+        "subModules": [
+          "Non-Linear Proj Head",
+          "InfoNCE Positive Pair",
+          "Invariant Manifold"
+        ],
+        "tensorPatterns": [
+          "pretraining_head"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "tssl_enc"
+        ]
       },
       {
         "id": "tssl_dual",
-        "label": "Dual Mask Estimator + Feature/Contrastive Head",
-        "badge": "MASK + RECON/CL",
+        "label": "Dual Mask-Vector + Feature-Impute + Fine-Tune Task Head",
+        "badge": "MASK + RECON HEAD",
         "opKind": "head",
-        "shapeExpr": "M_hat [B,F] + x_hat [B,F] / InfoNCE",
-        "formula": "L = BCE(M, M_hat(z)) + alpha * MSE(x, x_hat(z))  (or NT-Xent(z, z'))",
-        "summary": "Predicts BOTH which columns were corrupted (mask vector) and original feature values (VIME) or pulls clean/corrupted views together (SCARF).",
-        "subModules": ["Binary Corruption Mask Head", "Feature Vector / Contrastive Projection"],
-        "tensorPatterns": ["mask_estimator", "feature_estimator", "pretraining_head"],
-        "previewKind": "head",
-        "edgesFrom": ["tssl_enc"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, 2*D_feat]",
+        "formula": "m_hat = MaskHead(h_corr); x_hat = FeatureHead(h_corr) [or FineTuneCls(h_clean)]",
+        "summary": "Pretrains on massive unlabeled tables by predicting which columns were swapped and their true values before fine-tuning with tiny label budgets.",
+        "subModules": [
+          "Corrupted Column Detector",
+          "Marginal Value Impute",
+          "Few-Label Downstream"
+        ],
+        "tensorPatterns": [
+          "mask_estimator",
+          "feature_estimator"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "tssl_proj"
+        ]
       }
     ]
   },
@@ -408,52 +857,125 @@
     "title": "Mixed-Type Tabular Data Generator (CTGAN / TVAE / TabDDPM)",
     "priority": "P4",
     "status": "supported",
-    "generativeParadigms": ["generative.gan", "generative.vae", "generative.diffusion_score"],
-    "modelTypes": ["ctgan", "tvae", "tabddpm"],
-    "architectures": ["CTGANModel", "TVAEModel", "TabDDPMModel"],
-    "tensorPatterns": ["vgm_transform", "generator", "discriminator", "cat_diffusion"],
-    "pipelineTags": ["tabular-regression"],
-    "repoKeywords": ["ctgan", "tvae", "tabddpm", "synthetic-data"],
+    "generativeParadigms": [
+      "generative.gan",
+      "generative.vae",
+      "generative.diffusion_score"
+    ],
+    "modelTypes": [
+      "ctgan",
+      "tvae",
+      "tabddpm"
+    ],
+    "architectures": [
+      "CTGANModel",
+      "TVAEModel",
+      "TabDDPMModel"
+    ],
+    "tensorPatterns": [
+      "vgm_transform",
+      "generator",
+      "discriminator",
+      "cat_diffusion"
+    ],
+    "pipelineTags": [
+      "tabular-regression"
+    ],
+    "repoKeywords": [
+      "ctgan",
+      "tvae",
+      "tabddpm",
+      "synthetic-data"
+    ],
     "stages": [
       {
         "id": "tsyn_vgm",
-        "label": "Mode-Specific Gaussian Mixture Continuous + One-Hot Stem",
-        "badge": "VGM MODE NORM",
+        "label": "Mode-Specific Variational Gaussian Mixture + Conditional Mask Vector",
+        "badge": "VGM COLUMN NORM",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_enc_cols]",
+        "formula": "alpha_i, beta_i = ModeSpecificVGM(x_num) + OneHot(x_cat) + CondVec",
+        "summary": "Represents skewed multimodal continuous columns cleanly using Gaussian Mixture mode assignments beta_i + within-mode normalized offsets alpha_i.",
+        "subModules": [
+          "VGM Multi-Mode Scalar",
+          "Gumbel Discrete Categories",
+          "Training-by-Sampling Cond"
+        ],
+        "tensorPatterns": [
+          "transformer",
+          "cond_generator"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "tsyn_time",
+        "label": "Conditional Diffusion Schedule (TabDDPM) or Generator Z Latent",
+        "badge": "SYNTH TIME / NOISE",
         "opKind": "embed",
-        "shapeExpr": "[B, Sum(m_i + 1) + K_cat]",
-        "formula": "alpha_c = VGM_mode(x_c) (one-hot mode + scalar offset beta_c)",
-        "summary": "Converts multi-modal non-Gaussian numerical columns into Variational Gaussian Mixture mode indicators plus local offsets + conditional training mask.",
-        "subModules": ["Variational GMM Numerical Encoder", "Log-Frequency Category Sampler", "Conditional Column Vector"],
-        "tensorPatterns": ["transformer", "cond_emb"],
-        "previewKind": "embed"
+        "componentKind": "timestep_schedule",
+        "shapeExpr": "[B, D_z]",
+        "formula": "z_or_t = Concat(NoiseZ, CondVec) [or Multinomial+Gaussian Diffusion t]",
+        "summary": "Pairs noise prior vectors or joint Gaussian-numerical + Multinomial-categorical diffusion steps with conditional column constraints.",
+        "subModules": [
+          "Gaussian Noise (Num)",
+          "Multinomial Prob (Cat)",
+          "Target Column Cond"
+        ],
+        "tensorPatterns": [
+          "time_embed"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right"
       },
       {
         "id": "tsyn_gen",
-        "label": "Hybrid Continuous-Gaussian & Multinomial Diffusion / WGAN Backbone",
-        "badge": "MIXED DIFF / GAN",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B, D_synth]",
-        "formula": "(eps_num, logits_cat) = ResMLP(Concat(x_t^num, x_t^cat, t))",
-        "summary": "Co-synthesizes continuous scalars via Gaussian diffusion (or WGAN-GP PacGAN critic) jointly with discrete categories via multinomial diffusion.",
-        "subModules": ["Residual Conditional Generator / Denoiser", "Separate Continuous & Categorical Noise Heads", "PacGAN Critic / VAE Bottleneck"],
-        "tensorPatterns": ["generator", "discriminator", "mlp"],
-        "previewKind": "moe",
-        "edgesFrom": ["tsyn_vgm"]
+        "label": "Hybrid Conditional TabDDPM Denoiser / CTGAN Residual Generator",
+        "badge": "TABULAR SYNTH NET",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, D_h]",
+        "formula": "H = ResMLP_Cond([x_t_num, log_p_cat], t_emb, cond_vec)",
+        "summary": "Synthesizes joint tabular correlations satisfying rare categorical combinations and exact multimodal numerical distributions.",
+        "subModules": [
+          "ResMLP / SiLU Synth",
+          "Conditional Concat",
+          "Critic / PacGAN Stability"
+        ],
+        "tensorPatterns": [
+          "mlp",
+          "generator",
+          "denoise_fn"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left",
+        "defaultRepeatCount": 6,
+        "edgesFrom": [
+          "tsyn_vgm",
+          "tsyn_time"
+        ]
       },
       {
         "id": "tsyn_inv",
-        "label": "Inverse Mode Reconstruction & Synthetic Table Post-Proc",
-        "badge": "INVERSE VGM",
+        "label": "Inverse VGM Transform -> Privacy-Preserving Synthetic CSV Output",
+        "badge": "SYNTHETIC TABLE OUT",
         "opKind": "head",
-        "shapeExpr": "[B_rows, F_cols] valid mixed table",
-        "formula": "x_num = mu_k + 4*sigma_k*tanh(beta_hat); cat = Argmax/GumbelSoftmax",
-        "summary": "Decodes mixed numerical/categorical synthetic tensors back into realistic privacy-preserving tabular columns.",
-        "subModules": ["Gumbel-Softmax Categorical Sampler", "Inverse GMM Scaling"],
-        "tensorPatterns": ["output", "inverse"],
-        "previewKind": "head",
-        "edgesFrom": ["tsyn_gen"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B_synth, N_cols]",
+        "formula": "x_synth_num = mu_k + 4*sigma_k * alpha_hat; x_synth_cat = GumbelArgmax(p_cat)",
+        "summary": "Inverts Gaussian mixture modes and categorical probabilities cleanly back into realistic synthetic CSV rows.",
+        "subModules": [
+          "Mode-Selected Denorm",
+          "Categorical Sample",
+          "Privacy-Safe Table Gen"
+        ],
+        "tensorPatterns": [
+          "output_layer"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "tsyn_gen"
+        ]
       }
     ]
   }

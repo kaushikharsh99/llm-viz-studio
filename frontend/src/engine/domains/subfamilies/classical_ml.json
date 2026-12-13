@@ -5,51 +5,112 @@
     "title": "Recursive Axis-Aligned Split Tree (CART / C4.5 Decision Tree)",
     "priority": "P6",
     "status": "optional",
-    "taskHeads": ["head.sequence_classification", "head.forecast_point"],
-    "modelTypes": ["decision_tree", "cart_tree"],
-    "architectures": ["DecisionTreeClassifier", "DecisionTreeRegressor"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.forecast_point"
+    ],
+    "modelTypes": [
+      "decision_tree",
+      "cart_tree"
+    ],
+    "architectures": [
+      "DecisionTreeClassifier",
+      "DecisionTreeRegressor"
+    ],
     "tensorPatterns": [],
-    "repoKeywords": ["decision-tree", "cart", "c4.5"],
+    "repoKeywords": [
+      "decision-tree",
+      "cart",
+      "c4.5"
+    ],
     "stages": [
       {
         "id": "dt_in",
-        "label": "Tabular Numerical / Categorical Sample Vector x",
-        "badge": "SAMPLE INPUT",
-        "opKind": "io",
-        "shapeExpr": "[N_samples, F_features]",
-        "formula": "x in R^F passed down binary decision path",
-        "summary": "Feeds raw unscaled feature columns directly into threshold comparisons without feature normalization requirements.",
-        "subModules": ["Raw Feature Routing Input"],
-        "tensorPatterns": [],
-        "previewKind": "embed"
+        "label": "Tabular Feature Preparation & Gini / Entropy Impurity Prep",
+        "badge": "FEATURE INPUT VECTOR",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_feat]",
+        "formula": "X = CastNumericCategories(RawColumns)",
+        "summary": "Prepares continuous and ordinal column values for greedy axis-aligned recursive binary partitioning without feature scaling needed.",
+        "subModules": [
+          "Column Value Pass",
+          "Missing Value Route",
+          "Impurity Criterion Setup"
+        ],
+        "tensorPatterns": [
+          "feature_importances_"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "dt_split",
-        "label": "Greedy Gini / Entropy Orthogonal Threshold Split Tree",
-        "badge": "BINARY TREE",
-        "opKind": "pool",
-        "repeatCountKey": "max_depth",
+        "label": "Greedy Axis-Aligned Recursive Split Threshold Routing (CART / C4.5)",
+        "badge": "THRESHOLD ROUTING",
+        "opKind": "tree",
+        "componentKind": "tabular_tree",
+        "shapeExpr": "[B, Depth_nodes]",
+        "formula": "Left if x[j*] <= tau* else Right [j*, tau* = argmin_Gini_or_Entropy]",
+        "summary": "Traverses a single explicit hierarchy of exact interpretable if-then threshold inequalities from root node down to a terminal leaf.",
+        "subModules": [
+          "Optimal Feature j* Cut",
+          "Gini / MSE Split Gain",
+          "Root-to-Leaf Path"
+        ],
+        "tensorPatterns": [
+          "tree_.feature",
+          "tree_.threshold"
+        ],
+        "previewKind": "bidirectional",
         "defaultRepeatCount": 6,
-        "shapeExpr": "Binary Path length <= max_depth",
-        "formula": "Go Left if x_{j_node} <= threshold_node else Right  (exact interpretable rule path)",
-        "summary": "Partitions feature space into axis-aligned hyper-rectangles minimizing Gini impurity or Shannon entropy per recursive internal split node.",
-        "subModules": ["Internal (Feature_j, Threshold) Nodes", "Greedy Impurity Reduction Splits"],
-        "tensorPatterns": [],
-        "previewKind": "ffn",
-        "edgesFrom": ["dt_in"]
+        "edgesFrom": [
+          "dt_in"
+        ]
+      },
+      {
+        "id": "dt_prune",
+        "label": "Minimum-Cost-Complexity Leaf Pruning & Feature Importance Norm",
+        "badge": "CCP LEAF PRUNING",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, N_leaves]",
+        "formula": "R_alpha(T) = R(T) + alpha * |T_leaves| [Prevent Deep Overfit]",
+        "summary": "Prunes weak statistical subtrees via cost-complexity alpha thresholds and computes normalized Gini importance scores across columns.",
+        "subModules": [
+          "Subtree Pruning Alpha",
+          "Node Impurity Gain Sum",
+          "Rule Simplification"
+        ],
+        "tensorPatterns": [
+          "ccp_alpha"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "dt_split"
+        ]
       },
       {
         "id": "dt_leaf",
-        "label": "Terminal Leaf Proportion / Mean Regressor Value",
-        "badge": "LEAF PRED",
+        "label": "Terminal Leaf Empirical Distribution & Rule Path Extraction Head",
+        "badge": "LEAF RULE PREDICT",
         "opKind": "head",
-        "shapeExpr": "[N_samples, C_classes]",
-        "formula": "y_hat = EmpiricalLeafMean_or_ClassFreq(leaf(x))",
-        "summary": "Emits directly interpretable human-auditable leaf prediction statistics along zero-depth rule branches.",
-        "subModules": ["Leaf Class Distribution Lookup"],
-        "tensorPatterns": [],
-        "previewKind": "head",
-        "edgesFrom": ["dt_split"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_classes]",
+        "formula": "P(y | x) = LeafCounts[leaf(x)] / N_leaf [100% Human-Readable Rule]",
+        "summary": "Looks up empirical class counts or mean values in the reached terminal leaf alongside exact verifiable if-else rule explanations.",
+        "subModules": [
+          "Leaf Bucket Lookup",
+          "Empirical Class Counts",
+          "If-Else Rule Trace"
+        ],
+        "tensorPatterns": [
+          "tree_.value"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "dt_prune"
+        ]
       }
     ]
   },
@@ -59,51 +120,112 @@
     "title": "Bootstrap Aggregated Randomized Tree Forest (RandomForest / ExtraTrees)",
     "priority": "P6",
     "status": "optional",
-    "taskHeads": ["head.sequence_classification"],
-    "modelTypes": ["random_forest", "extra_trees"],
-    "architectures": ["RandomForestClassifier", "ExtraTreesRegressor"],
+    "taskHeads": [
+      "head.sequence_classification"
+    ],
+    "modelTypes": [
+      "random_forest",
+      "extra_trees"
+    ],
+    "architectures": [
+      "RandomForestClassifier",
+      "ExtraTreesRegressor"
+    ],
     "tensorPatterns": [],
-    "repoKeywords": ["random-forest", "extra-trees", "bagging"],
+    "repoKeywords": [
+      "random-forest",
+      "extra-trees",
+      "bagging"
+    ],
     "stages": [
       {
         "id": "rf_in",
-        "label": "Bootstrap Row Resampling & sqrt(F) Random Column Subspaces",
-        "badge": "BAGGED SUBSPACE",
-        "opKind": "io",
-        "shapeExpr": "M Bagged Sub-Datasets [N, sqrt(F)]",
-        "formula": "D_m ~ Bootstrap(D); split chooses best threshold among random sqrt(F) features",
-        "summary": "De-correlates individual unpruned decision trees via bootstrap row sampling paired with random per-node feature candidate subsets.",
-        "subModules": ["Bootstrap Row Sampler + OOB Eval", "Random Candidate Feature Subsetter"],
-        "tensorPatterns": [],
-        "previewKind": "embed"
+        "label": "Bootstrap Sample (Bagging) & Random sqrt(D) Feature Subset Stem",
+        "badge": "BAGGING + SUBSPACE",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, M_trees, D_sub]",
+        "formula": "S_k ~ Bootstrap(Train) [Or full dataset + random split thresholds ExtraTrees]",
+        "summary": "Decorrelates decision trees by feeding each estimator bootstrap samples and randomly masking candidate columns at every split.",
+        "subModules": [
+          "Bootstrap Row Mask",
+          "Random Feature Subspace",
+          "Variance Reduction Init"
+        ],
+        "tensorPatterns": [
+          "estimators_"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "rf_ens",
-        "label": "M Independent Deep Randomized Tree Estimators",
-        "badge": "PARALLEL TREES",
-        "opKind": "pool",
+        "label": "Independent Parallel Decision Tree Forest (B = 100..1000 Trees)",
+        "badge": "PARALLEL FOREST",
+        "opKind": "tree",
+        "componentKind": "tabular_tree",
+        "shapeExpr": "[B, B_trees, C]",
+        "formula": "h_k(x) = DecisionTree_k(x; subfeatures_k) for k in 1..B_trees [Parallel]",
+        "summary": "Evaluates hundreds of deep independent trees concurrently with zero overfitting collapse via independent bagging variance cancellation.",
+        "subModules": [
+          "Parallel Root-to-Leaf",
+          "ExtraTrees Random Cut",
+          "Out-of-Bag Calibration"
+        ],
+        "tensorPatterns": [
+          "estimators_",
+          "feature_importances_"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "n_estimators",
         "defaultRepeatCount": 100,
-        "shapeExpr": "M Independent Trees {T_1 .. T_M}",
-        "formula": "H = {T_1(x), ..., T_M(x)}  (or random cut thresholds in ExtraTrees)",
-        "summary": "Evaluates hundreds of low-bias, high-variance trees completely independently in embarrassingly parallel execution.",
-        "subModules": ["Parallel Independent Tree Evaluators", "Randomized ExtraTrees Thresholds"],
-        "tensorPatterns": [],
-        "previewKind": "moe",
-        "edgesFrom": ["rf_in"]
+        "edgesFrom": [
+          "rf_in"
+        ]
+      },
+      {
+        "id": "rf_oob",
+        "label": "Out-of-Bag Variance Aggregation & Permutation Feature Calibration",
+        "badge": "OOB VARIANCE POOL",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, B_trees, D_feat]",
+        "formula": "Var_ens = Cov(Tree_i, Tree_j) * rho -> Decorrelated Forest Pool",
+        "summary": "Monitors Out-of-Bag generalization error across left-out ~36.8% bootstrap samples and aggregates variance-calibrated forest weights.",
+        "subModules": [
+          "36.8% OOB Validation",
+          "Inter-Tree Decorrelate",
+          "Mean Impurity Gather"
+        ],
+        "tensorPatterns": [
+          "oob_score_"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "rf_ens"
+        ]
       },
       {
         "id": "rf_vote",
-        "label": "Out-of-Bag Calibrated Ensemble Majority Vote / Mean Average",
-        "badge": "BAG AVERAGE",
+        "label": "Uniform Forest Leaf Average / Majority Vote Ensemble Head",
+        "badge": "FOREST MAJORITY VOTE",
         "opKind": "head",
-        "shapeExpr": "[N_samples, C_classes]",
-        "formula": "y_hat = (1 / M) * Sum_{m=1}^M LeafProbs(T_m(x))",
-        "summary": "Cancels individual tree variance cleanly via uniform forest averaging preserving monotonic robustness.",
-        "subModules": ["Ensemble Probability Averager", "MDI / Permutation Importance Extractor"],
-        "tensorPatterns": [],
-        "previewKind": "head",
-        "edgesFrom": ["rf_ens"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_or_1]",
+        "formula": "P(y | x) = (1 / B_trees) * Sum_{k=1..B} TreeProb_k(x)",
+        "summary": "Averages empirical leaf probability distributions cleanly across all trees for robust variance-reduced tabular classification & regression.",
+        "subModules": [
+          "Parallel Leaf Mean",
+          "OOB Feature Importance",
+          "Stable Forest Output"
+        ],
+        "tensorPatterns": [
+          "classes_"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "rf_oob"
+        ]
       }
     ]
   },
@@ -113,53 +235,128 @@
     "title": "Gradient Boosted Decision Trees (XGBoost / LightGBM / CatBoost)",
     "priority": "P6",
     "status": "optional",
-    "taskHeads": ["head.sequence_classification", "head.forecast_point"],
-    "modelTypes": ["xgboost", "lightgbm", "catboost"],
-    "architectures": ["XGBClassifier", "LGBMClassifier", "CatBoostClassifier"],
-    "libraryNames": ["sklearn", "scikit-learn", "xgboost", "lightgbm", "catboost"],
-    "configKeys": ["n_estimators", "max_depth", "learning_rate", "booster"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.forecast_point"
+    ],
+    "modelTypes": [
+      "xgboost",
+      "lightgbm",
+      "catboost"
+    ],
+    "architectures": [
+      "XGBClassifier",
+      "LGBMClassifier",
+      "CatBoostClassifier"
+    ],
+    "libraryNames": [
+      "sklearn",
+      "scikit-learn",
+      "xgboost",
+      "lightgbm",
+      "catboost"
+    ],
+    "configKeys": [
+      "n_estimators",
+      "max_depth",
+      "learning_rate",
+      "booster"
+    ],
     "tensorPatterns": [],
-    "repoKeywords": ["xgboost", "lightgbm", "catboost"],
+    "repoKeywords": [
+      "xgboost",
+      "lightgbm",
+      "catboost"
+    ],
     "stages": [
       {
         "id": "cml_in",
-        "label": "Histogram Quantile Binned Features + Monotonic Constraints",
-        "badge": "HIST BINNING",
-        "opKind": "io",
-        "shapeExpr": "[N_samples, F_features] (256 bins)",
-        "formula": "bin(x_j) + default learned missing-value split branch direction",
-        "summary": "Quantizes continuous values into 256 fast histogram bins and learns optimal sparse missing-value routing per tree split.",
-        "subModules": ["256-Bin Gradient Histogram Quantizer", "Ordered Target Encoding (CatBoost)", "Sparse Missing-Value Split Side"],
-        "tensorPatterns": [],
-        "previewKind": "embed"
+        "label": "Pre-Binned Histogram Quantization & Missing-Direction Router Stem",
+        "badge": "HISTOGRAM BINNING",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_feat]",
+        "formula": "x_bin = Quantize256Bins(x) [O(256) Fast Histogram Split Search]",
+        "summary": "Quantizes continuous floats into 256 fast integer bins (LightGBM/XGBoost/CatBoost) with learned default branch routing for missing NaNs.",
+        "subModules": [
+          "256-Bin Quantile Buckets",
+          "Default NaN Direction",
+          "CatBoost Ordered Stats"
+        ],
+        "tensorPatterns": [
+          "feature_names"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "cml_ens",
-        "label": "Sequential Second-Order Newton Residual Tree Ensemble",
-        "badge": "NEWTON BOOSTING",
-        "opKind": "pool",
-        "repeatCountKey": "n_estimators",
-        "defaultRepeatCount": 100,
-        "shapeExpr": "T_1 -> T_2 -> ... -> T_M",
-        "formula": "Gain = 0.5*[G_L^2/(H_L+lam) + G_R^2/(H_R+lam) - (G_L+G_R)^2/(H_L+H_R+lam)] - gamma",
-        "summary": "Fits each sequential tree to negative gradients and second-order Hessians (G, H) of prior residual errors with L1/L2 leaf regularization.",
-        "subModules": ["Second-Order Gradient+Hessian Split Gain", "Leaf-Wise (LGBM) / Oblivious Symmetric (CatBoost)", "Shrinkage Learning Rate eta Step"],
-        "tensorPatterns": [],
+        "label": "Sequential Additive Tree Sequence Fitting 2nd-Order Newton Residuals",
+        "badge": "SEQUENTIAL GBDT TREES",
+        "opKind": "tree",
+        "componentKind": "tabular_tree",
+        "shapeExpr": "[B, K_rounds, Leaves]",
+        "formula": "Gain = G_L^2/(H_L+lambda) + G_R^2/(H_R+lambda) - (G_L+G_R)^2/(H_L+H_R+lambda) - gamma",
+        "summary": "Each new tree sequentially fits negative Loss gradients normalized by exact 2nd-order Taylor Hessians across previous rounds.",
+        "subModules": [
+          "1st-Order Grad g_i & h_i",
+          "L2 Leaf Shrinkage lambda",
+          "Leaf-Wise / Symmetric Split"
+        ],
+        "tensorPatterns": [
+          "trees",
+          "booster"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["cml_in"]
+        "repeatCountKey": "n_estimators",
+        "defaultRepeatCount": 200,
+        "edgesFrom": [
+          "cml_in"
+        ]
+      },
+      {
+        "id": "cml_shrink",
+        "label": "Shrinkage Learning-Rate Step & Early-Stopping Monotonicity Check",
+        "badge": "SHRINKAGE + TREESHAP",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, K_rounds]",
+        "formula": "delta_k = eta * f_k(x) [Shrinkage eta in (0.01..0.1) guards overfitting]",
+        "summary": "Scales each boosting tree residual smoothly with shrinkage eta and aligns exact polynomial-time TreeSHAP feature attribution paths.",
+        "subModules": [
+          "Shrinkage Regularize eta",
+          "TreeSHAP Path Values",
+          "Early-Stop Best Iter"
+        ],
+        "tensorPatterns": [
+          "learning_rate"
+        ],
+        "previewKind": "causal",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "cml_ens"
+        ]
       },
       {
         "id": "cml_out",
-        "label": "Additive Log-Odds Sum -> Logistic / Softmax & TreeSHAP Output",
-        "badge": "LINK + SHAP",
+        "label": "Learning-Rate Scaled Additive Margin & Link Transform Head",
+        "badge": "ADDITIVE MARGIN OUT",
         "opKind": "head",
-        "shapeExpr": "[N_samples, C_out]",
-        "formula": "y_hat = link^{-1}(f_0 + Sum_{m=1}^M eta * h_m(x))",
-        "summary": "Sums regularized leaf margins through sigmoid/softmax links and supports exact O(TL) TreeSHAP additive feature attribution.",
-        "subModules": ["Sigmoid / Softmax / Tweedie Link", "Exact Polynomial-Time TreeSHAP"],
-        "tensorPatterns": [],
-        "previewKind": "head",
-        "edgesFrom": ["cml_ens"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_or_1]",
+        "formula": "F_K(x) = F_0 + Sum_{k=1..K} eta * f_k(x) -> Sigmoid/Softmax(F_K)",
+        "summary": "Accumulates scaled leaf values across K boosting stages and maps final log-odds cleanly to calibrated probabilities or expectations.",
+        "subModules": [
+          "eta Residual Sum",
+          "Exact TreeSHAP Values",
+          "Calibrated GBDT Score"
+        ],
+        "tensorPatterns": [
+          "base_score"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "cml_shrink"
+        ]
       }
     ]
   },
@@ -169,50 +366,116 @@
     "title": "Maximum-Margin Reproducing Kernel Machine (SVM / SVR / Kernel Ridge)",
     "priority": "P6",
     "status": "optional",
-    "taskHeads": ["head.sequence_classification"],
-    "modelTypes": ["svm", "svr", "kernel_ridge"],
-    "architectures": ["SVC", "SVR", "KernelRidge"],
-    "configKeys": ["kernel"],
+    "taskHeads": [
+      "head.sequence_classification"
+    ],
+    "modelTypes": [
+      "svm",
+      "svr",
+      "kernel_ridge"
+    ],
+    "architectures": [
+      "SVC",
+      "SVR",
+      "KernelRidge"
+    ],
+    "configKeys": [
+      "kernel"
+    ],
     "tensorPatterns": [],
-    "repoKeywords": ["svm", "svc", "kernel-ridge"],
+    "repoKeywords": [
+      "svm",
+      "svc",
+      "kernel-ridge"
+    ],
     "stages": [
       {
+        "id": "svm_scale",
+        "label": "Affine Feature Standardization & Boundary Scaling Stem",
+        "badge": "Z-SCORE FEATURE NORM",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_feat]",
+        "formula": "z = (x - mu_train) / sigma_train [Essential for isotropic kernel bandwidth]",
+        "summary": "Equalizes column scales so isotropic radial kernel widths gamma weigh Euclidean feature distances uniformly.",
+        "subModules": [
+          "Mean-Std Scaling",
+          "Outlier Norm Guard",
+          "Sparse Input Ready"
+        ],
+        "tensorPatterns": [
+          "scaler"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
         "id": "svm_sv",
-        "label": "Scaled Feature Input + Stored Dual Support Vectors X_SV",
-        "badge": "SUPPORT VECTORS",
-        "opKind": "memory",
-        "shapeExpr": "X_query [B, F] vs X_SV [N_sv, F]",
-        "formula": "Store boundary-critical support vectors with nonzero dual alpha_i > 0",
-        "summary": "Retains purely training boundary exemplars forming convex dual margin constraints.",
-        "subModules": ["StandardScaler Feature Conditioning", "Dual Support Vector Memory Table"],
-        "tensorPatterns": [],
-        "previewKind": "embed"
+        "label": "Learned Margin-Defining Support Vector Dictionary Bank",
+        "badge": "SUPPORT VECTOR BANK",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[N_sv, D_feat]",
+        "formula": "SV = { (x_i, alpha_i * y_i) : Support Vectors Lying On/Inside Margin }",
+        "summary": "Retains only informative boundary-defining training points (Support Vectors) alongside dual Lagrange multipliers alpha_i.",
+        "subModules": [
+          "Boundary Support Subset",
+          "Dual Weights alpha_i y_i",
+          "KKT Active Condition"
+        ],
+        "tensorPatterns": [
+          "support_vectors_",
+          "dual_coef_"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "svm_scale"
+        ]
       },
       {
         "id": "svm_kern",
-        "label": "Positive-Definite Reproducing Kernel K(x, x_i) Evaluator (RBF / Poly)",
-        "badge": "RBF / RKHS KERNEL",
-        "opKind": "projector",
-        "shapeExpr": "Gram Matrix K [B, N_sv]",
-        "formula": "K_RBF(x, x_i) = exp(-gamma ||x - x_i||_2^2)   (infinite-dim RKHS dot product!)",
-        "summary": "Computes pairwise similarities implicitly inside infinite-dimensional Hilbert spaces via the Mercer kernel trick.",
-        "subModules": ["Gaussian RBF / Polynomial / Linear Kernel", "Dual Coefficient Weighting alpha_i * y_i"],
-        "tensorPatterns": [],
-        "previewKind": "ffn",
-        "edgesFrom": ["svm_sv"]
+        "label": "Reproducing Hilbert Kernel Similarity Evaluation (RBF / Poly / Nystrom)",
+        "badge": "RBF KERNEL MATRIX",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_sv]",
+        "formula": "K(x, x_i) = exp(-gamma * ||x - x_i||_2^2) [Infinite-Dim RKHS Dot Product]",
+        "summary": "Measures smooth radial proximity in implicit infinite-dimensional Hilbert space via Gaussian RBF or polynomial kernels without ever materializing infinity-D coordinates.",
+        "subModules": [
+          "Pairwise L2 Distance",
+          "Gaussian exp(-gamma*d^2)",
+          "Dual Similarity Mix"
+        ],
+        "tensorPatterns": [
+          "kernel",
+          "gamma"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "svm_sv"
+        ]
       },
       {
         "id": "svm_head",
-        "label": "Maximum-Margin Hyperplane Score + Platt Calibration Head",
-        "badge": "MARGIN HYPERPLANE",
+        "label": "Maximum-Margin Decision Hyperplane & Platt Calibration Head",
+        "badge": "MAX-MARGIN SVM HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, C_out]",
-        "formula": "f(x) = Sum_{i in SV} alpha_i y_i K(x, x_i) + b  -> Optional Platt Sigmoid",
-        "summary": "Maps RKHS hyperplane signed distances directly to class predictions or epsilon-tube regression values.",
-        "subModules": ["Signed Margin Decision Function", "Platt Scaling Probability Calibration"],
-        "tensorPatterns": [],
-        "previewKind": "head",
-        "edgesFrom": ["svm_kern"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_classes]",
+        "formula": "f(x) = Sum_{i in SV} alpha_i * y_i * K(x, x_i) + b -> Margin Classifier",
+        "summary": "Evaluates signed distance from the maximum-margin boundary hyperplane with optional Platt sigmoid probability calibration.",
+        "subModules": [
+          "Signed Margin Sum + b",
+          "Platt Logistic Calibrate",
+          "OvO / OvR Class Vote"
+        ],
+        "tensorPatterns": [
+          "intercept_"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "svm_kern"
+        ]
       }
     ]
   },
@@ -222,49 +485,114 @@
     "title": "Regularized Generalized Linear Model (GLM / Logistic / ElasticNet)",
     "priority": "P6",
     "status": "optional",
-    "taskHeads": ["head.sequence_classification", "head.forecast_point"],
-    "modelTypes": ["linear_glm", "logistic_regression", "glm"],
-    "architectures": ["LogisticRegression", "RidgeClassifier", "PoissonRegressor"],
+    "taskHeads": [
+      "head.sequence_classification",
+      "head.forecast_point"
+    ],
+    "modelTypes": [
+      "linear_glm",
+      "logistic_regression",
+      "glm"
+    ],
+    "architectures": [
+      "LogisticRegression",
+      "RidgeClassifier",
+      "PoissonRegressor"
+    ],
     "tensorPatterns": [],
-    "repoKeywords": ["logistic-regression", "glm", "elasticnet", "ridge"],
+    "repoKeywords": [
+      "logistic-regression",
+      "glm",
+      "elasticnet",
+      "ridge"
+    ],
     "stages": [
       {
         "id": "glm_in",
-        "label": "Centered Feature Matrix & Optional Spline / One-Hot Design Matrix X",
-        "badge": "DESIGN MATRIX X",
-        "opKind": "io",
-        "shapeExpr": "[N_samples, P_predictors]",
-        "formula": "X -> Standardize / Polynomial / One-Hot Basis Expansion",
-        "summary": "Prepares structured orthogonal or sparse predictor design matrices with clean coefficient interpretability.",
-        "subModules": ["Standardization & One-Hot Basis"],
-        "tensorPatterns": [],
-        "previewKind": "embed"
+        "label": "Design Matrix (Standardized Numerics, One-Hot & Spline Basis Features)",
+        "badge": "BASIS + DESIGN MATRIX",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, P_params]",
+        "formula": "Phi(x) = [1, z_1, ..., Splines(x_j), InteractionCrosses]",
+        "summary": "Expands clean normalized inputs, categorical dummy contrasts, and smooth spline/polynomial basis columns.",
+        "subModules": [
+          "Z-Score Scale",
+          "Categorical One-Hot Ref",
+          "Basis / Spline Expansion"
+        ],
+        "tensorPatterns": [
+          "scaler"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "glm_reg",
+        "label": "Convex ElasticNet L1 (Sparsity) + L2 (Shrinkage) Prior Constraint",
+        "badge": "L1 / L2 PRIOR NORM",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[P_params, C]",
+        "formula": "Penalty(W) = lambda_1 ||W||_1 + 0.5 * lambda_2 ||W||_2^2",
+        "summary": "Enforces parsimonious zero-weight feature selection (Lasso L1) alongside collinearity stability (Ridge L2) during IRLS/L-BFGS fitting.",
+        "subModules": [
+          "Lasso L1 Sparsity",
+          "Ridge L2 Conditioning",
+          "ElasticNet Tradeoff"
+        ],
+        "tensorPatterns": [
+          "penalty"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "glm_in"
+        ]
       },
       {
         "id": "glm_eta",
-        "label": "Convex L1/L2 Penalized Linear Predictor eta = X w + b",
-        "badge": "LINEAR WEIGHT w",
-        "opKind": "projector",
-        "shapeExpr": "[N_samples, C_targets]",
-        "formula": "eta = X * w + b   subject to lambda*(alpha*||w||_1 + (1-alpha)*0.5*||w||_2^2)",
-        "summary": "Evaluates a single global hyperplane parameterized by convex Lasso/Ridge-regularized weights matching closed-form or L-BFGS optima.",
-        "subModules": ["Weighted Inner Product Matrix Multiply", "ElasticNet L1 Sparsity + L2 Shrinkage"],
-        "tensorPatterns": [],
-        "previewKind": "ffn",
-        "edgesFrom": ["glm_in"]
+        "label": "Regularized Convex Linear Predictor eta = w^T x + b",
+        "badge": "LINEAR PREDICTOR ETA",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, C_or_1]",
+        "formula": "eta = W * Phi(x) + b [Solved globally by IRLS / L-BFGS Newton]",
+        "summary": "Evaluates exact linear systematic combinations weighted by globally convex optimal parameter vectors.",
+        "subModules": [
+          "Linear Dot Predictor",
+          "Exact SE & p-Values",
+          "Global Convex Optimum"
+        ],
+        "tensorPatterns": [
+          "coef_",
+          "intercept_"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "glm_reg"
+        ]
       },
       {
         "id": "glm_link",
-        "label": "Exponential-Family Canonical Inverse Link Function g^{-1}(eta)",
-        "badge": "GLM LINK g^-1",
+        "label": "Exponential-Family Canonical Inverse Link Function Head",
+        "badge": "INVERSE LINK -> MU",
         "opKind": "head",
-        "shapeExpr": "[N_samples, C_targets]",
-        "formula": "E[y | X] = g^{-1}(eta)  in {Identity, Sigmoid/Logit, Exp/Poisson, Softmax}",
-        "summary": "Maps unbounded linear predictors strictly onto valid target exponential family domains (Bernoulli, Poisson counts, Gamma, Gaussian).",
-        "subModules": ["Canonical Link Activation (Logit/Log/Id)", "Direct Per-Feature Coefficient Odds Ratios"],
-        "tensorPatterns": [],
-        "previewKind": "head",
-        "edgesFrom": ["glm_eta"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_or_1]",
+        "formula": "E[y | x] = g^{-1}(eta) [Identity, Logistic, Softmax, or exp() Poisson]",
+        "summary": "Maps linear systematic predictors smoothly through the canonical exponential-family link onto Gaussian means, probabilities, or Poisson counts.",
+        "subModules": [
+          "Logistic / Softmax / Exp",
+          "Dispersion & Deviance",
+          "Confidence Intervals"
+        ],
+        "tensorPatterns": [
+          "link_fn"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "glm_eta"
+        ]
       }
     ]
   },
@@ -274,49 +602,111 @@
     "title": "Non-Parametric k-NN / HNSW Vector Lookup Index",
     "priority": "P6",
     "status": "optional",
-    "taskHeads": ["head.embedding_pooling"],
-    "modelTypes": ["knn_index", "nearest_centroid"],
-    "architectures": ["KNeighborsClassifier", "HNSWIndexModel"],
+    "taskHeads": [
+      "head.embedding_pooling"
+    ],
+    "modelTypes": [
+      "knn_index",
+      "nearest_centroid"
+    ],
+    "architectures": [
+      "KNeighborsClassifier",
+      "HNSWIndexModel"
+    ],
     "tensorPatterns": [],
-    "repoKeywords": ["knn", "hnsw", "faiss", "nearest-neighbor"],
+    "repoKeywords": [
+      "knn",
+      "hnsw",
+      "faiss",
+      "nearest-neighbor"
+    ],
     "stages": [
       {
+        "id": "knn_scale",
+        "label": "Metric Feature Standardization & Mahalanobis Axis Weighting",
+        "badge": "METRIC WEIGHT SCALE",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_feat]",
+        "formula": "x_scaled = MetricWeight * (x - mu) / sigma [Equidistant Axis Geometry]",
+        "summary": "Equalizes column scales before distance calculation so large-unit features do not dominate neighborhood proximity.",
+        "subModules": [
+          "Axis Scale Equalizer",
+          "Mahalanobis / Cosine Norm",
+          "Zero-Param Prep"
+        ],
+        "tensorPatterns": [
+          "scaler"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
         "id": "knn_idx",
-        "label": "Indexed Reference Corpus Matrix (KD-Tree / BallTree / HNSW Navigable Graph)",
-        "badge": "HNSW / KD-TREE",
-        "opKind": "memory",
-        "shapeExpr": "Reference Store [M_corpus, D_feat]",
-        "formula": "Build hierarchical small-world proximity links across all reference points",
-        "summary": "Stores normalized feature/embedding vectors verbatim inside fast sub-linear space-partitioning trees or hierarchical navigable small-world graphs.",
-        "subModules": ["Multi-Layer Proximity Index", "Quantized/Raw Corpus Storage"],
-        "tensorPatterns": [],
-        "previewKind": "embed"
+        "label": "Spatial Partition Index Builder (KD-Tree / Ball-Tree / HNSW)",
+        "badge": "METRIC SPACE INDEX",
+        "opKind": "spatial",
+        "componentKind": "spatial_3d",
+        "shapeExpr": "[N_corpus, D_feat]",
+        "formula": "Index = BuildPartitionIndex(Scale(X_train)) [KD-Tree / BallTree / HNSW]",
+        "summary": "Stores all labeled reference examples cleanly inside hierarchical space-partitioning trees or proximity graphs for zero-training inference.",
+        "subModules": [
+          "KD-Tree / Ball-Tree Build",
+          "HNSW Quantized Graph",
+          "Axis Hyperplane Cuts"
+        ],
+        "tensorPatterns": [
+          "tree_",
+          "effective_metric_"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "knn_scale"
+        ]
       },
       {
         "id": "knn_top",
-        "label": "Metric Distance Probe (L2 / Cosine) -> Top-k Neighbors N_k(x)",
-        "badge": "TOP-K METRIC",
-        "opKind": "projector",
-        "shapeExpr": "Indices & Distances [B, k_neighbors]",
-        "formula": "N_k(x) = argmin_{k} d(x, x_i)  via greedy hierarchical graph walk",
-        "summary": "Identifies k closest empirical exemplars around query vector x with zero global parametric optimization.",
-        "subModules": ["Euclidean / Cosine Distance Evaluation", "Exact / HNSW Greedy Priority Search"],
-        "tensorPatterns": [],
-        "previewKind": "sliding_window",
-        "edgesFrom": ["knn_idx"]
+        "label": "Fast Non-Parametric K-Nearest Distance Search Matrix",
+        "badge": "K-NEAREST SEARCH",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B, K_neighbors]",
+        "formula": "N_K(x) = argmin_K_{i in Index} Minkowski_p_or_Cosine(x, x_i)",
+        "summary": "Traverses spatial bounding boxes or small-world graph hops to locate exact K closest reference neighbors to query point x.",
+        "subModules": [
+          "Bounding-Sphere Pruning",
+          "Minkowski / Cosine Dist",
+          "Top-K Neighbor Gather"
+        ],
+        "tensorPatterns": [
+          "n_neighbors"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "knn_idx"
+        ]
       },
       {
         "id": "knn_agg",
-        "label": "Inverse-Distance Weighted Locally Smooth Neighbor Vote",
-        "badge": "LOCAL VOTE HEAD",
+        "label": "Inverse-Distance Weighted Majority Vote / Local Kernel Mean Head",
+        "badge": "K-NN VOTE / MEAN HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, C_classes]",
-        "formula": "y_hat = Sum_{i in N_k(x)} w_i(1/d_i) * y_i / Sum w_i",
-        "summary": "Predicts arbitrary non-parametric local decision boundaries via empirical consensus over fetched neighbors.",
-        "subModules": ["Uniform / Inverse-Distance Vote"],
-        "tensorPatterns": [],
-        "previewKind": "head",
-        "edgesFrom": ["knn_top"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_or_1]",
+        "formula": "P(y = c | x) = Sum_{i in N_K(x)} w_i(1/d_i) * I(y_i == c) / Sum_i w_i",
+        "summary": "Aggregates neighbor labels or continuous target values weighted by uniform votes or inverse-distance kernels.",
+        "subModules": [
+          "1 / dist Weight Kernel",
+          "Empirical Local Vote",
+          "Neighbor Explain Trace"
+        ],
+        "tensorPatterns": [
+          "weights"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "knn_top"
+        ]
       }
     ]
   },
@@ -326,49 +716,112 @@
     "title": "Exact / Sparse Variational Gaussian Process Posterior (GP)",
     "priority": "P6",
     "status": "optional",
-    "taskHeads": ["head.forecast_distribution"],
-    "modelTypes": ["gaussian_process", "gp_regressor"],
-    "architectures": ["GaussianProcessRegressor", "SVGPModel"],
+    "taskHeads": [
+      "head.forecast_distribution"
+    ],
+    "modelTypes": [
+      "gaussian_process",
+      "gp_regressor"
+    ],
+    "architectures": [
+      "GaussianProcessRegressor",
+      "SVGPModel"
+    ],
     "tensorPatterns": [],
-    "repoKeywords": ["gaussian-process", "svgp", "gpytorch"],
+    "repoKeywords": [
+      "gaussian-process",
+      "svgp",
+      "gpytorch"
+    ],
     "stages": [
       {
-        "id": "gp_kern",
-        "label": "Matern / RBF / Spectral Kernel Gram Covariance K(X, X')",
-        "badge": "COVARIANCE K",
-        "opKind": "projector",
-        "shapeExpr": "Gram K_xx [N, N] or Inducing K_zz [M, M]",
-        "formula": "k(x, x') = sigma_f^2 * (1 + sqrt(5)r/l + 5r^2/(3l^2)) * exp(-sqrt(5)r/l) + sigma_n^2 I",
-        "summary": "Defines smooth functional prior correlations purely via learnable lengthscale l and output amplitude sigma^2 hyperparameters.",
-        "subModules": ["Automatic Relevance Determination Kernel", "Cholesky Inducing Points Matrix Z (SVGP)"],
-        "tensorPatterns": [],
-        "previewKind": "embed"
+        "id": "gp_in",
+        "label": "Training Anchor Points X_train & Kernel Lengthscale Inputs",
+        "badge": "ANCHOR X + LENGTHSCALE",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[N_train, D_feat]",
+        "formula": "X_train_scaled = (X - mu) / l_lengthscale [ARD Per-Dimension Relevance]",
+        "summary": "Scales input coordinates independently per feature using learned Automatic Relevance Determination (ARD) lengthscales.",
+        "subModules": [
+          "ARD Per-Axis Lengthscale",
+          "Training Anchor Set",
+          "Noise Variance sigma_n^2"
+        ],
+        "tensorPatterns": [
+          "X_train_",
+          "kernel_"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "gp_chol",
-        "label": "Cholesky Factorization L = cholesky(K + noise*I) -> Exact Posterior",
-        "badge": "CHOLESKY POSTERIOR",
-        "opKind": "memory",
-        "shapeExpr": "Posterior Mean mu_* + Covariance Sigma_*",
-        "formula": "mu_* = K_*x (K_xx + s_n^2 I)^{-1} y;   var_* = K_** - K_*x K_xx^{-1} K_x*",
-        "summary": "Conditions closed-form Bayesian infinite function priors over observed points yielding principled analytical epistemic uncertainty bounds widening cleanly far from data.",
-        "subModules": ["Stable O(N^3) / Inducing O(NM^2) Cholesky", "Log Marginal Likelihood Occam Penalty"],
-        "tensorPatterns": [],
-        "previewKind": "ffn",
-        "edgesFrom": ["gp_kern"]
+        "label": "Cholesky Factorization L L^T = K(X, X) + sigma_n^2 I + Kernel Cross-Cov",
+        "badge": "CHOLESKY KERNEL COV",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[N_train, N_train]",
+        "formula": "L = Cholesky(K_RBF_or_Matern(X, X) + sigma_n^2 I); alpha = L^T \\ (L \\ y)",
+        "summary": "Factorizes the positive-definite Gram matrix via numerically stable O(N^3) Cholesky triangles to compute exact Bayesian kernel weights alpha.",
+        "subModules": [
+          "RBF / Matern Kernel",
+          "Cholesky L*L^T Factor",
+          "Log Marginal Likelihood"
+        ],
+        "tensorPatterns": [
+          "L_",
+          "alpha_"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "gp_in"
+        ]
+      },
+      {
+        "id": "gp_var",
+        "label": "Cross-Kernel Schur Complement Epistemic Uncertainty Solver",
+        "badge": "SCHUR EPISTEMIC VAR",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, N_train]",
+        "formula": "v = SolveTriangular(L, k_*); sigma^2 = k(x*,x*) - ||v||_2^2",
+        "summary": "Computes how far test coordinates lie from observed training anchors via Schur complement reduction in covariance space.",
+        "subModules": [
+          "Cross-Cov k(X_train, x*)",
+          "Triangular Backsolve v",
+          "Epistemic Uncertainty"
+        ],
+        "tensorPatterns": [
+          "k_star"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "gp_chol"
+        ]
       },
       {
         "id": "gp_out",
-        "label": "Predictive Normal N(mu_*, sigma_*^2) Mean & Uncertainty Interval",
-        "badge": "MEAN +/- 2*SIGMA",
+        "label": "Exact Bayesian Posterior Predictive Mean & Epistemic Variance Head",
+        "badge": "BAYES MEAN + STDDEV",
         "opKind": "head",
-        "shapeExpr": "(mu_* [N_test], std_* [N_test])",
-        "formula": "P(f_* | X, y, x_*) = N(mu_*, var_*)",
-        "summary": "Drives Bayesian optimization acquisition functions (EI, UCB) and safety-critical calibration envelopes.",
-        "subModules": ["Mean Predictor + 95% Credible Envelope"],
-        "tensorPatterns": [],
-        "previewKind": "head",
-        "edgesFrom": ["gp_chol"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, 2]",
+        "formula": "mu(x*) = k_*^T alpha; sigma^2(x*) = k(x*,x*) - ||L \\ k_*||_2^2",
+        "summary": "Outputs exact Gaussian posterior mean alongside calibrated epistemic uncertainty\u2014widening cleanly outside observed data regions for Bayesian Optimization.",
+        "subModules": [
+          "Mean k_*^T alpha",
+          "Uncertainty Shrink Check",
+          "UCB / EI Acquisition"
+        ],
+        "tensorPatterns": [
+          "y_train_mean_"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gp_var"
+        ]
       }
     ]
   },
@@ -378,49 +831,118 @@
     "title": "Exact Factor Graph / HMM / Kalman Filter / CRF Inference",
     "priority": "P6",
     "status": "optional",
-    "taskHeads": ["head.token_classification", "head.forecast_distribution"],
-    "modelTypes": ["bayesian_net", "hmm", "kalman_filter", "crf_graphical"],
-    "architectures": ["GaussianHMMModel", "KalmanFilterTracker", "LinearChainCRF", "BayesianNetworkModel"],
+    "taskHeads": [
+      "head.token_classification",
+      "head.forecast_distribution"
+    ],
+    "modelTypes": [
+      "bayesian_net",
+      "hmm",
+      "kalman_filter",
+      "crf_graphical"
+    ],
+    "architectures": [
+      "GaussianHMMModel",
+      "KalmanFilterTracker",
+      "LinearChainCRF",
+      "BayesianNetworkModel"
+    ],
     "tensorPatterns": [],
-    "repoKeywords": ["hmm", "kalman-filter", "crf", "bayesian-network"],
+    "repoKeywords": [
+      "hmm",
+      "kalman-filter",
+      "crf",
+      "bayesian-network"
+    ],
     "stages": [
       {
         "id": "pgm_fact",
-        "label": "Directed CPT / Markov Transition Matrix A + Emission Factors Phi",
-        "badge": "FACTORS & CPT",
+        "label": "Directed BN / Undirected Factor-Graph Conditional Potential Tables",
+        "badge": "FACTOR POTENTIALS",
         "opKind": "embed",
-        "shapeExpr": "Transition A [K, K] + Emission B(x_t | z_t)",
-        "formula": "P(X, Z) = (1/Z) * Prod_c Phi_c(x_c, z_c)  (factorized dependency graph)",
-        "summary": "Encodes explicit structured conditional independencies, transition probabilities, or linear-Gaussian process/measurement dynamics matrices (F, H, Q, R).",
-        "subModules": ["Transition Dynamics Matrix A / F", "Emission / Measurement Likelihood B / H", "Process & Obs Noise Covariance Q, R"],
-        "tensorPatterns": [],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[N_factors, Card_vars]",
+        "formula": "P(X_1..N) = (1 / Z) * prod_a Psi_a(X_clique_a) [Normalized Factor Graph]",
+        "summary": "Encodes causal conditional probability tables (Bayesian Networks) or pairwise clique energies (MRF / CRF) cleanly over discrete/Gaussian variables.",
+        "subModules": [
+          "Local Clique Potentials",
+          "Directed / Factor Graph",
+          "Log-Potential Energy"
+        ],
+        "tensorPatterns": [
+          "cpds",
+          "potentials"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "pgm_mp",
-        "label": "Belief Propagation / Forward-Backward / Kalman Predict-Update",
-        "badge": "BELIEF PROP / KALMAN",
-        "opKind": "rnn",
-        "shapeExpr": "Marginal Beliefs P(z_t | x_{1:T})",
-        "formula": "Predict: (x_hat, P) -> Update Kalman Gain K_t = P H^T (H P H^T + R)^{-1}  (or Sum-Product BP)",
-        "summary": "Computes exact posterior marginals across tree/chain structures via Forward-Backward belief propagation or optimal recursive Minimum-Variance Kalman filtering.",
-        "subModules": ["Forward Alpha / Predict Cov Step", "Backward Beta / Kalman Gain Innovation", "Exact Partition Normalizer Z"],
-        "tensorPatterns": [],
-        "previewKind": "causal",
-        "edgesFrom": ["pgm_fact"]
+        "label": "Sum-Product / Loopy Belief Propagation Factor <-> Variable Passing",
+        "badge": "BELIEF PROPAGATION",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[N_edges, Card]",
+        "formula": "m_{a -> i}(x_i) = sum_{X_a \\ x_i} Psi_a(X_a) * prod_{j != i} m_{j -> a}(x_j)",
+        "summary": "Passes marginal belief messages bidirectionally between variable nodes and factor cliques until exact (tree) or loopy convergence.",
+        "subModules": [
+          "Factor-to-Var Sum-Prod",
+          "Var-to-Factor Product",
+          "Damped Belief Converge"
+        ],
+        "tensorPatterns": [
+          "messages"
+        ],
+        "previewKind": "bidirectional",
+        "repeatCountKey": "num_iterations",
+        "defaultRepeatCount": 5,
+        "edgesFrom": [
+          "pgm_fact"
+        ]
+      },
+      {
+        "id": "pgm_evid",
+        "label": "Observed Evidence Clamping & Partition Normalization Check",
+        "badge": "EVIDENCE CLAMP Z",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[N_vars, Card]",
+        "formula": "Psi_evid = ClampObserved(X_obs) -> Normalize Partition Z",
+        "summary": "Conditions joint factor beliefs cleanly on observed symptoms/measurements while maintaining partition sum conservation.",
+        "subModules": [
+          "Evidence Node Clamping",
+          "D-Separation Routing",
+          "Log-Partition Z Check"
+        ],
+        "tensorPatterns": [
+          "evidence"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "pgm_mp"
+        ]
       },
       {
         "id": "pgm_map",
-        "label": "Viterbi Max-Sum MAP Sequence / Filtered Latent State Estimate",
-        "badge": "VITERBI MAP / STATE",
+        "label": "Exact Posterior Marginal Beliefs, MAP State & Viterbi Decode Head",
+        "badge": "MARGINAL / MAP HEAD",
         "opKind": "head",
-        "shapeExpr": "Optimal Path z*_{1:T}",
-        "formula": "z* = argmax_z P(z | x_{1:T}) via dynamic programming Viterbi / Kalman state x_t|t",
-        "summary": "Emits globally consistent structured label sequences or minimum-MSE state/velocity trajectories.",
-        "subModules": ["Dynamic Programming Viterbi Backpointer", "Optimal State / Sequence Output"],
-        "tensorPatterns": [],
-        "previewKind": "head",
-        "edgesFrom": ["pgm_mp"]
+        "componentKind": "task_head",
+        "shapeExpr": "[N_vars, Card]",
+        "formula": "b_i(x_i) propto prod_{a in N(i)} m_{a -> i}(x_i); x* = Viterbi_MAP()",
+        "summary": "Reads normalized posterior marginal probability tables given clamped evidence observations or computes highest-likelihood structured MAP assignments.",
+        "subModules": [
+          "Evidence Clamped Cond.",
+          "Posterior Beliefs b_i",
+          "Viterbi / MAP Decoding"
+        ],
+        "tensorPatterns": [
+          "marginals"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "pgm_evid"
+        ]
       }
     ]
   }

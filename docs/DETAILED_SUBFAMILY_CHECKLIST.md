@@ -1,4 +1,4 @@
-# Detailed Animation, Card & Explanation Subfamily Checklist (`216 / 268`)
+# Detailed Animation, Card & Explanation Subfamily Checklist (`268 / 268`)
 
 >Companion quality checklist alongside [ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](./ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md). While the taxonomy roadmap tracks basic 18-family routing and initial stage registration (`268 / 268`), **this checklist tracks LLM-grade depth, animations, and explanations for every single subfamily starting from `0 / 268`**.
 
@@ -24,17 +24,17 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `spatial_3d` | Spatial 3D, Geometry & Reconstruction | 15 | 15 | Complete (15/15) |
 | `time_series` | Time Series & Temporal Forecasting | 15 | 15 | Complete (15/15) |
 | `graph` | Graph & Geometric Relational Learning | 14 | 14 | Complete (14/14) |
-| `tabular` | Tabular & Structured Data | 8 | 0 | Pending |
-| `recommendation` | Recommendation, Retrieval & Ranking | 9 | 0 | Pending |
+| `tabular` | Tabular & Structured Data | 8 | 8 | Complete (8/8) |
+| `recommendation` | Recommendation, Retrieval & Ranking | 9 | 9 | Complete (9/9) |
 | `science_physics` | Scientific ML & Physics Operators | 10 | 10 | Complete (10/10) |
 | `bio_omics` | Biology, Proteins, Genomics & Omics | 12 | 12 | Complete (12/12) |
 | `robotics_control` | Robotics, Control & Embodied Policies | 13 | 13 | Complete (13/13) |
-| `world_models` | World Models & Latent Environment Simulators | 7 | 0 | Pending |
-| `geospatial` | Geospatial & Earth Observation | 6 | 0 | Pending |
-| `medical` | Medical Imaging & Clinical Systems | 8 | 0 | Pending |
-| `biosignal` | Physiological Biosignals (ECG / EEG / EMG) | 6 | 0 | Pending |
-| `classical_ml` | Classical & Non-Neural Statistical ML | 8 | 0 | Pending |
-| **TOTAL** | **All 18 Domain Families** | **268** | **216** | **`216 / 268` (`80.6%`)** |
+| `world_models` | World Models & Latent Environment Simulators | 7 | 7 | Complete (7/7) |
+| `geospatial` | Geospatial & Earth Observation | 6 | 6 | Complete (6/6) |
+| `medical` | Medical Imaging & Clinical Systems | 8 | 8 | Complete (8/8) |
+| `biosignal` | Physiological Biosignals (ECG / EEG / EMG) | 6 | 6 | Complete (6/6) |
+| `classical_ml` | Classical & Non-Neural Statistical ML | 8 | 8 | Complete (8/8) |
+| **TOTAL** | **All 18 Domain Families** | **268** | **268** | **`268 / 268` (`100.0%`)** |
 
 ---
 
@@ -259,32 +259,32 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[x]` | `P4` | `graph.hierarchical_graph_pooling` | Differentiable Hierarchical Graph Coarsening (DiffPool / TopKPool) | graph_mp + attention_block + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
 | `[x]` | `P4` | `graph.hypergraph_network` | High-Order Hypergraph Incidence Network (HGNN / HyperGCN) | token_embed + graph_mp + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
 
-## `tabular` — Tabular & Structured Data (`0 / 8`)
+## `tabular` — Tabular & Structured Data (`8 / 8`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P4` | `tabular.feature_token_transformer` | Feature-Token Column Transformer (FT-Transformer / TabTransformer / SAINT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `tabular.row_column_pfn` | In-Context Prior-Fitted Tabular Network (TabPFN / TabPFN-v2 / TabICL) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `tabular.residual_mlp` | Periodic-Embedding Tabular ResNet (TabResNet / MLP-PLR) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `tabular.sparse_attentive_decision` | Sequential Sparsemax Feature Selector (TabNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `tabular.deep_factorization` | Higher-Order Factorization Machine + Deep MLP (DeepFM / xDeepFM / AutoInt) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `tabular.differentiable_tree` | Neural Oblivious Decision Ensembles (NODE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `tabular.self_supervised_pretraining` | Self-Supervised Masked / Contrastive Tabular Pretrainer (VIME / SCARF) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `tabular.generative_synthesis` | Mixed-Type Tabular Data Generator (CTGAN / TVAE / TabDDPM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P4` | `tabular.feature_token_transformer` | Feature-Token Column Transformer (FT-Transformer / TabTransformer / SAINT) | tabular_attn + attention_block + task_head | Batch 7 verified (3 stages + reusable primitives) |
+| `[x]` | `P4` | `tabular.row_column_pfn` | In-Context Prior-Fitted Tabular Network (TabPFN / TabPFN-v2 / TabICL) | tabular_attn + attention_block + cross_attention + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `tabular.residual_mlp` | Periodic-Embedding Tabular ResNet (TabResNet / MLP-PLR) | token_embed + tabular_attn + conv_pyramid + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `tabular.sparse_attentive_decision` | Sequential Sparsemax Feature Selector (TabNet) | tabular_attn + moe_router + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `tabular.deep_factorization` | Higher-Order Factorization Machine + Deep MLP (DeepFM / xDeepFM / AutoInt) | token_embed + attention_block + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `tabular.differentiable_tree` | Neural Oblivious Decision Ensembles (NODE) | tabular_attn + tabular_tree + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `tabular.self_supervised_pretraining` | Self-Supervised Masked / Contrastive Tabular Pretrainer (VIME / SCARF) | token_embed + tabular_attn + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `tabular.generative_synthesis` | Mixed-Type Tabular Data Generator (CTGAN / TVAE / TabDDPM) | tabular_attn + timestep_schedule + conv_pyramid + task_head | Batch 7 verified (4 stages + reusable primitives) |
 
-## `recommendation` — Recommendation, Retrieval & Ranking (`0 / 9`)
+## `recommendation` — Recommendation, Retrieval & Ranking (`9 / 9`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P4` | `recommendation.two_tower_retrieval` | Symmetric Dual-Tower ANN Retrieval (YouTube DNN / Two-Tower) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `recommendation.deep_cross_network` | Explicit Bounded-Degree Feature Cross Ranker (DCN / DCN-V2) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `recommendation.sequential_transformer` | Sequential Interaction Transformer (SASRec / BERT4Rec / S3-Rec) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `recommendation.cross_encoder_ranker` | Target-Attentive Cross-Encoder Ranker (DIN / DIEN / Fine Ranker) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `recommendation.multi_task_ranking` | Multi-Gate Mixture-of-Experts Multi-Task Ranker (MMoE / PLE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `recommendation.neural_interaction` | Neural Matrix Factorization & MLP Fusion (NCF / NeuMF) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `recommendation.session_rnn` | Session-Based Click Stream GRU Ranker (GRU4Rec) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `recommendation.graph_recommender` | Light Bipartite Collaborative Filtering GNN (LightGCN / PinSage / NGCF) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `recommendation.generative_recommendation` | RQ-VAE Semantic ID + Generative Recommender (TIGER) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P4` | `recommendation.two_tower_retrieval` | Symmetric Dual-Tower ANN Retrieval (YouTube DNN / Two-Tower) | token_embed + conv_pyramid + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `recommendation.deep_cross_network` | Explicit Bounded-Degree Feature Cross Ranker (DCN / DCN-V2) | token_embed + tabular_attn + conv_pyramid + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `recommendation.sequential_transformer` | Sequential Interaction Transformer (SASRec / BERT4Rec / S3-Rec) | token_embed + attention_block + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `recommendation.cross_encoder_ranker` | Target-Attentive Cross-Encoder Ranker (DIN / DIEN / Fine Ranker) | token_embed + token_embed + cross_attention + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `recommendation.multi_task_ranking` | Multi-Gate Mixture-of-Experts Multi-Task Ranker (MMoE / PLE) | token_embed + moe_router + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `recommendation.neural_interaction` | Neural Matrix Factorization & MLP Fusion (NCF / NeuMF) | token_embed + tabular_attn + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `recommendation.session_rnn` | Session-Based Click Stream GRU Ranker (GRU4Rec) | token_embed + linear_rnn + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `recommendation.graph_recommender` | Light Bipartite Collaborative Filtering GNN (LightGCN / PinSage / NGCF) | token_embed + graph_mp + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `recommendation.generative_recommendation` | RQ-VAE Semantic ID + Generative Recommender (TIGER) | rvq_codebook + attention_block + cross_attention + task_head | Batch 7 verified (4 stages + reusable primitives) |
 
 ## `science_physics` — Scientific ML & Physics Operators (`10 / 10`)
 
@@ -336,62 +336,62 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[x]` | `P6` | `robotics_control.visual_servoing` | Differentiable Image-Feature Jacobian Controller (IBVS-Net / Deep Visual Servo) | conv_pyramid + spatial_3d + attention_block + action_policy | Batch 6 verified (4 stages + reusable primitives) |
 | `[x]` | `P6` | `robotics_control.multi_agent_policy` | CTDE Graph-Attention / Monotonic Mixing Multi-Agent RL (QMIX / MAPPO) | linear_rnn + graph_mp + attention_block + action_policy | Batch 6 verified (4 stages + reusable primitives) |
 
-## `world_models` — World Models & Latent Environment Simulators (`0 / 7`)
+## `world_models` — World Models & Latent Environment Simulators (`7 / 7`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P5` | `world_models.joint_embedding_predictive` | Joint-Embedding Predictive World Model (I-JEPA / V-JEPA / V-JEPA 2) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `world_models.latent_dynamics` | Recurrent State-Space Imagination Model (DreamerV3 / PlaNet / TD-MPC2) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `world_models.pixel_autoregressive` | Discrete Latent Action Interactive World Model (Genie 1–4) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `world_models.video_diffusion_dynamics` | Action-Conditioned Frame Diffusion Simulator (DIAMOND / GameNGen) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `world_models.environment_token_model` | Interleaved Observation-Action World Token Model (IRIS / TWM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `world_models.reward_value_dynamics` | Value-Equivalent Latent Dynamics & MCTS Planner (MuZero / EfficientZero) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `world_models.simulator_surrogate` | Real-Time Neural Game/Physics Frame Emulator (GameNGen / Neural Engine) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P5` | `world_models.joint_embedding_predictive` | Joint-Embedding Predictive World Model (I-JEPA / V-JEPA / V-JEPA 2) | attention_block + attention_block + cross_attention + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `world_models.latent_dynamics` | Recurrent State-Space Imagination Model (DreamerV3 / PlaNet / TD-MPC2) | vae_encoder + world_dynamics + attention_block + action_policy | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `world_models.pixel_autoregressive` | Discrete Latent Action Interactive World Model (Genie 1–4) | vae_encoder + world_dynamics + attention_block + vae_decoder | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `world_models.video_diffusion_dynamics` | Action-Conditioned Frame Diffusion Simulator (DIAMOND / GameNGen) | conv_pyramid + timestep_schedule + unet_down + world_dynamics | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `world_models.environment_token_model` | Interleaved Observation-Action World Token Model (IRIS / TWM) | vae_encoder + token_embed + attention_block + action_policy | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `world_models.reward_value_dynamics` | Value-Equivalent Latent Dynamics & MCTS Planner (MuZero / EfficientZero) | conv_pyramid + world_dynamics + attention_block + action_policy | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `world_models.simulator_surrogate` | Real-Time Neural Game/Physics Frame Emulator (GameNGen / Neural Engine) | conv_pyramid + vae_encoder + dit_block + vae_decoder | Batch 7 verified (4 stages + reusable primitives) |
 
-## `geospatial` — Geospatial & Earth Observation (`0 / 6`)
-
-| Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
-| :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P6` | `geospatial.multispectral_encoder` | Multispectral Earth Observation MAE/ViT (SatMAE / Prithvi / Clay) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `geospatial.sar_encoder` | Complex-Valued / Despeckling SAR Radar Encoder (SAR Foundation) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `geospatial.satellite_temporal_model` | Orbital Multi-Date Spatiotemporal Transformer (Earthformer / U-TAE / TSViT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `geospatial.change_detection` | Siamese Bi-Temporal Change Transformer (ChangeFormer / BIT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `geospatial.geospatial_foundation_model` | Unified Earth Coordinate + Wavelength + Time Foundation (Prithvi-EO-2 / Clay) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `geospatial.spatio_temporal_graph` | Geo-Station Network Spatio-Temporal GNN (PM2.5 Air / Weather Stations) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-
-## `medical` — Medical Imaging & Clinical Systems (`0 / 8`)
+## `geospatial` — Geospatial & Earth Observation (`6 / 6`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P6` | `medical.2d_radiology_encoder` | High-Res 2D Medical Imaging Classifier (CheXNet / RadImageNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `medical.3d_volume_encoder` | Anisotropic 3D Volumetric CT/MRI Encoder (3D ResNet / Med3D) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `medical.medical_segmentation` | Volumetric Skip U-Net & 3D SwinUNETR Segmentation (nnU-Net / SwinUNETR / UNETR) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `medical.whole_slide_pathology` | Gigapixel Whole-Slide MIL Transformer (Prov-GigaPath / HIPT / UNI) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `medical.radiology_vision_language` | Biomedical Contrastive & Radiology Report VLM (MedCLIP / BioViL / CheXagent) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `medical.clinical_sequence_model` | Irregular Longitudinal EHR Transformer (BEHRT / Med-BERT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `medical.multimodal_patient_model` | Unified Heterogeneous Patient Trajectory Fusion (EHR + Imaging + Labs + Waveform) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `medical.survival_risk_model` | Censoring-Aware Neural Survival & Hazard Predictor (DeepSurv / DeepHit) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P6` | `geospatial.multispectral_encoder` | Multispectral Earth Observation MAE/ViT (SatMAE / Prithvi / Clay) | conv_pyramid + attention_block + unet_up + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `geospatial.sar_encoder` | Complex-Valued / Despeckling SAR Radar Encoder (SAR Foundation) | audio_frontend + conv_pyramid + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `geospatial.satellite_temporal_model` | Orbital Multi-Date Spatiotemporal Transformer (Earthformer / U-TAE / TSViT) | token_embed + conv_pyramid + cross_attention + unet_up | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `geospatial.change_detection` | Siamese Bi-Temporal Change Transformer (ChangeFormer / BIT) | conv_pyramid + conv_pyramid + cross_attention + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `geospatial.geospatial_foundation_model` | Unified Earth Coordinate + Wavelength + Time Foundation (Prithvi-EO-2 / Clay) | conv_pyramid + attention_block + unet_up + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `geospatial.spatio_temporal_graph` | Geo-Station Network Spatio-Temporal GNN (PM2.5 Air / Weather Stations) | token_embed + conv_pyramid + graph_mp + task_head | Batch 7 verified (4 stages + reusable primitives) |
 
-## `biosignal` — Physiological Biosignals (ECG / EEG / EMG) (`0 / 6`)
+## `medical` — Medical Imaging & Clinical Systems (`8 / 8`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P6` | `biosignal.ecg_encoder` | 12-Lead Cardiac ECG Masked/ResNet Encoder (ECG-FM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `biosignal.eeg_encoder` | Spatial-Electrode Brain BCI Transformer (EEGNet / EEG-Conformer / BENDR) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `biosignal.emg_encoder` | Surface Myoelectric Gesture & Torque Conv/TCN (EMGNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `biosignal.multichannel_temporal_fusion` | Wearable Multi-Sensor Health Foundation (PPG / EDA / Temp / Resp) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `biosignal.sleep_stage_sequence` | Dual-Scale Epoch CNN + Overnight PSG Sequence Net (DeepSleepNet / U-Sleep) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `biosignal.activity_recognition` | 6-Axis IMU Accelerometer + Gyroscope HAR Net (Wearable HAR) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P6` | `medical.2d_radiology_encoder` | High-Res 2D Medical Imaging Classifier (CheXNet / RadImageNet) | conv_pyramid + conv_pyramid + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `medical.3d_volume_encoder` | Anisotropic 3D Volumetric CT/MRI Encoder (3D ResNet / Med3D) | spatial_3d + conv_pyramid + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `medical.medical_segmentation` | Volumetric Skip U-Net & 3D SwinUNETR Segmentation (nnU-Net / SwinUNETR / UNETR) | conv_pyramid + unet_down + unet_up + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `medical.whole_slide_pathology` | Gigapixel Whole-Slide MIL Transformer (Prov-GigaPath / HIPT / UNI) | conv_pyramid + attention_block + cross_attention + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `medical.radiology_vision_language` | Biomedical Contrastive & Radiology Report VLM (MedCLIP / BioViL / CheXagent) | conv_pyramid + clip_text_encoder + cross_attention + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `medical.clinical_sequence_model` | Irregular Longitudinal EHR Transformer (BEHRT / Med-BERT) | token_embed + attention_block + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `medical.multimodal_patient_model` | Unified Heterogeneous Patient Trajectory Fusion (EHR + Imaging + Labs + Waveform) | tabular_attn + conv_pyramid + cross_attention + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `medical.survival_risk_model` | Censoring-Aware Neural Survival & Hazard Predictor (DeepSurv / DeepHit) | tabular_attn + attention_block + conv_pyramid + task_head | Batch 7 verified (4 stages + reusable primitives) |
 
-## `classical_ml` — Classical & Non-Neural Statistical ML (`0 / 8`)
+## `biosignal` — Physiological Biosignals (ECG / EEG / EMG) (`6 / 6`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P6` | `classical_ml.decision_tree` | Recursive Axis-Aligned Split Tree (CART / C4.5 Decision Tree) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `classical_ml.random_forest_extra_trees` | Bootstrap Aggregated Randomized Tree Forest (RandomForest / ExtraTrees) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `classical_ml.gradient_boosted_trees` | Gradient Boosted Decision Trees (XGBoost / LightGBM / CatBoost) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `classical_ml.kernel_methods` | Maximum-Margin Reproducing Kernel Machine (SVM / SVR / Kernel Ridge) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `classical_ml.linear_glm` | Regularized Generalized Linear Model (GLM / Logistic / ElasticNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `classical_ml.nearest_neighbor` | Non-Parametric k-NN / HNSW Vector Lookup Index | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `classical_ml.gaussian_process` | Exact / Sparse Variational Gaussian Process Posterior (GP) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `classical_ml.probabilistic_graphical` | Exact Factor Graph / HMM / Kalman Filter / CRF Inference | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P6` | `biosignal.ecg_encoder` | 12-Lead Cardiac ECG Masked/ResNet Encoder (ECG-FM) | audio_frontend + conv_pyramid + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `biosignal.eeg_encoder` | Spatial-Electrode Brain BCI Transformer (EEGNet / EEG-Conformer / BENDR) | audio_frontend + graph_mp + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `biosignal.emg_encoder` | Surface Myoelectric Gesture & Torque Conv/TCN (EMGNet) | audio_frontend + conv_pyramid + linear_rnn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `biosignal.multichannel_temporal_fusion` | Wearable Multi-Sensor Health Foundation (PPG / EDA / Temp / Resp) | audio_frontend + graph_mp + cross_attention + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `biosignal.sleep_stage_sequence` | Dual-Scale Epoch CNN + Overnight PSG Sequence Net (DeepSleepNet / U-Sleep) | conv_pyramid + audio_frontend + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `biosignal.activity_recognition` | 6-Axis IMU Accelerometer + Gyroscope HAR Net (Wearable HAR) | audio_frontend + conv_pyramid + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+
+## `classical_ml` — Classical & Non-Neural Statistical ML (`8 / 8`)
+
+| Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
+| :---: | :---: | --- | --- | --- | --- |
+| `[x]` | `P6` | `classical_ml.decision_tree` | Recursive Axis-Aligned Split Tree (CART / C4.5 Decision Tree) | tabular_attn + tabular_tree + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `classical_ml.random_forest_extra_trees` | Bootstrap Aggregated Randomized Tree Forest (RandomForest / ExtraTrees) | tabular_attn + tabular_tree + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `classical_ml.gradient_boosted_trees` | Gradient Boosted Decision Trees (XGBoost / LightGBM / CatBoost) | tabular_attn + tabular_tree + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `classical_ml.kernel_methods` | Maximum-Margin Reproducing Kernel Machine (SVM / SVR / Kernel Ridge) | tabular_attn + token_embed + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `classical_ml.linear_glm` | Regularized Generalized Linear Model (GLM / Logistic / ElasticNet) | tabular_attn + token_embed + attention_block + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `classical_ml.nearest_neighbor` | Non-Parametric k-NN / HNSW Vector Lookup Index | tabular_attn + spatial_3d + graph_mp + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `classical_ml.gaussian_process` | Exact / Sparse Variational Gaussian Process Posterior (GP) | token_embed + scientific_field + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `classical_ml.probabilistic_graphical` | Exact Factor Graph / HMM / Kalman Filter / CRF Inference | token_embed + graph_mp + tabular_attn + task_head | Batch 7 verified (4 stages + reusable primitives) |

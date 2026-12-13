@@ -5,53 +5,123 @@
     "title": "Symmetric Dual-Tower ANN Retrieval (YouTube DNN / Two-Tower)",
     "priority": "P4",
     "status": "supported",
-    "trainingObjectives": ["objective.contrastive_alignment"],
-    "taskHeads": ["head.link_prediction"],
-    "modelTypes": ["two_tower_rec", "youtube_dnn"],
-    "architectures": ["TwoTowerRetrievalModel", "YouTubeDNNModel"],
-    "configKeys": ["user_embedding_dim", "item_embedding_dim"],
-    "tensorPatterns": ["user_tower", "item_tower", "user_emb", "item_emb"],
-    "repoKeywords": ["two-tower", "youtube-dnn", "retrieval"],
+    "trainingObjectives": [
+      "objective.contrastive_alignment"
+    ],
+    "taskHeads": [
+      "head.link_prediction"
+    ],
+    "modelTypes": [
+      "two_tower_rec",
+      "youtube_dnn"
+    ],
+    "architectures": [
+      "TwoTowerRetrievalModel",
+      "YouTubeDNNModel"
+    ],
+    "configKeys": [
+      "user_embedding_dim",
+      "item_embedding_dim"
+    ],
+    "tensorPatterns": [
+      "user_tower",
+      "item_tower",
+      "user_emb",
+      "item_emb"
+    ],
+    "repoKeywords": [
+      "two-tower",
+      "youtube-dnn",
+      "retrieval"
+    ],
     "stages": [
       {
         "id": "rec_user",
-        "label": "User / Query Context History Tower",
-        "badge": "USER TOWER",
-        "column": "left",
+        "label": "User Tower: Demographics + Sequential History + Context Features MLP",
+        "badge": "USER TOWER (QUERY)",
         "opKind": "embed",
+        "componentKind": "token_embed",
         "shapeExpr": "[B, D_emb]",
-        "formula": "u = L2Norm(MLP_user(Concat(UserEmb, Pool(HistoryItems))))",
-        "summary": "Encodes user demographics, pooled watch/click history, and context time features independently into a normalized query vector.",
-        "subModules": ["Multi-Feature Sparse Embeddings", "Average History Pooling", "User Dense Projection MLP"],
-        "tensorPatterns": ["user_tower", "user_emb"],
-        "previewKind": "embed"
+        "formula": "u_emb = L2Norm(UserMLP([UserID, HistoryAvg, Device, TimeOfDay]))",
+        "summary": "Encodes rich user profile, long-term interaction poolings, and session context completely independently from any candidate item.",
+        "subModules": [
+          "User Profile Hash Emb",
+          "History Sum/Mean Pool",
+          "User L2 Hypersphere"
+        ],
+        "tensorPatterns": [
+          "user_tower",
+          "query_model"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left"
       },
       {
         "id": "rec_item",
-        "label": "Candidate Item / Catalog Corpus Tower",
-        "badge": "ITEM TOWER",
-        "column": "right",
-        "opKind": "embed",
-        "shapeExpr": "[M_items, D_emb]",
-        "formula": "v = L2Norm(MLP_item(Concat(ItemID, Category, TextAudioFeat)))",
-        "summary": "Pre-computes dense item representations across billion-scale catalogs for sub-millisecond FAISS/ScaNN ANN indexing.",
-        "subModules": ["Item ID Table", "Content Multimodal Features", "Item Dense Projection MLP"],
-        "tensorPatterns": ["item_tower", "item_emb"],
-        "previewKind": "embed"
+        "label": "Item Tower: Item ID + Category + Text/Visual Content Encoder MLP",
+        "badge": "ITEM TOWER (CORPUS)",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[N_items, D_emb]",
+        "formula": "v_emb = L2Norm(ItemMLP([ItemID, Brand, Price, TextVisualEmbed]))",
+        "summary": "Computes offline indexable item vectors across millions/billions of catalog items without seeing the querying user.",
+        "subModules": [
+          "Catalog ID + Attributes",
+          "Text/Image Content Proj",
+          "Offline ANN Precompute"
+        ],
+        "tensorPatterns": [
+          "item_tower",
+          "candidate_model"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right"
+      },
+      {
+        "id": "rec_ann",
+        "label": "Streaming In-Batch Negative / LogQ Temperature Similarity Matrix",
+        "badge": "IN-BATCH CONTRAST",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B_u, B_i]",
+        "formula": "S = (u_emb @ v_emb^T) / tau - log(P_item_freq) [Sampling Bias Corrected]",
+        "summary": "Scores user-item alignment with LogQ popularity bias correction so niche long-tail items stay properly calibrated.",
+        "subModules": [
+          "All-Pairs Cosine Dot",
+          "LogQ Frequency Debias",
+          "Softmax InfoNCE Loss"
+        ],
+        "tensorPatterns": [
+          "temperature"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "rec_user",
+          "rec_item"
+        ]
       },
       {
         "id": "rec_score",
-        "label": "Temperature-Scaled Inner Product + LogQ Negative Softmax",
-        "badge": "ANN DOT SCORE",
-        "column": "center",
+        "label": "Sub-Millisecond HNSW / FAISS / ScaNN Top-K Candidate Retrieval Head",
+        "badge": "ANN TOP-K RETRIEVE",
         "opKind": "head",
-        "shapeExpr": "[B, M_batch] retrieval logits",
-        "formula": "score(u, v) = (u^T v) / tau - log(sampling_prob_Q(v))",
-        "summary": "Computes calibrated cosine affinity corrected for batch negative sampling bias during retrieval training.",
-        "subModules": ["Temperature-Scaled Inner Product", "In-Batch Softmax + LogQ Correction"],
-        "tensorPatterns": ["logit_scale", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["rec_user", "rec_item"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_top=500]",
+        "formula": "TopK_Items = FAISS_or_ScaNN_Index.search(u_emb, k=500)",
+        "summary": "Retrieves top K relevant candidates from billion-scale corpora in < 5ms via dot-product Approximate Nearest Neighbor indexes.",
+        "subModules": [
+          "Quantized PQ / HNSW Lookup",
+          "Top-500 Candidate Set",
+          "Stage-1 Funnel Hand-off"
+        ],
+        "tensorPatterns": [
+          "retrieval_head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "rec_ann"
+        ]
       }
     ]
   },
@@ -61,70 +131,122 @@
     "title": "Explicit Bounded-Degree Feature Cross Ranker (DCN / DCN-V2)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.cross_encoder_score"],
-    "modelTypes": ["dcn", "dcn_v2"],
-    "architectures": ["DCNModel", "DCNv2Model"],
-    "configKeys": ["num_cross_layers"],
-    "tensorPatterns": ["cross_net", "cross_layers", "deep_layers"],
-    "repoKeywords": ["dcn", "dcn-v2", "deep-cross"],
+    "taskHeads": [
+      "head.cross_encoder_score"
+    ],
+    "modelTypes": [
+      "dcn",
+      "dcn_v2"
+    ],
+    "architectures": [
+      "DCNModel",
+      "DCNv2Model"
+    ],
+    "configKeys": [
+      "num_cross_layers"
+    ],
+    "tensorPatterns": [
+      "cross_net",
+      "cross_layers",
+      "deep_layers"
+    ],
+    "repoKeywords": [
+      "dcn",
+      "dcn-v2",
+      "deep-cross"
+    ],
     "stages": [
       {
         "id": "dcn_emb",
-        "label": "Dense Feature Stack + Sparse Embedding Projection",
-        "badge": "EMBED STACK",
+        "label": "Multi-Field Sparse ID + Dense Numerical Stacked Embedding Input",
+        "badge": "STACKED INPUT E_0",
         "opKind": "embed",
-        "shapeExpr": "[B, D_0]",
-        "formula": "x_0 = Concat(DenseFeat, SparseEmb_1, ..., SparseEmb_k)",
-        "summary": "Flattens continuous user/item statistics and embedded categorical IDs into base vector x_0.",
-        "subModules": ["Sparse ID Embeddings", "Continuous Norm Stack"],
-        "tensorPatterns": ["embedding"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, D_in]",
+        "formula": "x_0 = Concat([Emb_1(f_1), ..., Emb_m(f_m), x_dense])",
+        "summary": "Concatenates all dense numerical features and sparse categorical embeddings cleanly into input vector x_0.",
+        "subModules": [
+          "Categorical Tables",
+          "Normalized Dense Numerics",
+          "Stacked Feature Vec x_0"
+        ],
+        "tensorPatterns": [
+          "embeddings"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "dcn_cross",
-        "label": "Matrix / Low-Rank Polynomial Cross Network Branch",
-        "badge": "POLYNOMIAL CROSS",
+        "label": "Cross Branch: Explicit Bounded-Degree Polynomial CrossNet-V2",
+        "badge": "EXPLICIT CROSSNET-V2",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_in]",
+        "formula": "x_{l+1} = x_0 * (W_l * x_l + b_l) + x_l [Low-Rank / Mixture Experts]",
+        "summary": "Explicitly computes degree-(l+1) polynomial cross-feature interactions via elementwise x_0 multiplication with compact low-rank matrices.",
+        "subModules": [
+          "Low-Rank Cross W_l = U V^T",
+          "Order-(l+1) Bounded Poly",
+          "Anchor x_0 Interaction"
+        ],
+        "tensorPatterns": [
+          "cross_net",
+          "cross_layers"
+        ],
+        "previewKind": "bidirectional",
         "column": "left",
-        "opKind": "projector",
-        "repeatCountKey": "num_cross_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, D_0] (degree <= L+1)",
-        "formula": "x_{l+1} = x_0 (*) (W_l * x_l + b_l) + x_l   (MoE Low-Rank U*V^T in V2)",
-        "summary": "Computes explicit bounded-degree multiplicative feature crosses across all input pairs efficiently with optional Mixture of Low-Rank Experts.",
-        "subModules": ["Full-Rank / MoE Low-Rank Matrix W_l", "Element-Wise x_0 Cross Gate", "Residual Bypass"],
-        "tensorPatterns": ["cross_net", "cross_layers"],
-        "previewKind": "ffn",
-        "edgesFrom": ["dcn_emb"]
+        "edgesFrom": [
+          "dcn_emb"
+        ]
       },
       {
         "id": "dcn_deep",
-        "label": "Parallel Implicit Deep Nonlinear MLP Branch",
-        "badge": "DEEP BRANCH",
-        "column": "right",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 3,
+        "label": "Deep Branch: Parallel Complementary Multi-Layer Dense MLP Stack",
+        "badge": "PARALLEL DEEP MLP",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
         "shapeExpr": "[B, D_deep]",
-        "formula": "h_L = ReLU_MLP(x_0)",
-        "summary": "Learns arbitrary smooth nonlinear feature transformations complementing polynomial crosses.",
-        "subModules": ["Deep ReLU Linear Stack", "BatchNorm / Dropout"],
-        "tensorPatterns": ["deep_layers", "dnn"],
-        "previewKind": "ffn",
-        "edgesFrom": ["dcn_emb"]
+        "formula": "h_{l+1} = ReLU(W_{d,l} * h_l + b_{d,l}) [Parallel to CrossNet]",
+        "summary": "Captures smooth arbitrary implicit feature transformations in parallel without diluting explicit cross degrees.",
+        "subModules": [
+          "Deep Dense Linear Layers",
+          "BatchNorm / LayerNorm",
+          "Smooth Generalization"
+        ],
+        "tensorPatterns": [
+          "deep_net",
+          "mlp"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "dcn_emb"
+        ]
       },
       {
         "id": "dcn_head",
-        "label": "Parallel Cross+Deep Concat CTR Classifier",
-        "badge": "CTR / CVR HEAD",
-        "column": "center",
+        "label": "Parallel Concat + Calibrated CTR / CVR Logit Output Head",
+        "badge": "CTR / CVR LOGIT HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, 1]",
-        "formula": "p = sigmoid(W_out * Concat(x_L, h_L))",
-        "summary": "Combines explicit degree-(L+1) crosses with deep implicit vectors into calibrated click/conversion scores.",
-        "subModules": ["Concat Linear Combination", "Sigmoid Log-Loss Classifier"],
-        "tensorPatterns": ["head", "classifier"],
-        "previewKind": "head",
-        "edgesFrom": ["dcn_cross", "dcn_deep"]
+        "formula": "P(click) = sigmoid(w_out^T * Concat(x_Cross, h_Deep))",
+        "summary": "Concatenates explicit degree-k crosses with deep features to score CTR/conversion ranking candidates cleanly.",
+        "subModules": [
+          "Cross || Deep Concat",
+          "Calibrated Logit Linear",
+          "Ads & Feed Ranker"
+        ],
+        "tensorPatterns": [
+          "classifier"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "dcn_cross",
+          "dcn_deep"
+        ]
       }
     ]
   },
@@ -134,53 +256,124 @@
     "title": "Sequential Interaction Transformer (SASRec / BERT4Rec / S3-Rec)",
     "priority": "P4",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive"],
-    "trainingObjectives": ["objective.next_event_prediction"],
-    "taskHeads": ["head.link_prediction"],
-    "modelTypes": ["sasrec", "bert4rec", "s3_rec"],
-    "architectures": ["SASRecModel", "BERT4RecModel"],
-    "tensorPatterns": ["item_emb", "pos_emb", "attention_layers"],
-    "repoKeywords": ["sasrec", "bert4rec", "sequential-rec"],
+    "generativeParadigms": [
+      "generative.autoregressive"
+    ],
+    "trainingObjectives": [
+      "objective.next_event_prediction"
+    ],
+    "taskHeads": [
+      "head.link_prediction"
+    ],
+    "modelTypes": [
+      "sasrec",
+      "bert4rec",
+      "s3_rec"
+    ],
+    "architectures": [
+      "SASRecModel",
+      "BERT4RecModel"
+    ],
+    "tensorPatterns": [
+      "item_emb",
+      "pos_emb",
+      "attention_layers"
+    ],
+    "repoKeywords": [
+      "sasrec",
+      "bert4rec",
+      "sequential-rec"
+    ],
     "stages": [
       {
         "id": "sas_in",
-        "label": "Chronological Item ID Sequence + Position Embeddings",
-        "badge": "ITEM SEQ EMB",
+        "label": "Chronological User Interaction History Item ID + Time/Pos Emb",
+        "badge": "INTERACTION SEQUENCE",
         "opKind": "embed",
-        "shapeExpr": "[B, L_hist, D]",
-        "formula": "E_t = ItemEmb[i_t] + PosEmb[t]  (left-padded truncation L_hist)",
-        "summary": "Encodes ordered historical user interaction streams with learned position embeddings and sequence masking.",
-        "subModules": ["Item ID Embedding Table", "Sequence Position Embeddings", "LayerNorm + Dropout"],
-        "tensorPatterns": ["item_emb", "pos_emb"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, T_hist, D]",
+        "formula": "E_t = ItemEmb(item_t) + PosEmb(t) [+ RelTimeGapEmb(dt)]",
+        "summary": "Embeds the user recent chronological click/watch/purchase history with causal or bidirectional Cloze-masked positions.",
+        "subModules": [
+          "Item ID Table Lookup",
+          "Learned Sequence Pos",
+          "Time-Delta Interval Bias"
+        ],
+        "tensorPatterns": [
+          "item_emb",
+          "pos_emb"
+        ],
+        "previewKind": "causal"
       },
       {
         "id": "sas_attn",
-        "label": "Causal (SASRec) / Cloaked Bidirectional (BERT4Rec) Self-Attn",
-        "badge": "SEQ REC ATTN",
+        "label": "Causal / Masked Sequential Behavior Self-Attention Stack (SASRec / BERT4Rec)",
+        "badge": "SASREC / BERT4REC",
         "opKind": "attention",
-        "repeatCountKey": "num_hidden_layers",
-        "defaultRepeatCount": 2,
-        "shapeExpr": "[B, L_hist, D]",
-        "formula": "F_l = PointwiseFFN(LN(CausalOrBidirectionalMHSA(S_{l-1})))",
-        "summary": "Captures dynamic long-term user taste and short-term Markov item transitions via masked sequential self-attention + point-wise Conv/FFN.",
-        "subModules": ["Causal / Masked Self-Attention", "Pointwise 1x1 FFN + Residual", "LayerNorm Pre/Post"],
-        "tensorPatterns": ["attention_layers", "forward_layers", "blocks"],
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, T_hist, D]",
+        "formula": "H = PointWiseFFN(CausalMHSA(E)) [Strict Upper-Triangular Causal Mask]",
+        "summary": "Models evolving user session intent and periodic repeat-purchase motifs along interaction sequences via self-attention.",
+        "subModules": [
+          "Causal History MHSA",
+          "Point-Wise Gelu/ReLU FFN",
+          "Contrastive Aux (S3-Rec)"
+        ],
+        "tensorPatterns": [
+          "attention_layers",
+          "blocks"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["sas_in"]
+        "repeatCountKey": "num_blocks",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "sas_in"
+        ]
+      },
+      {
+        "id": "sas_norm",
+        "label": "Final User Session Intent Normalization & Recent Item Tap",
+        "badge": "INTENT POOL NORM",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D]",
+        "formula": "u_intent = LayerNorm(H[:, -1, :])",
+        "summary": "Extracts the latest causal hidden state summarizing the user instantaneous next-step preference vector.",
+        "subModules": [
+          "Last-Step Causal Slice",
+          "Final LayerNorm",
+          "L2 Optional Norm"
+        ],
+        "tensorPatterns": [
+          "last_layernorm"
+        ],
+        "previewKind": "causal",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "sas_attn"
+        ]
       },
       {
         "id": "sas_head",
-        "label": "Next-Item Tied Catalog Inner-Product Scorer",
-        "badge": "NEXT-ITEM DOT",
+        "label": "Shared Item-Table Inner Product & Next-Item Softmax Head",
+        "badge": "NEXT-ITEM LOGITS",
         "opKind": "head",
-        "shapeExpr": "[B, M_items] or Pos/Neg Pair",
-        "formula": "score(t, item_i) = F_L[:, t]^T * ItemEmb[i]",
-        "summary": "Predicts next-click affinities via inner product against tied catalog embeddings trained with BCE/sampled softmax loss.",
-        "subModules": ["Tied Catalog Matrix Multiply", "BPR / Sampled Softmax Next-Item Head"],
-        "tensorPatterns": ["out", "classifier"],
-        "previewKind": "head",
-        "edgesFrom": ["sas_attn"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_items]",
+        "formula": "P(next_item = i) = Softmax(u_intent * E_{item, i}^T)",
+        "summary": "Shares weights cleanly with the item embedding table to score next-item probabilities across the full catalog.",
+        "subModules": [
+          "Tied Item Matrix Mult",
+          "Sampled / Full Softmax",
+          "Next-Click Rank List"
+        ],
+        "tensorPatterns": [
+          "output_proj"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "sas_norm"
+        ]
       }
     ]
   },
@@ -190,65 +383,118 @@
     "title": "Target-Attentive Cross-Encoder Ranker (DIN / DIEN / Fine Ranker)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.cross_encoder_score"],
-    "modelTypes": ["din", "dien", "cross_encoder_ranker"],
-    "architectures": ["DINModel", "DIENModel", "CrossEncoderRanker"],
-    "tensorPatterns": ["attention_unit", "dice", "candidate_attn"],
-    "repoKeywords": ["din", "dien", "ranker"],
+    "taskHeads": [
+      "head.cross_encoder_score"
+    ],
+    "modelTypes": [
+      "din",
+      "dien",
+      "cross_encoder_ranker"
+    ],
+    "architectures": [
+      "DINModel",
+      "DIENModel",
+      "CrossEncoderRanker"
+    ],
+    "tensorPatterns": [
+      "attention_unit",
+      "dice",
+      "candidate_attn"
+    ],
+    "repoKeywords": [
+      "din",
+      "dien",
+      "ranker"
+    ],
     "stages": [
       {
         "id": "din_hist",
-        "label": "Long Behavior Sequence Keys",
-        "badge": "USER BEHAVIORS",
-        "column": "left",
+        "label": "User Historical Behavior Embedding Sequence + Interest Evolution (DIEN)",
+        "badge": "USER BEHAVIOR HIST",
         "opKind": "embed",
-        "shapeExpr": "[B, T_clicks, D]",
-        "formula": "H = [e(click_1), ..., e(click_T)]",
-        "summary": "Maintains raw historical behavioral item embeddings (optionally with GRU interest evolution in DIEN) without collapsing diverse interests prematurely.",
-        "subModules": ["User Historical Clicks Lookup", "Optional AUGRU Interest Extractor"],
-        "tensorPatterns": ["behavior", "hist_emb"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, T_hist, D]",
+        "formula": "H_user = SequenceGRU_Optional(Embed(History_1..T))",
+        "summary": "Embeds past clicked/purchased items, preserving temporal browsing context ahead of target conditioning.",
+        "subModules": [
+          "Past Click Item Embs",
+          "Category/Brand Context",
+          "Optional DIEN AUGRU"
+        ],
+        "tensorPatterns": [
+          "history_emb",
+          "gru"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left"
       },
       {
         "id": "din_cand",
-        "label": "Target Candidate Ad/Item Query Vector",
-        "badge": "CANDIDATE ITEM",
-        "column": "right",
+        "label": "Target Candidate Item Attributes & Context Feature Embedding",
+        "badge": "TARGET CANDIDATE",
         "opKind": "embed",
+        "componentKind": "token_embed",
         "shapeExpr": "[B, 1, D]",
-        "formula": "v_cand = Concat(CandidateID, Shop, Category)",
-        "summary": "Provides exact target item query representation evaluated at late-stage reranking.",
-        "subModules": ["Target Item Embedding", "Context Ad Features"],
-        "tensorPatterns": ["target", "candidate"],
-        "previewKind": "embed"
+        "formula": "e_cand = Embed(TargetCandidate_j, Context)",
+        "summary": "Represents the specific candidate item currently being scored inside the final-stage ranking funnel.",
+        "subModules": [
+          "Target Item Attributes",
+          "Contextual Match Slots",
+          "Cross Feature Init"
+        ],
+        "tensorPatterns": [
+          "target_emb"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right"
       },
       {
         "id": "din_act",
-        "label": "Local Activation Target-Attention Pooling Unit",
-        "badge": "TARGET ATTN",
-        "column": "center",
+        "label": "Local Activation Target-Attention (Adaptive Sum Pooling Per Candidate)",
+        "badge": "TARGET ATTENTION (DIN)",
         "opKind": "cross_attention",
+        "componentKind": "cross_attention",
         "shapeExpr": "[B, D]",
-        "formula": "u_target = Sum_{j=1}^T Alpha_MLP(h_j, v_cand, h_j - v_cand, h_j * v_cand) * h_j",
-        "summary": "Dynamically activates ONLY historical items relevant to the specific candidate item (no softmax normalization forcing weight sum to 1).",
-        "subModules": ["Outer-Difference/Product Activation Unit", "Target-Conditional Weighted Sum", "Data-Adaptive Dice Nonlinearity"],
-        "tensorPatterns": ["attention_unit", "dice", "local_activation"],
-        "previewKind": "cross_attention",
-        "edgesFrom": ["din_hist", "din_cand"]
+        "formula": "v_U(A) = Sum_{j=1..T} a(e_j, e_cand) * e_j = LocalActivation(e_j || e_cand || e_j*e_cand)",
+        "summary": "Adaptively amplifies ONLY relevant past clicks matching the current target candidate (e.g. matching \"shoes\" while ignoring \"groceries\" in the same history).",
+        "subModules": [
+          "Pairwise Hadamard/Diff",
+          "Unnormalized Attention Gate",
+          "Candidate-Specific User Vec"
+        ],
+        "tensorPatterns": [
+          "attention",
+          "local_activation"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "din_hist",
+          "din_cand"
+        ]
       },
       {
         "id": "din_head",
-        "label": "Candidate + Activated History MLP Score Head",
-        "badge": "RANK SCORE",
-        "column": "center",
+        "label": "Dice-Activated Ranking MLP & Calibrated pCTR / pCVR Head",
+        "badge": "DICE MLP + PCTR HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, 1]",
-        "formula": "p_ctr = sigmoid(DiceMLP(Concat(u_target, v_cand, context)))",
-        "summary": "Outputs calibrated CTR/CVR logit using Dice-activated ranking MLP.",
-        "subModules": ["Joint Concat Dice-MLP", "CTR Probability Sigmoid"],
-        "tensorPatterns": ["dnn", "fcn"],
-        "previewKind": "head",
-        "edgesFrom": ["din_act"]
+        "formula": "pCTR = sigmoid(MLP_Dice([v_U(A), e_cand, StaticUser]))",
+        "summary": "Processes candidate-specific interest vectors through Dice-normalized ranking MLPs to emit calibrated final feed sort probabilities.",
+        "subModules": [
+          "Adaptive Dice Activation",
+          "Cross-Encoder Deep MLP",
+          "Final pCTR / pCVR Rank"
+        ],
+        "tensorPatterns": [
+          "fcn",
+          "classifier"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "din_act"
+        ]
       }
     ]
   },
@@ -258,52 +504,121 @@
     "title": "Multi-Gate Mixture-of-Experts Multi-Task Ranker (MMoE / PLE)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.cross_encoder_score"],
-    "modelTypes": ["mmoe", "ple"],
-    "architectures": ["MMoEModel", "PLEModel"],
-    "configKeys": ["num_tasks"],
-    "tensorPatterns": ["experts", "gates", "towers", "cgc"],
-    "repoKeywords": ["mmoe", "ple", "multi-task"],
+    "taskHeads": [
+      "head.cross_encoder_score"
+    ],
+    "modelTypes": [
+      "mmoe",
+      "ple"
+    ],
+    "architectures": [
+      "MMoEModel",
+      "PLEModel"
+    ],
+    "configKeys": [
+      "num_tasks"
+    ],
+    "tensorPatterns": [
+      "experts",
+      "gates",
+      "towers",
+      "cgc"
+    ],
+    "repoKeywords": [
+      "mmoe",
+      "ple",
+      "multi-task"
+    ],
     "stages": [
       {
         "id": "mmoe_in",
-        "label": "Shared Multi-Field User-Item Feature Vector",
-        "badge": "SHARED INPUT",
+        "label": "Shared Multi-Field User, Candidate & Context Embedding Concats",
+        "badge": "SHARED RANK INPUT",
         "opKind": "embed",
+        "componentKind": "token_embed",
         "shapeExpr": "[B, D_in]",
-        "formula": "x = Concat(SparseUserItemEmbeds, DenseFeatures)",
-        "summary": "Constructs shared contextual user-item embedding fed simultaneously to task-shared and task-specific expert subnetworks.",
-        "subModules": ["Unified Feature Embedding Stack"],
-        "tensorPatterns": ["embedding"],
-        "previewKind": "embed"
+        "formula": "x = Concat([UserEmb, CandidateEmb, CrossContext])",
+        "summary": "Prepares unified candidate-user representations shared across competing business objectives (CTR, Watch-Time, Like, Purchase).",
+        "subModules": [
+          "Shared Field Embeds",
+          "Normalized Numerics",
+          "Objective Context"
+        ],
+        "tensorPatterns": [
+          "embedding"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "mmoe_cgc",
-        "label": "Per-Task Soft Gates Over Shared & Specific Expert Subnetworks",
-        "badge": "MMOE / PLE GATES",
+        "label": "Shared + Task-Specific Experts with Progressive Layer Gating (MMoE/PLE)",
+        "badge": "MMOE / PLE EXPERTS",
         "opKind": "moe",
-        "repeatCountKey": "num_layers",
+        "componentKind": "moe_router",
+        "shapeExpr": "[B, T_tasks, D_exp]",
+        "formula": "h_k = Sum_{i} Gate_k(x)_i * Expert_{shared+k, i}(x) [Seesaw-Free PLE]",
+        "summary": "Computes separate gating distributions per task across shared and task-specific expert MLPs to stop negative transfer between conflicting objectives.",
+        "subModules": [
+          "Shared Expert Bank",
+          "Task-Specific Experts",
+          "Per-Task Softmax Gate"
+        ],
+        "tensorPatterns": [
+          "experts",
+          "gates",
+          "cgc_layers"
+        ],
+        "previewKind": "bidirectional",
+        "repeatCountKey": "num_levels",
         "defaultRepeatCount": 2,
-        "shapeExpr": "T * [B, D_expert]",
-        "formula": "f_t(x) = Sum_{k in Experts_shared + Experts_t} Softmax(W_{g,t} x)_k * ExpertMLP_k(x)",
-        "summary": "Eliminates multi-task negative transfer (seesaw phenomenon) by giving CTR, CVR, watch-time, and skip tasks individual softmax gates and dedicated experts (PLE).",
-        "subModules": ["Task-Shared Expert Bank", "Task-Specific Expert Modules (PLE CGC)", "Per-Task Linear-Softmax Gate Routers"],
-        "tensorPatterns": ["experts", "gates", "cgc"],
-        "previewKind": "moe",
-        "edgesFrom": ["mmoe_in"]
+        "edgesFrom": [
+          "mmoe_in"
+        ]
+      },
+      {
+        "id": "mmoe_norm",
+        "label": "Task-Specific Feature Routing & Calibration Neck",
+        "badge": "TASK ROUTE CALIBRATE",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, T_tasks, D_tower]",
+        "formula": "z_k = TaskNorm(h_k)",
+        "summary": "Stabilizes expert mixture magnitudes separately for binary engagement logits vs continuous watch-duration objectives.",
+        "subModules": [
+          "Per-Task Feature Norm",
+          "Seesaw Gradient Isol.",
+          "Multi-Head Routing"
+        ],
+        "tensorPatterns": [
+          "task_norms"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "mmoe_cgc"
+        ]
       },
       {
         "id": "mmoe_towers",
-        "label": "Parallel Task-Specific Prediction Towers (CTR, CVR, Dwell)",
-        "badge": "TASK TOWERS",
+        "label": "Parallel Objective Prediction Towers (CTR, CVR, Watch-Time, Hide)",
+        "badge": "MULTI-TASK TOWERS",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, T_tasks]",
-        "formula": "y_t = Tower_t(f_t(x)) for t in {CTR, CVR, Share, WatchTime}",
-        "summary": "Produces calibrated predictions across multiple business objectives simultaneously in one shared forward pass.",
-        "subModules": ["CTR Tower MLP", "CVR Tower MLP", "Watch-Time / Engagement Tower"],
-        "tensorPatterns": ["towers", "tower_"],
-        "previewKind": "head",
-        "edgesFrom": ["mmoe_cgc"]
+        "formula": "y_CTR = Tower_1(z_1), y_Watch = Tower_2(z_2), y_Buy = Tower_3(z_3)",
+        "summary": "Outputs simultaneous calibrated multi-objective predictions blended into the final ranking score formula.",
+        "subModules": [
+          "Independent Task Towers",
+          "ESMM Conditional CVR",
+          "Composite Rank Utility"
+        ],
+        "tensorPatterns": [
+          "towers"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "mmoe_norm"
+        ]
       }
     ]
   },
@@ -313,53 +628,117 @@
     "title": "Neural Matrix Factorization & MLP Fusion (NCF / NeuMF)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.cross_encoder_score"],
-    "modelTypes": ["ncf", "neumf"],
-    "architectures": ["NeuMFModel", "NCFModel"],
-    "tensorPatterns": ["embed_user_mf", "embed_user_mlp", "predict_layer"],
-    "repoKeywords": ["neumf", "ncf", "neural-cf"],
+    "taskHeads": [
+      "head.cross_encoder_score"
+    ],
+    "modelTypes": [
+      "ncf",
+      "neumf"
+    ],
+    "architectures": [
+      "NeuMFModel",
+      "NCFModel"
+    ],
+    "tensorPatterns": [
+      "embed_user_mf",
+      "embed_user_mlp",
+      "predict_layer"
+    ],
+    "repoKeywords": [
+      "neumf",
+      "ncf",
+      "neural-cf"
+    ],
     "stages": [
       {
         "id": "ncf_gmf",
-        "label": "Generalized Matrix Factorization (GMF) Element-Wise Branch",
-        "badge": "GMF BILINEAR",
-        "column": "left",
-        "opKind": "projector",
-        "shapeExpr": "[B, D_mf]",
-        "formula": "phi_GMF = p_u^G (*) q_i^G   (element-wise Hadamard product)",
-        "summary": "Learns linear latent factor interaction with separate GMF user and item embedding tables generalizing classic SVD.",
-        "subModules": ["GMF User/Item Tables", "Hadamard Interaction Product"],
-        "tensorPatterns": ["embed_user_mf", "embed_item_mf"],
-        "previewKind": "embed"
+        "label": "Generalized Matrix Factorization (GMF) Elementwise Path",
+        "badge": "GMF BILINEAR PATH",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, D_gmf]",
+        "formula": "phi_GMF = p_u^{GMF} (*) q_i^{GMF} [Exact Generalization of Classical MF]",
+        "summary": "Multiplies dedicated GMF user & item embeddings coordinate-wise preserving bilinear low-rank collaborative filtering linearity.",
+        "subModules": [
+          "GMF User Embedding",
+          "GMF Item Embedding",
+          "Hadamard Linear Path"
+        ],
+        "tensorPatterns": [
+          "gmf_user_emb",
+          "gmf_item_emb"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left"
       },
       {
         "id": "ncf_mlp",
-        "label": "Concat-MLP Nonlinear Collaborative Branch",
-        "badge": "NCF MLP",
+        "label": "Dedicated Non-Linear MLP Collaborative Path (Concat + Funnel)",
+        "badge": "MLP NON-LINEAR PATH",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B, D_mlp]",
+        "formula": "phi_MLP = ReLU_MLP(Concat(p_u^{MLP}, q_i^{MLP})) [e.g. 64->32->16->8]",
+        "summary": "Concatenates separate MLP user & item embeddings through shrinking ReLU tower layers to learn non-linear interaction surfaces.",
+        "subModules": [
+          "MLP User+Item Embeds",
+          "Tower Shrinking Hidden",
+          "Non-Linear Interaction"
+        ],
+        "tensorPatterns": [
+          "mlp_user_emb",
+          "mlp_item_emb",
+          "fc_layers"
+        ],
+        "previewKind": "bidirectional",
         "column": "right",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 3,
-        "shapeExpr": "[B, D_mlp_last]",
-        "formula": "phi_MLP = TowerMLP(Concat(p_u^M, q_i^M))",
-        "summary": "Uses dedicated MLP embedding tables concatenated and compressed through shrinking dense ReLU layers to learn non-linear affinity.",
-        "subModules": ["MLP User/Item Tables", "Tower ReLU Hidden Layers"],
-        "tensorPatterns": ["embed_user_mlp", "embed_item_mlp", "MLP_layers"],
-        "previewKind": "ffn"
+        "defaultRepeatCount": 3
+      },
+      {
+        "id": "ncf_neu",
+        "label": "Pre-Fusion NeuMF Linear + Non-Linear Path Balance Gate",
+        "badge": "NEUMF PATH MERGE",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, D_gmf+D_mlp]",
+        "formula": "z_NeuMF = Concat(alpha * phi_GMF, (1-alpha) * phi_MLP)",
+        "summary": "Balances pretrained GMF bilinear factors alongside deep MLP representations cleanly in a single merged embedding.",
+        "subModules": [
+          "Pretrain Alpha Scaling",
+          "Linear || Non-Linear Cat",
+          "BatchNorm Stabilize"
+        ],
+        "tensorPatterns": [
+          "neumf_concat"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "ncf_gmf",
+          "ncf_mlp"
+        ]
       },
       {
         "id": "ncf_head",
-        "label": "NeuMF Layer Concatenation + Interaction Sigmoid",
-        "badge": "NEUMF HEAD",
-        "column": "center",
+        "label": "NeuMF Logistic Interaction Probability Head",
+        "badge": "NEUMF INTERACT OUT",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B, 1]",
-        "formula": "y_hat = sigmoid(h^T Concat(phi_GMF, phi_MLP))",
-        "summary": "Combines linear GMF and non-linear MLP vectors to predict implicit user-item affinity.",
-        "subModules": ["GMF + MLP Fusion", "Predict Layer Sigmoid"],
-        "tensorPatterns": ["predict_layer"],
-        "previewKind": "head",
-        "edgesFrom": ["ncf_gmf", "ncf_mlp"]
+        "formula": "y_hat = sigmoid(h^T * z_NeuMF)",
+        "summary": "Outputs calibrated user-item implicit interaction probabilities for personalized top-N recommendation.",
+        "subModules": [
+          "Fusion Linear Weight h",
+          "BCE / BPR Ranking Logit",
+          "Top-N Ranked Items"
+        ],
+        "tensorPatterns": [
+          "affine_output"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "ncf_neu"
+        ]
       }
     ]
   },
@@ -369,51 +748,113 @@
     "title": "Session-Based Click Stream GRU Ranker (GRU4Rec)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.link_prediction"],
-    "modelTypes": ["gru4rec"],
-    "architectures": ["GRU4RecModel"],
-    "tensorPatterns": ["gru", "item_embedding", "linear_transform"],
-    "repoKeywords": ["gru4rec", "session-rec"],
+    "taskHeads": [
+      "head.link_prediction"
+    ],
+    "modelTypes": [
+      "gru4rec"
+    ],
+    "architectures": [
+      "GRU4RecModel"
+    ],
+    "tensorPatterns": [
+      "gru",
+      "item_embedding",
+      "linear_transform"
+    ],
+    "repoKeywords": [
+      "gru4rec",
+      "session-rec"
+    ],
     "stages": [
       {
         "id": "gru_in",
-        "label": "Anonymous Session Item Click Embed + Dropout",
-        "badge": "SESSION ITEM",
+        "label": "Anonymous Session Click ID Embedding + Parallel Mini-Batch",
+        "badge": "SESSION CLICK EMBED",
         "opKind": "embed",
-        "shapeExpr": "[B_sessions, T_click, D]",
-        "formula": "e_t = Dropout(ItemEmbed[click_t])",
-        "summary": "Represents short anonymous e-commerce browsing sessions without long-term user profiles.",
-        "subModules": ["Anonymous Click Item Table", "Embedding Dropout"],
-        "tensorPatterns": ["emb", "item_embedding"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B_sessions, 1, D]",
+        "formula": "e_t = ItemEmbed(click_id_t) [Session-Parallel Mini-Batch Packed]",
+        "summary": "Embeds live anonymous clickstream events without requiring long-term logged-in user profiles.",
+        "subModules": [
+          "Click Item Embedding",
+          "Dropout / Input Gate",
+          "Parallel Session Mask"
+        ],
+        "tensorPatterns": [
+          "lookuptable",
+          "emb"
+        ],
+        "previewKind": "causal"
       },
       {
         "id": "gru_rnn",
-        "label": "Parallel Session Mini-Batch Stacked GRU Rollout",
-        "badge": "SESSION GRU",
+        "label": "Streaming Gated Recurrent Unit (GRU4Rec) Session Memory Stack",
+        "badge": "GRU4REC MEMORY",
         "opKind": "rnn",
+        "componentKind": "linear_rnn",
+        "shapeExpr": "[B_sessions, D_h]",
+        "formula": "h_t = GRUCell_L(e_t, h_{t-1}) [Hidden resets cleanly on session end]",
+        "summary": "Updates instantaneous browsing intent state continuously after every click via lightweight update and reset gates.",
+        "subModules": [
+          "Reset & Update Gates",
+          "Multi-Layer GRU Carry",
+          "Instant Session Reset"
+        ],
+        "tensorPatterns": [
+          "gru"
+        ],
+        "previewKind": "causal",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 2,
-        "shapeExpr": "[B_sessions, H_gru]",
-        "formula": "h_t = GRU(e_t, h_{t-1})  (session-parallel mini-batch reset on boundary)",
-        "summary": "Maintains evolving in-session shopping intent across click transitions using session-parallel GRU batches.",
-        "subModules": ["Update & Reset Gate GRUs", "Session-Boundary Hidden State Reset"],
-        "tensorPatterns": ["gru"],
+        "edgesFrom": [
+          "gru_in"
+        ]
+      },
+      {
+        "id": "gru_proj",
+        "label": "Non-Linear Session Hidden Projection & Scale Calibration",
+        "badge": "SESSION STATE NORM",
+        "opKind": "tabular",
+        "componentKind": "tabular_attn",
+        "shapeExpr": "[B_sessions, D]",
+        "formula": "z_sess = Tanh_or_Linear(h_t)",
+        "summary": "Maps GRU hidden dimensionality smoothly into catalog embedding space for ranking dot products.",
+        "subModules": [
+          "GRU -> Item Space Proj",
+          "Tanh / Norm",
+          "Live Session Vector"
+        ],
+        "tensorPatterns": [
+          "h2o"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["gru_in"]
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "gru_rnn"
+        ]
       },
       {
         "id": "gru_head",
-        "label": "BPR-Max / TOP1 Pairwise Next-Click Scoring Head",
-        "badge": "BPR-MAX SCORE",
+        "label": "TOP1 / BPR-Max Pairwise Next-Click Scoring Head",
+        "badge": "BPR-MAX / TOP1 HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, M_items]",
-        "formula": "score_i = Tanh(W h_t)^T E_out[i]",
-        "summary": "Computes next-click candidate rankings optimized with session-negative BPR-Max / TOP1 pairwise losses.",
-        "subModules": ["Output Projection", "Pairwise Negative Ranking Head"],
-        "tensorPatterns": ["h2o", "linear"],
-        "previewKind": "head",
-        "edgesFrom": ["gru_rnn"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B_sessions, N_items]",
+        "formula": "score_i = z_sess * V_item[i]^T [Trained with BPR-Max / Cross-Entropy]",
+        "summary": "Produces ultra-low-latency next-click ranking scores trained with negative-sampled BPR-Max or TOP1 pairwise losses.",
+        "subModules": [
+          "Candidate Output Matrix",
+          "BPR-Max Loss Calibration",
+          "Live Next-Click List"
+        ],
+        "tensorPatterns": [
+          "wy"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "gru_proj"
+        ]
       }
     ]
   },
@@ -423,51 +864,118 @@
     "title": "Light Bipartite Collaborative Filtering GNN (LightGCN / PinSage / NGCF)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.link_prediction"],
-    "modelTypes": ["lightgcn", "pinsage", "ngcf"],
-    "architectures": ["LightGCNModel", "PinSageModel", "NGCFModel"],
-    "tensorPatterns": ["user_embedding", "item_embedding", "bipartite_adj"],
-    "repoKeywords": ["lightgcn", "pinsage", "ngcf"],
+    "taskHeads": [
+      "head.link_prediction"
+    ],
+    "modelTypes": [
+      "lightgcn",
+      "pinsage",
+      "ngcf"
+    ],
+    "architectures": [
+      "LightGCNModel",
+      "PinSageModel",
+      "NGCFModel"
+    ],
+    "tensorPatterns": [
+      "user_embedding",
+      "item_embedding",
+      "bipartite_adj"
+    ],
+    "repoKeywords": [
+      "lightgcn",
+      "pinsage",
+      "ngcf"
+    ],
     "stages": [
       {
         "id": "lgcn_in",
-        "label": "Initial Layer-0 User & Item ID Embedding Matrix E^{(0)}",
-        "badge": "E^{(0)} IDS",
+        "label": "Bipartite User-Item Graph Adjacency D^{-1/2} A D^{-1/2} + ID Tables",
+        "badge": "BIPARTITE ADJ + ID",
         "opKind": "embed",
-        "shapeExpr": "[|U| + |I|, D]",
-        "formula": "E^{(0)} = Stack(E_user, E_item) over normalized bipartite graph",
-        "summary": "Stores ONLY layer-0 embeddings as trainable parameters — removing heavy weight matrices W and non-linearities proved superfluous for ID collaborative filtering.",
-        "subModules": ["User ID Embedding Matrix", "Item ID Embedding Matrix", "Normalized Bipartite A_tilde"],
-        "tensorPatterns": ["user_embedding", "item_embedding"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[|U|+|I|, D]",
+        "formula": "E^{(0)} = [E_users ; E_items]; A_tilde = D^{-1/2} A_{UI} D^{-1/2}",
+        "summary": "Constructs the normalized sparse bipartite interaction adjacency linking users directly to items with zero non-linear MLP clutter.",
+        "subModules": [
+          "User & Item ID Tables",
+          "Sparse Bipartite Graph",
+          "Symmetric Laplacian Norm"
+        ],
+        "tensorPatterns": [
+          "user_embedding",
+          "item_embedding"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "lgcn_prop",
-        "label": "Parameter-Free Symmetric Normalized Bipartite Propagation",
-        "badge": "LIGHT PROPAGATION",
-        "opKind": "graph_mp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[|U| + |I|, D] * (L+1)",
-        "formula": "e_u^{(k+1)} = Sum_{i in N_u} (1 / sqrt(|N_u||N_i|)) e_i^{(k)}  (pure linear diffusion)",
-        "summary": "Recursively smooths user and item embeddings purely across bipartite click edges with zero feature transform matrices or ReLUs.",
-        "subModules": ["Bipartite User->Item Message Sum", "Item->User Message Sum", "Degree Symmetric Normalization"],
-        "tensorPatterns": ["propagate", "layers"],
+        "label": "Linear Zero-Transform Neighborhood Propagation (LightGCN)",
+        "badge": "LIGHTGCN LINEAR MP",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|U|+|I|, D]",
+        "formula": "E^{(k+1)} = A_tilde * E^{(k)} [NO feature transform W, NO ReLU!]",
+        "summary": "Simplifies Graph Convolutional collaborative filtering cleanly by stripping redundant weight matrices and non-linearities\u2014propagating pure collaborative embeddings across k=1..4 hops.",
+        "subModules": [
+          "Pure Sparse SpMM A_tilde*E",
+          "Multi-Hop History Echo",
+          "Zero Overfit Linear Conv"
+        ],
+        "tensorPatterns": [
+          "propagation"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["lgcn_in"]
+        "repeatCountKey": "n_layers",
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "lgcn_in"
+        ]
+      },
+      {
+        "id": "lgcn_agg",
+        "label": "Multi-Scale Hop Layer Summation (1/(K+1) Combines Co-Clicks & Hubs)",
+        "badge": "HOP LAYER COMBINE",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[|U|+|I|, D]",
+        "formula": "E_final = Sum_{k=0..K} alpha_k * E^{(k)} [alpha_k = 1 / (K+1)]",
+        "summary": "Weighted-averages 0-hop identity with 1-hop direct items, 2-hop co-users, and 3-hop collaborative neighbors to prevent oversmoothing.",
+        "subModules": [
+          "Alpha_k Hop Sum",
+          "Identity + High-Order",
+          "Over-Smoothing Guard"
+        ],
+        "tensorPatterns": [
+          "layer_combination"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "lgcn_prop"
+        ]
       },
       {
         "id": "lgcn_head",
-        "label": "Multi-Hop Alpha Weighted Combination + BPR Dot Scorer",
-        "badge": "MULTI-HOP DOT",
+        "label": "Collaborative BPR Dot-Product User-Item Preference Head",
+        "badge": "BPR DOT SCORE HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, 1] BPR affinity",
-        "formula": "e_u = Sum_{k=0}^K alpha_k e_u^{(k)}; score(u, i) = e_u^T e_i",
-        "summary": "Averages multi-scale 0-to-K hop embeddings preventing oversmoothing and ranks items cleanly via inner product.",
-        "subModules": ["1/(K+1) Multi-Hop Layer Combination", "User-Item Inner Product BPR Head"],
-        "tensorPatterns": ["alpha", "predict"],
-        "previewKind": "head",
-        "edgesFrom": ["lgcn_prop"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_items]",
+        "formula": "y_hat_{u, i} = e_u^T * e_i [Bayesian Personalized Ranking]",
+        "summary": "Computes clean inner products between propagated collaborative embeddings to rank unseen personalized item matches.",
+        "subModules": [
+          "User . Item Inner Prod",
+          "BPR Pairwise Margin",
+          "Top-N Recommend Out"
+        ],
+        "tensorPatterns": [
+          "bpr_head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "lgcn_agg"
+        ]
       }
     ]
   },
@@ -477,53 +985,123 @@
     "title": "RQ-VAE Semantic ID + Generative Recommender (TIGER)",
     "priority": "P4",
     "status": "supported",
-    "generativeParadigms": ["generative.autoregressive", "generative.vq_latent"],
-    "trainingObjectives": ["objective.causal_next_token"],
-    "taskHeads": ["head.link_prediction"],
-    "modelTypes": ["tiger"],
-    "architectures": ["TIGERModel", "TIGERForConditionalGeneration"],
-    "tensorPatterns": ["rqvae", "codebook", "semantic_id"],
-    "repoKeywords": ["tiger", "generative-recommendation", "rq-vae"],
+    "generativeParadigms": [
+      "generative.autoregressive",
+      "generative.vq_latent"
+    ],
+    "trainingObjectives": [
+      "objective.causal_next_token"
+    ],
+    "taskHeads": [
+      "head.link_prediction"
+    ],
+    "modelTypes": [
+      "tiger"
+    ],
+    "architectures": [
+      "TIGERModel",
+      "TIGERForConditionalGeneration"
+    ],
+    "tensorPatterns": [
+      "rqvae",
+      "codebook",
+      "semantic_id"
+    ],
+    "repoKeywords": [
+      "tiger",
+      "generative-recommendation",
+      "rq-vae"
+    ],
     "stages": [
       {
         "id": "tig_rq",
-        "label": "Content Encoder -> Residual Quantization (RQ-VAE) Semantic IDs",
-        "badge": "RQ-VAE TOKENS",
+        "label": "Frozen Item Semantic Encoder -> Hierarchical RQ-VAE Semantic ID Tuple",
+        "badge": "RQ-VAE SEMANTIC IDS",
         "opKind": "latent",
-        "shapeExpr": "4-tuple tuple (c_1, c_2, c_3, c_4) in [0..255]^4",
-        "formula": "r_d = r_{d-1} - Codebook_d[argmin ||r_{d-1} - e||]",
-        "summary": "Quantizes multimodal/text item embeddings into coarse-to-fine hierarchical Semantic ID tuples, replacing billion-row atomic ID tables cleanly.",
-        "subModules": ["Item Content Encoder", "4-Level Residual VQ Codebooks", "Deduplicated Tuple Tokenizer"],
-        "tensorPatterns": ["rqvae", "codebook"],
-        "previewKind": "moe"
+        "componentKind": "rvq_codebook",
+        "shapeExpr": "[N_items, 4_codebooks]",
+        "formula": "ID(item) = (c_1, c_2, c_3, c_4) = RQ_VAE(TextContentEmbed(item))",
+        "summary": "Maps every catalog item to an interpretable coarse-to-fine 4-token Semantic ID tuple instead of opaque atomic random item hashes (TIGER).",
+        "subModules": [
+          "Semantic Content Vector",
+          "4-Level Residual Codebooks",
+          "Prefix Hierarchy IDs"
+        ],
+        "tensorPatterns": [
+          "rqvae",
+          "quantizer"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left"
+      },
+      {
+        "id": "tig_enc",
+        "label": "User History Semantic ID Sequence Encoder (T5 / Transformer Enc)",
+        "badge": "HISTORY ID ENCODER",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, 4*T_hist, D]",
+        "formula": "Z_hist = Seq2SeqEncoder(Flatten([UserToken, ID(i_1), ..., ID(i_T)]))",
+        "summary": "Encodes the flattened sequence of 4-tuple Semantic IDs across the user chronological interaction history.",
+        "subModules": [
+          "Flattened 4-Tuple Stream",
+          "Semantic Prefix Patterns",
+          "Bidirectional / Enc Stack"
+        ],
+        "tensorPatterns": [
+          "encoder"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "tig_rq"
+        ]
       },
       {
         "id": "tig_seq",
-        "label": "T5 / Decoder-Only Sequence-to-Sequence Generator Over Semantic IDs",
-        "badge": "SEMANTIC SEQ2SEQ",
-        "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 6,
-        "shapeExpr": "[B, 4*L_hist, D]",
-        "formula": "H_seq = TransformerEncDec([(u, c_{1..4}^{item1}, ..., c_{1..4}^{itemT})])",
-        "summary": "Treats recommendation as generative translation: reads user ID + history Semantic ID tuples and predicts next-item coarse-to-fine codes.",
-        "subModules": ["Hierarchical Semantic ID Embeddings", "Transformer Sequence Encoder-Decoder"],
-        "tensorPatterns": ["encoder\\.block", "decoder\\.block", "transformer"],
+        "label": "Autoregressive Coarse-to-Fine Cross-Attention Semantic ID Decoder",
+        "badge": "GENERATIVE ID DEC",
+        "opKind": "cross_attention",
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, 4, D]",
+        "formula": "H_gen = Seq2SeqDecoder(Q=TargetID_{1..k}, K_V=Z_hist)",
+        "summary": "Autoregressively generates the next recommended item hierarchical Semantic ID token by token: Category c_1 -> Subtype c_2 -> Fine Item (c_3, c_4).",
+        "subModules": [
+          "Coarse-to-Fine AR Step",
+          "Cross-Attn to History",
+          "Zero Atomic Softmax"
+        ],
+        "tensorPatterns": [
+          "decoder"
+        ],
         "previewKind": "causal",
-        "edgesFrom": ["tig_rq"]
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "tig_enc"
+        ]
       },
       {
         "id": "tig_beam",
-        "label": "Trie-Constrained Beam Search -> Next Recommended Item",
-        "badge": "TRIE BEAM HEAD",
+        "label": "Trie-Constrained Beam Search Valid Catalog Semantic ID Head",
+        "badge": "TRIE BEAM RETRIEVAL",
         "opKind": "head",
-        "shapeExpr": "[B, Beam_K, 4] decoded tuple",
-        "formula": "(c_1, c_2, c_3, c_4) ~ BeamSearch_{PrefixTrie}(p(c_t | c_{<t}, hist))",
-        "summary": "Autoregressively decodes 4 Semantic ID tokens per recommended item constrained to a valid catalog prefix trie (supporting cold-start zero-shot items).",
-        "subModules": ["Vocabulary Semantic Code Logits", "Valid-Catalog Trie Beam Decoder"],
-        "tensorPatterns": ["lm_head"],
-        "previewKind": "head",
-        "edgesFrom": ["tig_seq"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_beam, 4]",
+        "formula": "Items_TopK = TrieConstrainedBeamSearch(Softmax(LM_Head(H_gen)))",
+        "summary": "Restricts beam decoding via a prefix trie of valid catalog Semantic IDs so every generated tuple guarantees real cold-start-friendly catalog items.",
+        "subModules": [
+          "Vocabulary Logits [256]",
+          "Valid Prefix Trie Mask",
+          "Top-K Diverse Beam"
+        ],
+        "tensorPatterns": [
+          "lm_head"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "tig_seq"
+        ]
       }
     ]
   }

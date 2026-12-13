@@ -5,54 +5,131 @@
     "title": "Multispectral Earth Observation MAE/ViT (SatMAE / Prithvi / Clay)",
     "priority": "P6",
     "status": "supported",
-    "trainingObjectives": ["objective.masked_reconstruction"],
-    "taskHeads": ["head.semantic_segmentation"],
-    "modelTypes": ["satmae", "prithvi"],
-    "architectures": ["SatMAEForPreTraining", "PrithviMAEModel"],
-    "configKeys": ["num_bands", "wavelengths", "gsd", "crs"],
-    "tensorPatterns": ["patch_embed", "wavelength", "spectral_group"],
-    "pipelineTags": ["image-segmentation", "feature-extraction"],
-    "repoKeywords": ["satmae", "sentinel-2", "landsat", "multispectral"],
+    "trainingObjectives": [
+      "objective.masked_reconstruction"
+    ],
+    "taskHeads": [
+      "head.semantic_segmentation"
+    ],
+    "modelTypes": [
+      "satmae",
+      "prithvi"
+    ],
+    "architectures": [
+      "SatMAEForPreTraining",
+      "PrithviMAEModel"
+    ],
+    "configKeys": [
+      "num_bands",
+      "wavelengths",
+      "gsd",
+      "crs"
+    ],
+    "tensorPatterns": [
+      "patch_embed",
+      "wavelength",
+      "spectral_group"
+    ],
+    "pipelineTags": [
+      "image-segmentation",
+      "feature-extraction"
+    ],
+    "repoKeywords": [
+      "satmae",
+      "sentinel-2",
+      "landsat",
+      "multispectral"
+    ],
     "stages": [
       {
         "id": "geo_bands",
-        "label": "10–13+ Spectral Band Group Stem + GSD Wavelength Positional Embed",
-        "badge": "EO SPECTRAL BANDS",
+        "label": "13-Band Sentinel-2 / Landsat Spectral Channel + Wavelength Emb",
+        "badge": "MULTI-BAND STEM",
         "opKind": "conv",
-        "shapeExpr": "[B, N_groups * N_patches, D]",
-        "formula": "E = PatchConv(I_{RGB, NIR, SWIR}) + Emb_wavelength(lambda) + GSD_Scale + Time",
-        "summary": "Groups optical, NIR, and SWIR bands by Ground Sampling Distance (10m/20m/60m) with continuous center-wavelength and acquisition-date encodings.",
-        "subModules": ["Band-Group Patch Stem", "Sinusoidal Center-Wavelength Embed", "GSD & Acquisition Date PosEmbed"],
-        "tensorPatterns": ["patch_embed", "wavelength", "pos_embed"],
-        "previewKind": "embed"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, N_p, D]",
+        "formula": "Z_0 = SpectralConv3D_or_GroupPatch(Image_13Bands) + BandWaveEmb(nm)",
+        "summary": "Ingests non-RGB multispectral Earth observation channels (NIR, SWIR, RedEdge, Coastal) weighted by exact physical sensor wavelengths.",
+        "subModules": [
+          "13-Band Spectral Stem",
+          "Physical Wavelength Emb",
+          "Cloud-Mask Handle"
+        ],
+        "tensorPatterns": [
+          "patch_embed"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "geo_enc",
-        "label": "Spatial-Spectral EO ViT Backbone",
-        "badge": "EO VIT BACKBONE",
+        "label": "Spectral + Spatial Bidirectional ViT Foundation Stack (SatMAE / Prithvi)",
+        "badge": "GEO SPECTRAL VIT",
         "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 12,
-        "shapeExpr": "[B, N_eo, D]",
-        "formula": "H_{l+1} = FFN(LN(H' + Attn_EO(LN(H_l))))",
-        "summary": "Learns joint land-cover spectral signatures and crop/flood context under randomized band-group MAE masking.",
-        "subModules": ["Joint Spectral-Spatial Self-Attention", "LayerNorm + MLP"],
-        "tensorPatterns": ["blocks\\.", "encoder\\.layer"],
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_p, D]",
+        "formula": "H = Transformer_L(Z_0 + 2D_LatLonPos + SeasonSinusoid)",
+        "summary": "Learns vegetation NDVI signatures, water turbidity, urban heat islands, and geological structures globally.",
+        "subModules": [
+          "Cross-Band Spectral Attn",
+          "Spatial Earth ViT",
+          "SwiGLU Geo FFN"
+        ],
+        "tensorPatterns": [
+          "blocks",
+          "encoder"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["geo_bands"]
+        "repeatCountKey": "depth",
+        "defaultRepeatCount": 12,
+        "edgesFrom": [
+          "geo_bands"
+        ]
+      },
+      {
+        "id": "geo_skip",
+        "label": "Multi-Scale UPerNet / Feature-Pyramid Geospatial Neck",
+        "badge": "UPERNET GEO NECK",
+        "opKind": "conv",
+        "componentKind": "unet_up",
+        "shapeExpr": "[B, C_pyr, H/4, W/4]",
+        "formula": "F_geo = PPM_FPN([H_layer3, H_layer6, H_layer9, H_layer12])",
+        "summary": "Fuses intermediate ViT feature hierarchies via Pyramid Pooling (PPM) and FPN skips for crisp meter-resolution parcel borders.",
+        "subModules": [
+          "ViT Scale Reshaping",
+          "Pyramid Pooling Module",
+          "Multi-Scale Geo FPN"
+        ],
+        "tensorPatterns": [
+          "neck",
+          "fpn"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "geo_enc"
+        ]
       },
       {
         "id": "geo_head",
-        "label": "UPerNet Land-Cover Segmentation & Multi-Band MAE Recon Head",
-        "badge": "GEO MAP HEAD",
+        "label": "Land-Cover Segmentation, Crop Yield & Disaster Mapping Head",
+        "badge": "EARTH MAP HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, C_classes, H, W]",
-        "formula": "M_map = UPerNet_Decoder(MultiScaleTaps(H))",
-        "summary": "Produces pixelwise crop-type, flood-extent, forest biomass, or masked spectral reconstruction grids.",
-        "subModules": ["UPerNet Multi-Scale FPN", "Raster Map Classification / MAE Head"],
-        "tensorPatterns": ["decode_head", "seg_head", "decoder"],
-        "previewKind": "head",
-        "edgesFrom": ["geo_enc"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_classes, H, W]",
+        "formula": "Map = UpsampleConv(Classifier(F_geo))",
+        "summary": "Outputs pixel-accurate flood masks, wildfire burn scars, crop type classification, and canopy height estimates.",
+        "subModules": [
+          "Geo Segmentation Head",
+          "Canopy / Biomass Regress",
+          "GeoTIFF Raster Export"
+        ],
+        "tensorPatterns": [
+          "decode_head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "geo_skip"
+        ]
       }
     ]
   },
@@ -62,53 +139,125 @@
     "title": "Complex-Valued / Despeckling SAR Radar Encoder (SAR Foundation)",
     "priority": "P6",
     "status": "supported",
-    "trainingObjectives": ["objective.self_distillation", "objective.masked_reconstruction"],
-    "taskHeads": ["head.semantic_segmentation", "head.object_detection"],
-    "modelTypes": ["sar_foundation", "sar_atr"],
-    "architectures": ["SARFoundationModel", "SARDINOEncoder"],
-    "tensorPatterns": ["vv_vh_stem", "speckle_filter", "complex_conv"],
-    "pipelineTags": ["image-classification"],
-    "repoKeywords": ["sentinel-1", "sar", "synthetic-aperture-radar"],
+    "trainingObjectives": [
+      "objective.self_distillation",
+      "objective.masked_reconstruction"
+    ],
+    "taskHeads": [
+      "head.semantic_segmentation",
+      "head.object_detection"
+    ],
+    "modelTypes": [
+      "sar_foundation",
+      "sar_atr"
+    ],
+    "architectures": [
+      "SARFoundationModel",
+      "SARDINOEncoder"
+    ],
+    "tensorPatterns": [
+      "vv_vh_stem",
+      "speckle_filter",
+      "complex_conv"
+    ],
+    "pipelineTags": [
+      "image-classification"
+    ],
+    "repoKeywords": [
+      "sentinel-1",
+      "sar",
+      "synthetic-aperture-radar"
+    ],
     "stages": [
       {
         "id": "sar_in",
-        "label": "Dual-Pol (VV, VH) Amplitude/Phase Despeckling Stem",
+        "label": "Complex / Dual-Pol (VV, VH) SAR Backscatter & Speckle-Robust Stem",
         "badge": "VV/VH SAR STEM",
+        "opKind": "spectral",
+        "componentKind": "audio_frontend",
+        "shapeExpr": "[B, 2_or_4, H, W]",
+        "formula": "S = LogAmplitudeNorm([VV, VH, VV/VH]) + ComplexConvStem(S)",
+        "summary": "Processes active cloud-penetrating radar backscatter (dB scale, amplitude & phase coherence) invariant to weather and day/night lighting.",
+        "subModules": [
+          "VV/VH Polarimetry Log",
+          "Speckle-Robust Conv",
+          "Complex Coherence Feat"
+        ],
+        "tensorPatterns": [
+          "stem",
+          "patch_embed"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "sar_conv",
+        "label": "Local Anisotropic Texture & Radar Geometry Stem",
+        "badge": "RADAR TEXTURE PYR",
         "opKind": "conv",
-        "shapeExpr": "[B, C_pol=2..4, H, W]",
-        "formula": "Z_0 = PatchConv(LogScale_Despeckle(I_{VV, VH, coherence}))",
-        "summary": "Ingests cloud-penetrating radar backscatter dB amplitude and interferometric coherence resistant to multiplicative Rayleigh speckle noise.",
-        "subModules": ["Log-dB Dual-Polarization Conv", "Noise-Robust Patch Normalization"],
-        "tensorPatterns": ["patch_embed", "speckle"],
-        "previewKind": "embed"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, D, H/8, W/8]",
+        "formula": "F_sar = DilatedResBlock(S) [Preserves layover/shadow geometry]",
+        "summary": "Extracts ship wakes, urban building double-bounce corners, and surface water smoothness despite multiplicative SAR speckle noise.",
+        "subModules": [
+          "Multi-Scale Radar Conv",
+          "Speckle Suppression",
+          "Geometry Edge Keep"
+        ],
+        "tensorPatterns": [
+          "backbone",
+          "stages"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "sar_in"
+        ]
       },
       {
         "id": "sar_tr",
-        "label": "All-Weather Geometric Structural ViT / Complex Conv Trunk",
-        "badge": "RADAR BACKBONE",
+        "label": "Despeckling Spatial Attention & Interferometric Context Transformer",
+        "badge": "SAR ATTN STACK",
         "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 12,
-        "shapeExpr": "[B, N_patches, D]",
-        "formula": "H = RoPE_ViT(Z_0)  (or Complex-Valued ResNet stages)",
-        "summary": "Captures ship hulls, building layover radar shadows, and flooded terrain invariant to night/cloud cover.",
-        "subModules": ["RoPE Spatial Self-Attention", "SwiGLU FFN Blocks"],
-        "tensorPatterns": ["blocks\\.", "encoder"],
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_p, D]",
+        "formula": "H_sar = Transformer_L(Flatten(F_sar) + LookAngleBias)",
+        "summary": "Correlates radar incidence angle geometry globally across radar swaths to detect subtle ground deformation and maritime vessels.",
+        "subModules": [
+          "Long-Range Radar Attn",
+          "Incidence Angle Context",
+          "Feature FFN"
+        ],
+        "tensorPatterns": [
+          "transformer",
+          "blocks"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["sar_in"]
+        "defaultRepeatCount": 8,
+        "edgesFrom": [
+          "sar_conv"
+        ]
       },
       {
         "id": "sar_head",
-        "label": "Oriented Ship/Vessel Detection & Flood Mapping Head",
-        "badge": "SAR TARGET HEAD",
+        "label": "All-Weather Flood Extent, Oil-Spill, Ship Detection & InSAR Head",
+        "badge": "ALL-WEATHER SAR HEAD",
         "opKind": "head",
-        "shapeExpr": "OBB Boxes [B, N, 5] + Water Mask",
-        "formula": "out = RotatedBBox_or_MaskHead(H_L)",
-        "summary": "Outputs oriented maritime target bounding boxes or floodwater extent segmentations.",
-        "subModules": ["Oriented Box / Dense Mask Head"],
-        "tensorPatterns": ["head", "decoder"],
-        "previewKind": "head",
-        "edgesFrom": ["sar_tr"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_out, H, W]",
+        "formula": "Mask_or_Boxes = TaskHead(H_sar)",
+        "summary": "Operates reliably day and night through dense monsoon/hurricane cloud cover for rapid disaster response.",
+        "subModules": [
+          "Flood Water Segmentation",
+          "Rotated Maritime Boxes",
+          "Ground Subsidence Out"
+        ],
+        "tensorPatterns": [
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "sar_tr"
+        ]
       }
     ]
   },
@@ -118,52 +267,124 @@
     "title": "Orbital Multi-Date Spatiotemporal Transformer (Earthformer / U-TAE / TSViT)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.semantic_segmentation", "head.forecast_point"],
-    "modelTypes": ["earthformer", "utae", "tsvit_eo"],
-    "architectures": ["EarthformerModel", "UTAEModel", "TSViTModel"],
-    "tensorPatterns": ["ltae", "cuboid_attn", "doy_embed"],
-    "pipelineTags": ["video-classification"],
-    "repoKeywords": ["earthformer", "utae", "tsvit", "satellite-time-series"],
+    "taskHeads": [
+      "head.semantic_segmentation",
+      "head.forecast_point"
+    ],
+    "modelTypes": [
+      "earthformer",
+      "utae",
+      "tsvit_eo"
+    ],
+    "architectures": [
+      "EarthformerModel",
+      "UTAEModel",
+      "TSViTModel"
+    ],
+    "tensorPatterns": [
+      "ltae",
+      "cuboid_attn",
+      "doy_embed"
+    ],
+    "pipelineTags": [
+      "video-classification"
+    ],
+    "repoKeywords": [
+      "earthformer",
+      "utae",
+      "tsvit",
+      "satellite-time-series"
+    ],
     "stages": [
       {
         "id": "steo_in",
-        "label": "Per-Date Spectral Conv + Day-of-Year Orbital Encoding",
-        "badge": "ORBITAL DOY",
+        "label": "Irregular Cloud-Filtered Satellite Time Series (B, T_dates, C, H, W)",
+        "badge": "IRREGULAR SITS INPUT",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, T_dates, C, H, W]",
+        "formula": "E_{t} = SpatialPixelEnc(Img_t) + DOY_Sinusoid(DayOfYear_t)",
+        "summary": "Ingests multi-date Sentinel image stacks paired with exact continuous Day-of-Year (DOY) timestamps to handle irregular cloud gaps.",
+        "subModules": [
+          "Day-of-Year Sinusoid",
+          "Shared Spatial Encoder",
+          "Variable T Dates Handle"
+        ],
+        "tensorPatterns": [
+          "in_conv",
+          "temporal_encoder.doy"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "steo_spat",
+        "label": "Shared Per-Date Spatial Pyramid Extractor (U-TAE Encoder)",
+        "badge": "SHARED SPATIAL ENC",
         "opKind": "conv",
-        "shapeExpr": "[B, T_dates, C_bands, H, W]",
-        "formula": "E_t = SharedSpatialEnc(I_t) + DOY_SinCos(day_of_year_t)",
-        "summary": "Processes irregular multi-date satellite passes tagged by exact calendar Day-of-Year phenology cycles despite intermittent cloud gaps.",
-        "subModules": ["Shared 2D U-Net / Patch Encoder", "Sinusoidal Day-of-Year PosEnc"],
-        "tensorPatterns": ["in_conv", "doy_embed"],
-        "previewKind": "embed"
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B*T, D_sp, H_k, W_k]",
+        "formula": "F_t^{(l)} = SharedConv2dPyramid(Img_t) [Independent per timestamp]",
+        "summary": "Extracts multi-scale field boundaries identically at every available revisit timestamp before temporal fusion.",
+        "subModules": [
+          "Spatial Boundary Pyramid",
+          "Multi-Scale Feature Save",
+          "ScaleNorm"
+        ],
+        "tensorPatterns": [
+          "down_blocks"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "steo_in"
+        ]
       },
       {
         "id": "steo_ltae",
-        "label": "Lightweight Temporal Attention Encoder (L-TAE) / Cuboid Space-Time Attn",
-        "badge": "L-TAE / CUBOID",
-        "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 6,
-        "shapeExpr": "[B, N_heads, H, W, D]",
-        "formula": "M_t = Softmax(Q_learned @ K(E_{t})^T / sqrt(d)); F_collapse = Sum_t M_t * V(E_t)",
-        "summary": "Computes per-pixel temporal attention collapsing variable cloud-filtered image series across phenological seasons efficiently (U-TAE) or via hierarchical 3D cuboids (Earthformer).",
-        "subModules": ["Per-Pixel L-TAE Temporal Attention", "Cuboid Local+Global Skip Attention", "Temporal Multi-Scale FPN"],
-        "tensorPatterns": ["ltae", "cuboid", "down_blocks"],
-        "previewKind": "sliding_window",
-        "edgesFrom": ["steo_in"]
+        "label": "Lightweight Temporal Attention Encoder (L-TAE) Across Dates",
+        "badge": "L-TAE TEMPORAL ATTN",
+        "opKind": "cross_attention",
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, H*W, G_heads, D]",
+        "formula": "A_g = Softmax((Q_master_g * K_t) / sqrt(d)) -> WeightedPool_t(F_t)",
+        "summary": "Uses fixed learned master queries across G attention heads to collapse irregular crop growth timelines into rich phenological maps.",
+        "subModules": [
+          "Learned Master Queries",
+          "Irregular Revisit Attn",
+          "Multi-Scale Temp Masks"
+        ],
+        "tensorPatterns": [
+          "temporal_encoder",
+          "ltae"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "steo_spat"
+        ]
       },
       {
         "id": "steo_dec",
-        "label": "Crop Phenology / Precipitation Nowcasting Decoder",
-        "badge": "PHENOLOGY OUT",
-        "opKind": "head",
-        "shapeExpr": "[B, K_crops, H, W] or [B, T_future, H, W]",
-        "formula": "Y = U_Decoder(E_spatial_skips, M_temporal_masks)",
-        "summary": "Modulates fine spatial skip maps cleanly with temporal attention masks to map parcel crop types or forecast extreme rainfall.",
-        "subModules": ["Temporally Modulated U-Net Decoder", "Map / Nowcast Output Head"],
-        "tensorPatterns": ["up_blocks", "out_conv"],
-        "previewKind": "head",
-        "edgesFrom": ["steo_ltae"]
+        "label": "Temporal-Spatial U-Net Skip Decoder & Crop Phenology Head",
+        "badge": "PHENOLOGY DEC + HEAD",
+        "opKind": "conv",
+        "componentKind": "unet_up",
+        "shapeExpr": "[B, K_crops, H, W]",
+        "formula": "CropMap = UNetDecoder(TemporalWeightedSkips(F_t^{(l)}, A_g))",
+        "summary": "Weights every spatial skip map with L-TAE temporal attention masks to map seasonal crop cycles and forest phenology.",
+        "subModules": [
+          "Temporal-Weighted Skips",
+          "Up-Block Synthesis",
+          "Crop / Parcel Class Map"
+        ],
+        "tensorPatterns": [
+          "up_blocks",
+          "out_conv"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "steo_ltae"
+        ]
       }
     ]
   },
@@ -173,56 +394,120 @@
     "title": "Siamese Bi-Temporal Change Transformer (ChangeFormer / BIT)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.semantic_segmentation"],
-    "modelTypes": ["changeformer", "bit_cd"],
-    "architectures": ["ChangeFormerModel", "BITChangeDetector"],
-    "tensorPatterns": ["diff_module", "backbone_t1", "change_head"],
-    "pipelineTags": ["image-segmentation"],
-    "repoKeywords": ["changeformer", "change-detection"],
+    "taskHeads": [
+      "head.semantic_segmentation"
+    ],
+    "modelTypes": [
+      "changeformer",
+      "bit_cd"
+    ],
+    "architectures": [
+      "ChangeFormerModel",
+      "BITChangeDetector"
+    ],
+    "tensorPatterns": [
+      "diff_module",
+      "backbone_t1",
+      "change_head"
+    ],
+    "pipelineTags": [
+      "image-segmentation"
+    ],
+    "repoKeywords": [
+      "changeformer",
+      "change-detection"
+    ],
     "stages": [
       {
         "id": "cd_t1",
-        "label": "Pre-Event Time T1 Siamese Encoder Branch",
-        "badge": "ORBIT TIME T1",
+        "label": "Siamese Time-T1 Pre-Event Earth Image Encoder Branch",
+        "badge": "PRE-EVENT (T1) ENC",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, C_pyr, H_k, W_k]",
+        "formula": "F_{t1}^{(l)} = SharedSiameseBackbone(Image_T1) [Multi-Scale Pyramid]",
+        "summary": "Extracts multi-scale spatial texture features from the historical pre-event satellite capture.",
+        "subModules": [
+          "Multi-Scale Res/Swin T1",
+          "4-Stage Pyramid Features",
+          "Shared Siamese Weights"
+        ],
+        "tensorPatterns": [
+          "backbone",
+          "encoder_t1"
+        ],
+        "previewKind": "bidirectional",
         "column": "left",
-        "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "Multi-Scale {F_{s}^{T1}}",
-        "formula": "F^{T1} = SharedHierarchicalBackbone(I_{T1})",
-        "summary": "Extracts 4-stage hierarchical visual representations from historical baseline satellite imagery.",
-        "subModules": ["Weight-Shared MiT/ResNet Encoder T1"],
-        "tensorPatterns": ["encoder"],
-        "previewKind": "windowed_vision"
+        "defaultRepeatCount": 4
       },
       {
         "id": "cd_t2",
-        "label": "Post-Event Time T2 Siamese Encoder Branch",
-        "badge": "ORBIT TIME T2",
+        "label": "Siamese Time-T2 Post-Event Earth Image Encoder Branch",
+        "badge": "POST-EVENT (T2) ENC",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, C_pyr, H_k, W_k]",
+        "formula": "F_{t2}^{(l)} = SharedSiameseBackbone(Image_T2) [Identical Weights]",
+        "summary": "Applies the exact same backbone onto the later revisit capture so identical invariant ground areas produce matching vectors.",
+        "subModules": [
+          "Identical Backbone T2",
+          "Multi-Scale Map Capture",
+          "Invariant Align"
+        ],
+        "tensorPatterns": [
+          "backbone",
+          "encoder_t2"
+        ],
+        "previewKind": "bidirectional",
         "column": "right",
-        "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "Multi-Scale {F_{s}^{T2}}",
-        "formula": "F^{T2} = SharedHierarchicalBackbone(I_{T2})",
-        "summary": "Extracts matching scale-aligned representations from recent imagery under seasonal illumination differences.",
-        "subModules": ["Weight-Shared MiT/ResNet Encoder T2"],
-        "tensorPatterns": ["encoder"],
-        "previewKind": "windowed_vision"
+        "defaultRepeatCount": 4
       },
       {
         "id": "cd_diff",
-        "label": "Multi-Scale Temporal Feature Difference + Semantic Tokenizer Decoder",
-        "badge": "T2 - T1 DELTA",
-        "column": "center",
+        "label": "Bitemporal Feature Difference, Cosine & Cross-Temporal Exchange",
+        "badge": "BITEMPORAL DIFF + XATTN",
         "opKind": "cross_attention",
-        "shapeExpr": "[B, 2_change, H, W]",
-        "formula": "D_s = Conv1x1_ReLU(Concat(|F_s^{T2} - F_s^{T1}|, F_s^{T1}, F_s^{T2})); Mask = MLP_Fuse(D_{1..4})",
-        "summary": "Separates true structural land changes (urbanization, wildfire scars, damage) from seasonal vegetation shifts cleanly across scales.",
-        "subModules": ["Per-Scale Difference Fusion Modules", "All-MLP Multi-Scale Change Decoder"],
-        "tensorPatterns": ["diff", "decoder", "linear_fuse"],
-        "previewKind": "head",
-        "edgesFrom": ["cd_t1", "cd_t2"]
+        "componentKind": "cross_attention",
+        "shapeExpr": "[B, C_diff, H/4, W/4]",
+        "formula": "D^{(l)} = DiffAttn([|F_{t1} - F_{t2}|, F_{t1} * F_{t2}, CrossExchange(F1, F2)])",
+        "summary": "Computes absolute differences and bidirectional bitemporal cross-attention to suppress false seasonal/lighting shifts while isolating real construction or damage.",
+        "subModules": [
+          "|F1 - F2| & F1*F2 Match",
+          "Shadow / Season Suppress",
+          "Bitemporal Exchange"
+        ],
+        "tensorPatterns": [
+          "diff_module",
+          "exchange"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "cd_t1",
+          "cd_t2"
+        ]
+      },
+      {
+        "id": "cd_head",
+        "label": "Multi-Scale Difference Decoder & Binary/Semantic Change Mask Head",
+        "badge": "CHANGE MASK HEAD",
+        "opKind": "head",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_change, H, W]",
+        "formula": "ChangeMask = UpsampleMLP(FusePyramid(D^{(1..4)}))",
+        "summary": "Outputs crisp building-level deforestation, urban growth, and disaster structural damage change maps.",
+        "subModules": [
+          "Pyramid Diff Decode",
+          "High-Res Boundary Upsample",
+          "Change Classification Map"
+        ],
+        "tensorPatterns": [
+          "decode_head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "cd_diff"
+        ]
       }
     ]
   },
@@ -232,53 +517,125 @@
     "title": "Unified Earth Coordinate + Wavelength + Time Foundation (Prithvi-EO-2 / Clay)",
     "priority": "P6",
     "status": "supported",
-    "trainingObjectives": ["objective.masked_reconstruction", "objective.self_distillation"],
-    "taskHeads": ["head.semantic_segmentation", "head.embedding_pooling"],
-    "modelTypes": ["prithvi_eo", "clay_v1_5"],
-    "architectures": ["PrithviEO2Model", "ClayMAEModel"],
-    "tensorPatterns": ["temporal_coords", "location_coords", "dynamic_embed"],
-    "pipelineTags": ["feature-extraction"],
-    "repoKeywords": ["prithvi-eo", "clay-foundation", "geospatial-foundation"],
+    "trainingObjectives": [
+      "objective.masked_reconstruction",
+      "objective.self_distillation"
+    ],
+    "taskHeads": [
+      "head.semantic_segmentation",
+      "head.embedding_pooling"
+    ],
+    "modelTypes": [
+      "prithvi_eo",
+      "clay_v1_5"
+    ],
+    "architectures": [
+      "PrithviEO2Model",
+      "ClayMAEModel"
+    ],
+    "tensorPatterns": [
+      "temporal_coords",
+      "location_coords",
+      "dynamic_embed"
+    ],
+    "pipelineTags": [
+      "feature-extraction"
+    ],
+    "repoKeywords": [
+      "prithvi-eo",
+      "clay-foundation",
+      "geospatial-foundation"
+    ],
     "stages": [
       {
         "id": "gfm_dyn",
-        "label": "Dynamic Wavelength-Hypernet Conv + Geographic Lat/Lon & Time Cond",
-        "badge": "DYNAMIC BANDS + GEO",
-        "opKind": "embed",
-        "shapeExpr": "[B, T*N_patch, D]",
-        "formula": "W_stem(lambda_bands) = HyperNet(SinCos(wavelengths)); Z_0 = W_stem(I) + Embed(lat, lon, date)",
-        "summary": "Generates patch kernel weights dynamically from sensor center-wavelength metadata allowing zero-shot transfer across Sentinel-2, Landsat, NAIP, and MODIS.",
-        "subModules": ["Wavelength Dynamic Hypernetwork Conv", "Harmonic Lat/Lon Spherical Coord Embed", "Temporal Date Encoding"],
-        "tensorPatterns": ["dynamic_embed", "location_coords", "temporal_coords"],
-        "previewKind": "embed"
+        "label": "Dynamic-GSD Multi-Sensor Input Stem (Scale-MAE / Clay / DOFA)",
+        "badge": "DYNAMIC-GSD + WAVE",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, N_p, D]",
+        "formula": "Z_0 = DynamicHyperConv(Img, wavelengths_nm) + GSD_PosEnc(meters_per_px)",
+        "summary": "Uses dynamic weight-generating hypernetworks conditioned on band physical wavelengths (nm) and Ground Sample Distance (0.3m..30m) so one model reads ANY satellite sensor.",
+        "subModules": [
+          "HyperNet Wavelength Weights",
+          "Metric GSD Scale Emb",
+          "Any-Sensor Channel Count"
+        ],
+        "tensorPatterns": [
+          "patch_embed",
+          "wavelength_enc"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "gfm_vit",
-        "label": "3D Spatio-Temporal ViT Foundation Backbone",
-        "badge": "EARTH VIT",
+        "label": "Scale-Consistent Earth Observation MAE / JEPA ViT Stack",
+        "badge": "EARTH FOUNDATION VIT",
         "opKind": "attention",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 24,
-        "shapeExpr": "[B, T*N_patch, D]",
-        "formula": "H_L = ViTEncoder_3D(Z_0)",
-        "summary": "Extracts universal multi-sensor Earth representations across space, spectrum, and orbital seasons.",
-        "subModules": ["Global Space-Time Self-Attention", "SwiGLU/GELU FFN"],
-        "tensorPatterns": ["blocks\\."],
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_p, D]",
+        "formula": "H = Transformer_L(Z_0 + LatLonSphericalPos + TemporalTimeEmb)",
+        "summary": "Attends across spectral, spatial, geographic latitude/longitude, and seasonal axes learned across global petabyte Earth archives.",
+        "subModules": [
+          "Multi-Modal Earth MHSA",
+          "Geo+Time Spherical Bias",
+          "MAE Pretrained FFN"
+        ],
+        "tensorPatterns": [
+          "blocks"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["gfm_dyn"]
+        "repeatCountKey": "depth",
+        "defaultRepeatCount": 24,
+        "edgesFrom": [
+          "gfm_dyn"
+        ]
+      },
+      {
+        "id": "gfm_dec",
+        "label": "Optional Multi-Resolution Reconstruction / UPerNet Dense Adapter",
+        "badge": "GEO TASK ADAPTER",
+        "opKind": "conv",
+        "componentKind": "unet_up",
+        "shapeExpr": "[B, D, H/4, W/4]",
+        "formula": "F_task = GeoTaskAdapter(MultiLayerFeatures(H))",
+        "summary": "Adapts frozen or fine-tuned Earth foundation embeddings cleanly to arbitrary segmentation, object detection, or regression tasks.",
+        "subModules": [
+          "Intermediate ViT Collect",
+          "Spectral / Spatial Up",
+          "Few-Shot Geo Adapt"
+        ],
+        "tensorPatterns": [
+          "decoder",
+          "neck"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "gfm_vit"
+        ]
       },
       {
         "id": "gfm_head",
-        "label": "MAE / DINO Geo Embedding & Downstream Geo-Task Heads",
-        "badge": "EARTH EMBED + MAP",
+        "label": "Global Vector Embeddings, Segmentation & Earth Analytics Head",
+        "badge": "GLOBAL ANALYTICS OUT",
         "opKind": "head",
-        "shapeExpr": "[B, D_geo] or Dense Raster [B, K, H, W]",
-        "formula": "y = TaskHead(H_L)  (climate, disaster response, carbon stock)",
-        "summary": "Feeds downstream biomass regression, disaster segmentation, and global Earth vector embeddings.",
-        "subModules": ["Global Geo-Embedding / UPerNet Head"],
-        "tensorPatterns": ["decoder", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["gfm_vit"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, Out_dim]",
+        "formula": "y = EarthTaskHead(F_task)",
+        "summary": "Drives planetary biomass estimation, solar farm mapping, methane plume tracking, and global land-use embeddings.",
+        "subModules": [
+          "Task-Specific Projection",
+          "Geo-Referenced Preds",
+          "Planetary Scale Ready"
+        ],
+        "tensorPatterns": [
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gfm_dec"
+        ]
       }
     ]
   },
@@ -288,52 +645,119 @@
     "title": "Geo-Station Network Spatio-Temporal GNN (PM2.5 Air / Weather Stations)",
     "priority": "P6",
     "status": "supported",
-    "taskHeads": ["head.forecast_point"],
-    "modelTypes": ["station_gnn", "air_quality_gnn"],
-    "architectures": ["GeoStationGNNModel", "AirQualityGraphModel"],
-    "tensorPatterns": ["geo_edges", "wind_advection", "temporal_gru"],
-    "pipelineTags": ["time-series-forecasting"],
-    "repoKeywords": ["station-gnn", "air-quality", "pm25-gnn"],
+    "taskHeads": [
+      "head.forecast_point"
+    ],
+    "modelTypes": [
+      "station_gnn",
+      "air_quality_gnn"
+    ],
+    "architectures": [
+      "GeoStationGNNModel",
+      "AirQualityGraphModel"
+    ],
+    "tensorPatterns": [
+      "geo_edges",
+      "wind_advection",
+      "temporal_gru"
+    ],
+    "pipelineTags": [
+      "time-series-forecasting"
+    ],
+    "repoKeywords": [
+      "station-gnn",
+      "air-quality",
+      "pm25-gnn"
+    ],
     "stages": [
       {
         "id": "gst_in",
-        "label": "Sparse Weather/Sensor Node Series + Haversine Wind-Advection Edges",
+        "label": "Station / Catchment Geographic Graph Builder (Lat/Lon + Elevation Edges)",
         "badge": "GEO STATION GRAPH",
         "opKind": "embed",
-        "shapeExpr": "Stations [N_sta, T, F] + Edges [|E|, D_wind]",
-        "formula": "e_{ij} = [GeodesicDist(lat_lon), BearingAngle - WindDir_t, ElevDiff]",
-        "summary": "Connects irregularly distributed ground stations with directed meteorological wind-advection & topographic elevation edge features.",
-        "subModules": ["Sensor Observation Embedder", "Geodesic Distance & Wind-Bearing Edge Net"],
-        "tensorPatterns": ["edge_attr", "station_emb"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, N_stations, T, D]",
+        "formula": "V_0, E_{ij} = StationFeatures, GeoEdgeAttr(dist_km, bearing, slope)",
+        "summary": "Connects weather stations, stream gauges, or seismic sensors across physical terrain topology with distance and elevation-drop edges.",
+        "subModules": [
+          "Station Time Series Lift",
+          "Terrain Slope/Dist Edges",
+          "Spatial Harmonic Coords"
+        ],
+        "tensorPatterns": [
+          "node_enc",
+          "edge_enc"
+        ],
+        "previewKind": "causal"
+      },
+      {
+        "id": "gst_temp",
+        "label": "Dilated Causal Temporal Sequence Encoder Per Geo Node",
+        "badge": "STATION TEMPORAL",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, N_stations, T, D]",
+        "formula": "H_t = TemporalConvOrGRU(V_0) [Captures diurnal & runoff lags]",
+        "summary": "Models rainfall-runoff travel lags, tidal periods, or seismic P/S-wave arrival patterns along each gauge timeline.",
+        "subModules": [
+          "Diurnal Temporal Filter",
+          "Per-Station GRU / Conv",
+          "Lag Sequence Carry"
+        ],
+        "tensorPatterns": [
+          "temporal_net"
+        ],
+        "previewKind": "causal",
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "gst_in"
+        ]
       },
       {
         "id": "gst_mp",
-        "label": "Physics-Guided Advection Graph Conv + Temporal Recurrent/Attn Cell",
-        "badge": "ADVECT GNN + RNN",
-        "opKind": "graph_mp",
+        "label": "Anisotropic Directional Spatial Message Passing (Wind / River Flow)",
+        "badge": "DIRECTED GEO MPNN",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B, N_stations, T, D]",
+        "formula": "H_{st} = Sum_{u -> v} EdgeAttrMP(h_u, e_{u->v}) [Upstream -> Downstream]",
+        "summary": "Propagates hydrological watershed runoff strictly downstream or pollution plumes along prevailing wind vector fields.",
+        "subModules": [
+          "Directional River/Wind MP",
+          "Terrain Elevation Gate",
+          "Spatiotemporal Skip"
+        ],
+        "tensorPatterns": [
+          "gnn_layers"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, N_sta, D]",
-        "formula": "h_i^{(t)} = GRU(MPNN_wind_advect(h_i^{(t-1)}, {h_j, e_{ji}}))",
-        "summary": "Propagates pollutant plumes, temperature fronts, and runoff downstream along dynamic wind/river vectors.",
-        "subModules": ["Directed Advection Message Passing", "Temporal GRU / Attention Cell"],
-        "tensorPatterns": ["gnn", "gru"],
-        "previewKind": "causal",
-        "edgesFrom": ["gst_in"]
+        "edgesFrom": [
+          "gst_temp"
+        ]
       },
       {
         "id": "gst_head",
-        "label": "Multi-Station Regional Interpolation & Forecast Head",
-        "badge": "STATION FORECAST",
+        "label": "Distributed Geo-Sensor Flood, Air Quality & Seismic Warning Head",
+        "badge": "GEO FORECAST HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, N_sta, H_pred]",
-        "formula": "y_hat = MLP(h_i^{(T)})",
-        "summary": "Predicts localized station forecasts and spatially kriged environmental readings at unmonitored locations.",
-        "subModules": ["Station Horizon Projection Head"],
-        "tensorPatterns": ["head", "decoder"],
-        "previewKind": "head",
-        "edgesFrom": ["gst_mp"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_stations, H_pred]",
+        "formula": "Y_hat_station = StationHorizonMLP(H_{st})",
+        "summary": "Outputs station-level and interpolated grid risk forecasts for early flood warning, wildfire smoke dispersion, and earthquake shakemaps.",
+        "subModules": [
+          "Horizon Linear Readout",
+          "Uncertainty Quantiles",
+          "Regional Warning Alert"
+        ],
+        "tensorPatterns": [
+          "out_proj"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gst_mp"
+        ]
       }
     ]
   }
