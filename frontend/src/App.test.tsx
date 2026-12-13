@@ -795,6 +795,82 @@ describe('unified interactive diagram viewer test', () => {
     delete (window as any).location
     ;(window as any).location = originalLocation
   })
+
+  it('shows Structural Auto-Discovery banner and opens Request Custom 3D / Live Explanation modal', async () => {
+    const originalLocation = window.location
+    delete (window as any).location
+    window.location = {
+      ...originalLocation,
+      search: '?model=state-spaces/mamba-130m-hf',
+      href: 'http://localhost:5173/?model=state-spaces/mamba-130m-hf',
+      pathname: '/',
+    } as any
+
+    const mambaConfig = {
+      model_type: 'mamba',
+      architectures: ['MambaForCausalLM'],
+      hidden_size: 768,
+      num_hidden_layers: 24,
+      state_size: 16,
+      vocab_size: 50280,
+    }
+    const origFetch = globalThis.fetch
+    globalThis.fetch = (async (url: any) => {
+      const s = String(url)
+      if (s.includes('/raw/main/config.json')) {
+        return { ok: true, status: 200, json: async () => mambaConfig }
+      }
+      if (s.includes('/api/models/')) {
+        return { ok: true, status: 200, json: async () => [] }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }) as any
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const waitForEl = async <T extends Element>(fn: () => T | null, tries = 40): Promise<T> => {
+      for (let i = 0; i < tries; i++) {
+        const hit = fn()
+        if (hit) return hit
+        await act(async () => {
+          await new Promise(r => setTimeout(r, 25))
+        })
+      }
+      throw new Error('Timed out waiting for element')
+    }
+
+    const triggerBtn = await waitForEl(() =>
+      container.querySelector<HTMLButtonElement>('.btn-request-custom')
+    )
+    expect(container.querySelector('.autodiscovery-notice-bar')?.textContent).toContain('Structural Auto-Discovery')
+
+    await act(async () => {
+      triggerBtn.click()
+    })
+
+    const modal = await waitForEl(() => container.querySelector<HTMLDivElement>('.custom-request-modal'))
+    expect(modal.textContent).toContain('state-spaces/mamba-130m-hf')
+    const ghLink = modal.querySelector<HTMLAnchorElement>('a[href*="issues/new"]')
+    expect(ghLink?.getAttribute('href')).toContain('issues/new')
+
+    await act(async () => {
+      modal.querySelector<HTMLButtonElement>('button[aria-label="Close request window"]')?.click()
+    })
+    expect(container.querySelector('.custom-request-modal')).toBeNull()
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+    globalThis.fetch = origFetch
+    delete (window as any).location
+    ;(window as any).location = originalLocation
+  })
 })
 
 describe('UI hygiene: zero Unicode emojis across frontend and backend sources', () => {

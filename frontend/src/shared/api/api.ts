@@ -116,7 +116,7 @@ function raceWithAbort<T>(promise: Promise<T>, signal?: AbortSignal): Promise<T>
 }
 
 async function resolveSubConfigBase(json: Record<string, any>, modelId: string): Promise<Record<string, any>> {
-  const keys = ['text_config', 'llm_config', 'vision_config'] as const
+  const keys = ['text_config', 'llm_config', 'vision_config', 'img_processor'] as const
   let updated = json
   for (const key of keys) {
     const sub = updated[key]
@@ -127,15 +127,28 @@ async function resolveSubConfigBase(json: Record<string, any>, modelId: string):
       sub.num_hidden_layers != null || sub.n_layer != null || sub.num_layers != null || sub.depth != null
     if (hasHidden && hasLayers) continue
 
-    const baseRepo = typeof sub._name_or_path === 'string' ? sub._name_or_path.trim() : ''
-    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(baseRepo) || baseRepo === modelId) continue
+    const rawBase =
+      typeof sub._name_or_path === 'string' && sub._name_or_path.trim()
+        ? sub._name_or_path.trim()
+        : typeof sub.model_name === 'string'
+          ? sub.model_name.trim()
+          : ''
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(rawBase) || rawBase === modelId) continue
 
     try {
-      const baseRes = await fetch(`https://huggingface.co/${baseRepo}/raw/main/config.json`)
+      const baseRes = await fetch(`https://huggingface.co/${rawBase}/raw/main/config.json`)
       if (baseRes.ok && typeof baseRes.json === 'function') {
         const baseJson = await baseRes.json()
         if (baseJson && typeof baseJson === 'object') {
-          updated = { ...updated, [key]: { ...baseJson, ...sub } }
+          const unwrappedVision =
+            key === 'img_processor' && baseJson.vision_config && typeof baseJson.vision_config === 'object'
+              ? baseJson.vision_config
+              : baseJson
+          const merged = { ...unwrappedVision, ...sub }
+          updated = { ...updated, [key]: merged }
+          if (key === 'img_processor' && !updated.vision_config) {
+            updated = { ...updated, vision_config: merged }
+          }
         }
       }
     } catch {
@@ -282,7 +295,7 @@ export function fetchModelInventory(
   if (signal?.aborted) {
     return Promise.reject(new DOMException('Aborted', 'AbortError'))
   }
-  const cacheKey = `${modelId}@${revision}`
+  const cacheKey = `${modelId}@${revision}:layer=${activeLayer ?? 'all'}`
   let p = cache.inventories.get(cacheKey)
   if (!p) {
     // Never bind a shared cached fetch to an individual caller's AbortSignal
@@ -293,14 +306,6 @@ export function fetchModelInventory(
         cache.inventories.delete(cacheKey)
       }
     })
-  } else if (activeLayer !== undefined && activeLayer !== null) {
-    const chained = p.then(inv => {
-      if (inv.available && inv.coverage.shardsNotInspected > 0) {
-        return fetchInventory(modelId, undefined, revision, activeLayer)
-      }
-      return inv
-    })
-    return raceWithAbort(chained, signal)
   }
 
   return raceWithAbort(p, signal)

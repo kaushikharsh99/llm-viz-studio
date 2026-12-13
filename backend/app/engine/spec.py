@@ -1391,6 +1391,28 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
     ):
         return _build_domain_arch_spec(effective_cfg, name, domain_entry, domain_cls, domain_sched)
 
+    if not isinstance(cfg.get("vision_config"), dict) and isinstance(cfg.get("img_processor"), dict):
+        ip = cfg["img_processor"]
+        if (
+            ip.get("image_dim_out") is not None
+            or ip.get("hidden_size") is not None
+            or ip.get("model_type") is not None
+            or "clip" in str(ip.get("model_name") or ip.get("_name_or_path") or "").lower()
+        ):
+            cfg = {
+                **cfg,
+                "vision_config": {
+                    "model_type": "clip_vision_model",
+                    "hidden_size": ip.get("hidden_size") or ip.get("image_dim_out") or 1024,
+                    "num_hidden_layers": ip.get("num_hidden_layers") or 24,
+                    "num_attention_heads": ip.get("num_attention_heads") or 16,
+                    "intermediate_size": ip.get("intermediate_size") or 4096,
+                    "patch_size": ip.get("patch_size") or 14,
+                    "image_size": ip.get("image_size") or 336,
+                    **ip,
+                },
+            }
+
     modality = _classify_modality(cfg, outer_arch, outer_mt)
 
     if modality == ModelModality.VISION.value:

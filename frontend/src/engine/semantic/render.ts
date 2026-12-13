@@ -6,7 +6,31 @@ import { textWidth } from '../render/widths'
 import type { ArchSpec } from '../spec'
 import type { DiagramLayout, LayoutedNode, WorkspaceState } from './types'
 
+function splitComposableHeadline(label: string): [string, string] | [string] {
+  const words = label.trim().split(/\s+/)
+  if (words.length <= 2) return [label]
+  let best = Math.ceil(words.length / 2)
+  let bestDiff = Infinity
+  for (let i = 1; i < words.length; i++) {
+    const lLen = words.slice(0, i).join(' ').length
+    const rLen = words.slice(i).join(' ').length
+    const diff = Math.abs(lLen - rLen)
+    if (diff < bestDiff) {
+      bestDiff = diff
+      best = i
+    }
+  }
+  return [words.slice(0, best).join(' '), words.slice(best).join(' ')]
+}
+
 function attnLines(s: ArchSpec, n: LayoutedNode): [string, string][][] {
+  if (n.details?.subfamilyId || n.details?.componentKind) {
+    const parts = splitComposableHeadline(n.label)
+    if (parts.length === 2) {
+      return [[[parts[0] + ' ', 'white']], [[parts[1], 'accent-dark']]]
+    }
+    return [[[parts[0], 'white']]]
+  }
   if (n.kind === 'attention' && deltaAt(s, n.layerIndex ?? 0)) {
     return [[['Gated DeltaNet', 'white']], [['Linear attention', 'accent-dark']]]
   }
@@ -105,11 +129,13 @@ export function renderSemanticDiagram(
   }
 
   const g = new SVG()
-  const primaryCx = layout.repeatedBlockContainer
-    ? layout.repeatedBlockContainer.x + layout.repeatedBlockContainer.w / 2
-    : layout.visionRepeatedBlockContainer
-      ? layout.visionRepeatedBlockContainer.x + layout.visionRepeatedBlockContainer.w / 2
-      : 470
+  const primaryCx = layout.outerContainer
+    ? layout.outerContainer.x + layout.outerContainer.w / 2
+    : layout.repeatedBlockContainer
+      ? layout.repeatedBlockContainer.x + layout.repeatedBlockContainer.w / 2
+      : layout.visionRepeatedBlockContainer
+        ? layout.visionRepeatedBlockContainer.x + layout.visionRepeatedBlockContainer.w / 2
+        : 470
 
   // Focus Mode Title or Model Title
   if (state.focusedNodeId) {
@@ -135,7 +161,8 @@ export function renderSemanticDiagram(
     if (repeated) {
       g.rect(repeated.x, repeated.y, repeated.w, repeated.h, 28, 'visionblockc')
       const lbl = repeated.label || fallbackLabel
-      const size = fitFontSize(lbl, repeated.w - 32, 15, true)
+      const maxHdrW = Math.max(110, repeated.w * 0.43 - 18)
+      const size = fitFontSize(lbl, maxHdrW, 15, true)
       g.text(repeated.x + 16, repeated.y + 26, lbl, size, 'accent', 'start', 700)
       if (repeated.numLayers > 1) {
         const braceBot = repeated.y + repeated.h - 16
@@ -170,8 +197,9 @@ export function renderSemanticDiagram(
   if (layout.structuralContainers) {
     for (const sc of layout.structuralContainers) {
       g.rect(sc.x, sc.y, sc.w, sc.h, 26, 'blockc')
-      const scSize = fitFontSize(sc.label, sc.w - 36, 15, true)
-      g.text(sc.x + 18, sc.y + 28, sc.label, scSize, 'accent', 'start', 700)
+      const scMaxW = Math.max(110, sc.w * 0.43 - 18)
+      const scSize = fitFontSize(sc.label, scMaxW, 14.5, true)
+      g.text(sc.x + 18, sc.y + 26, sc.label, scSize, 'accent', 'start', 700)
       if (sc.repeatCount && sc.repeatCount > 1) {
         const braceBot = sc.y + sc.h - 14
         const braceTop = Math.max(sc.y + 42, braceBot - 92)
@@ -185,8 +213,9 @@ export function renderSemanticDiagram(
     g.rect(rbc.x, rbc.y, rbc.w, rbc.h, 34, 'blockc')
     // A selected hybrid layer can contain a unique operation such as the Qwen 4 table.
     const lbl = spec.delta ? `Text layer ${state.selectedLayer} · ${rbc.numLayers} layers total` : rbc.label || `${rbc.numLayers} × Decoder blocks`
-    const lblSize = fitFontSize(lbl, rbc.w - 36, 16, true)
-    g.text(rbc.x + 18, rbc.y + 30, lbl, lblSize, 'accent', 'start', 700)
+    const lblMaxW = spec.delta ? rbc.w - 36 : Math.max(120, rbc.w * 0.44 - 16)
+    const lblSize = fitFontSize(lbl, lblMaxW, 15.5, true)
+    g.text(rbc.x + 18, rbc.y + 28, lbl, lblSize, 'accent', 'start', 700)
     if (rbc.numLayers > 1 && !spec.delta) {
       const braceBot = rbc.y + rbc.h - 18
       const braceTop = Math.max(rbc.y + 48, braceBot - 104)
@@ -208,6 +237,30 @@ export function renderSemanticDiagram(
       `M ${rail.startCx} ${rail.startY} L ${rail.railX - cr} ${rail.startY} Q ${rail.railX} ${rail.startY} ${rail.railX} ${rail.startY - cr} L ${rail.railX} ${rail.endY + cr} Q ${rail.railX} ${rail.endY} ${rail.railX - cr} ${rail.endY}`
     )
     g.arrow(rail.railX - cr, rail.endY, rail.endCx, rail.endY)
+  }
+
+  if (layout.residualAddNodes) {
+    for (const plus of layout.residualAddNodes) {
+      g.plusNode(plus.cx, plus.cy, plus.r ?? 13)
+    }
+  }
+
+  // Render Side Conditioning Pills (e.g. RoPE / Flow Schedule t / Graph PE / Speaker Cond)
+  if (!state.focusedNodeId && layout.sidePills) {
+    for (const sp of layout.sidePills) {
+      g.rect(sp.x, sp.y, sp.w, sp.h, 12, sp.cls || 'pill')
+      const midY = sp.y + sp.h / 2
+      if (sp.sublabel) {
+        const lSize = fitFontSize(sp.label, sp.w - 20, 14, true)
+        const sSize = fitFontSize(sp.sublabel, sp.w - 20, 10.5, false)
+        g.text(sp.x + sp.w / 2, sp.y + sp.h * 0.43, sp.label, lSize, 'accent', 'middle', 700)
+        g.text(sp.x + sp.w / 2, sp.y + sp.h * 0.77, sp.sublabel, sSize, 'mono', 'middle', 500)
+      } else {
+        const lSize = fitFontSize(sp.label, sp.w - 20, 15, true)
+        g.text(sp.x + sp.w / 2, midY + lSize * 0.35, sp.label, lSize, '', 'middle', 600)
+      }
+      g.arrow(sp.x + sp.w, midY, sp.targetX, sp.targetY, 'flow', 10)
+    }
   }
 
   // Render Nodes
@@ -391,18 +444,48 @@ export function renderSemanticDiagram(
     }
   }
 
-  // Callouts & Dotted Leaders (anchor from right edge when callout sits left of its target)
+    // External IO arrows for composable & structural models
+    if (layout.externalIO) {
+      const io = layout.externalIO
+      const topY = Math.max(96, io.outputSource.topY - 76)
+      g.arrow(io.outputSource.cx, io.outputSource.topY, io.outputSource.cx, topY + 18)
+      const outSz = fitFontSize(io.outputLabel, 480, 18, false)
+      g.text(io.outputSource.cx, topY + 4, io.outputLabel, outSz, 'mono', 'middle', 600)
+
+      for (let ti = 0; ti < io.inputTargets.length; ti++) {
+        const tgt = io.inputTargets[ti]
+        g.arrow(tgt.cx, tgt.bottomY + 52, tgt.cx, tgt.bottomY + 4)
+        if (ti === 0 || io.inputTargets.length === 1) {
+          const inCx =
+            io.inputTargets.length > 1
+              ? (io.inputTargets[0].cx + io.inputTargets[io.inputTargets.length - 1].cx) / 2
+              : tgt.cx
+          const inSz = fitFontSize(io.inputLabel, 540, 17, false)
+          g.text(inCx, tgt.bottomY + 78, io.inputLabel, inSz, 'mono', 'middle', 600)
+        }
+      }
+    }
+
+    // Callouts & Dotted Leaders (respecting explicit alignment so left-side labels never overlap boxes)
   for (const c of layout.callouts) {
+    const fontSize = c.align === 'end' ? 18 : 21
+    const lineStep = c.align === 'end' ? 24 : 30
     let maxW = 0
     for (let i = 0; i < c.lines.length; i++) {
-      g.richText(c.x, c.y + i * 30, c.lines[i], 21, 'start')
+      g.richText(c.x, c.y + i * lineStep, c.lines[i], fontSize, c.align ?? 'start')
       const lineStr = c.lines[i].map(([t]) => t).join('')
-      maxW = Math.max(maxW, textWidth(lineStr, 21, true))
+      maxW = Math.max(maxW, textWidth(lineStr, fontSize, true))
     }
-    const isLeftSide = c.targetX > c.x + 80
-    const startX = isLeftSide ? c.x + Math.min(maxW + 8, 175) : c.x - 10
-    const startY = isLeftSide ? c.y - 8 : c.y + 10
-    g.leader(startX, startY, c.targetX, c.targetY)
+    if (c.align === 'end') {
+      const startX = c.x + 12
+      const startY = c.y + ((c.lines.length - 1) * lineStep) / 2 - 4
+      g.leader(startX, startY, c.targetX, c.targetY)
+    } else {
+      const isLeftSide = c.targetX > c.x + 80
+      const startX = isLeftSide ? Math.min(c.x + maxW + 10, c.targetX - 10) : c.x - 10
+      const startY = isLeftSide ? c.y - 8 : c.y + 10
+      g.leader(startX, startY, c.targetX, c.targetY)
+    }
   }
 
   const id = scopeId(accent)
@@ -517,48 +600,81 @@ function renderNode(
     return
   }
 
-  // 4. Projector / Fusion / Standard Pills
-  const pillCls =
-    n.kind === 'projector'
-      ? 'projectorbox'
-      : n.kind === 'mm_fusion'
-        ? 'fusionbox'
-        : 'pill'
+  // 4. Projector / Fusion / Composable Domain / Standard Pills
+  const ck = String(n.details?.componentKind || '')
+  const ok = String(n.details?.opKind || '')
+  const isComposableNode = n.kind === 'structural_component' || n.kind === 'structural_repeat'
+  const isVisionKernel =
+    ck === 'vae_encoder' ||
+    ck === 'vae_decoder' ||
+    ck === 'unet_down' ||
+    ck === 'unet_up' ||
+    ck === 'spatial_3d' ||
+    ok === 'unet' ||
+    ok === 'spatial'
+  const isCrossAttnKernel = ck === 'cross_attention' || ok === 'cross_attention'
+  const isAttnOrDitKernel = ck === 'dit_block' || ck === 'attention_block' || ok === 'attention'
 
+  const pillCls =
+    n.kind === 'projector' || ck === 'clip_text_encoder' || ck === 'timestep_schedule' || ck === 'rvq_codebook'
+      ? 'projectorbox'
+      : isComposableNode && isCrossAttnKernel
+        ? 'crossattnbox'
+        : isComposableNode && isVisionKernel
+          ? 'visionbox'
+          : isComposableNode && isAttnOrDitKernel
+            ? 'attnbox'
+            : n.kind === 'mm_fusion' || ck === 'vocoder_synth' || ck === 'action_policy' || ck === 'world_dynamics' || ok === 'renderer'
+              ? 'fusionbox'
+              : ck === 'moe_router' || ok === 'moe'
+                ? 'moepill'
+                : ok === 'norm'
+                  ? 'pill-norm'
+                  : ok === 'field' || ck === 'scientific_field' || ck === 'graph_mp' || ok === 'graph'
+                    ? 'pill-adapter'
+                    : ok === 'ssm' || ok === 'rnn' || ck === 'ssm_scan' || ck === 'linear_rnn'
+                      ? 'pill-act'
+                      : 'pill'
+
+  const isDarkComposable = pillCls === 'attnbox' || pillCls === 'crossattnbox' || pillCls === 'visionbox'
   g.rect(n.x, n.y, n.width, n.height, 14, pillCls)
-  const ideal = n.height < 42 ? 15 : 19
+  const ideal = n.height < 42 ? 15 : 18
   const pillSub = n.sublabel || n.shape_str
   const showSub = Boolean(pillSub) && n.height >= 44 && !n.isExpanded && n.kind !== 'tokenized_text' && n.kind !== 'image_input'
+  const labelTextCls = isDarkComposable ? 'white' : ''
+  const subTextCls = isDarkComposable ? 'accent-dark mono' : 'mono'
+  const plusCls = isDarkComposable ? 'white' : 'accent'
+  const plusSignCls = isDarkComposable ? 'white' : 'black'
   if (n.isExpanded) {
-    const tagW = 64
+    const tagW = 68
     const tagX = n.rightX - tagW - 8
     const textLeft = n.leftX + 12
     const textRight = tagX - (isInteractive ? 20 : 8)
     const availW = Math.max(40, textRight - textLeft)
-    const labelSize = fitFontSize(n.label, availW, ideal, false)
-    g.text((textLeft + textRight) / 2, n.y + n.height / 2 + labelSize * 0.34, n.label, labelSize, '', 'middle', n.kind === 'mm_fusion' ? 600 : undefined)
+    const labelSize = fitFontSize(n.label, availW, ideal, Boolean(isDarkComposable))
+    g.text((textLeft + textRight) / 2, n.y + n.height / 2 + labelSize * 0.34, n.label, labelSize, labelTextCls, 'middle', isDarkComposable || n.kind === 'mm_fusion' ? 600 : undefined)
     g.rect(tagX, n.y + (n.height - 18) / 2, tagW, 18, 5, 'pill')
     g.text(tagX + tagW / 2, n.y + n.height / 2 + 3, 'DETAIL ▶', 9, 'accent', 'middle', 700)
     if (isInteractive) {
-      g.text(tagX - 10, n.y + n.height / 2 + 5, '−', 16, 'black', 'middle', 700)
+      g.text(tagX - 10, n.y + n.height / 2 + 5, '−', 16, plusSignCls, 'middle', 700)
     }
   } else if (showSub && pillSub) {
-    const padX = n.is_expandable && isInteractive ? 28 : 20
+    const padX = n.is_expandable && isInteractive ? 34 : 22
     const availW = Math.max(60, n.width - padX)
-    const labelSize = fitFontSize(n.label, availW, n.height < 48 ? 14.5 : 16, false)
-    g.text(n.cx, n.y + n.height * 0.42, n.label, labelSize, '', 'middle', n.kind === 'mm_fusion' ? 600 : undefined)
+    const labelSize = fitFontSize(n.label, availW, n.height < 48 ? 14.5 : 16, Boolean(isDarkComposable))
+    g.text(n.cx, n.y + n.height * 0.42, n.label, labelSize, labelTextCls, 'middle', isDarkComposable || n.kind === 'mm_fusion' ? 600 : undefined)
     const subSize = fitFontSize(pillSub, availW, 10.5, false)
     if (subSize >= 7.5) {
-      g.text(n.cx, n.y + n.height * 0.77, pillSub, Math.min(10.5, subSize), 'mono', 'middle', 500)
+      g.text(n.cx, n.y + n.height * 0.77, pillSub, Math.min(10.5, subSize), subTextCls, 'middle', 500)
     }
     if (n.is_expandable && isInteractive) {
-      g.text(n.rightX - 16, n.y + 18, '+', 14, 'accent', 'middle', 700)
+      g.text(n.rightX - 16, n.y + 18, '+', 14, plusCls, 'middle', 700)
     }
   } else {
-    const labelSize = fitFontSize(n.label, n.width - 34, ideal, false)
-    g.text(n.cx, n.y + n.height / 2 + labelSize * 0.34, n.label, labelSize, '', 'middle', n.kind === 'mm_fusion' ? 600 : undefined)
+    const labelSize = fitFontSize(n.label, n.width - 34, ideal, Boolean(isDarkComposable))
+    g.text(n.cx, n.y + n.height / 2 + labelSize * 0.34, n.label, labelSize, labelTextCls, 'middle', isDarkComposable || n.kind === 'mm_fusion' ? 600 : undefined)
     if (n.is_expandable && isInteractive) {
-      g.text(n.rightX - 16, n.y + 18, '+', 14, 'accent', 'middle', 700)
+      g.text(n.rightX - 16, n.y + 18, '+', 14, plusCls, 'middle', 700)
     }
   }
 }
@@ -731,6 +847,7 @@ function drawMoeInset(g: SVG, s: ArchSpec, startX: number, startY: number): void
 }
 
 function workspaceStyles(id: string, accent: string): string {
+  const lineAccentForWs = (a: string) => (a === '#000000' ? 'var(--border-strong, #64748b)' : a)
   const actFill = pillTint(accent, 0.09, '#eef2ff')
   const actStroke = pillTint(accent, 0.52, '#64748b')
   const routerFill = pillTint(accent, 0.09, '#eff6ff')
@@ -755,7 +872,7 @@ function workspaceStyles(id: string, accent: string): string {
     #${id} .fusionbox { fill: light-dark(#ecfdf5, #15472f); stroke: light-dark(#10b981, #90dfc5); stroke-width: 2; }
     #${id} .moepill { fill: var(--border-subtle, #e2e8f0); stroke: #94a3b8; stroke-width: 1.5; }
     #${id} .router { fill: #164e63; stroke: light-dark(#164e63, #90c9df); }
-    #${id} .inset, #${id} .inset-accent { fill: var(--bg-surface, #fff); stroke: #94a3b8; stroke-width: 1.5; stroke-dasharray: none; }
+    #${id} .inset, #${id} .inset-accent { fill: var(--bg-surface, #fff); stroke: ${lineAccentForWs(accent)}; stroke-width: 2.2; stroke-dasharray: 4 5; stroke-linecap: round; }
     #${id} .flow { stroke: var(--text-muted, #475569); pointer-events: none; }
     #${id} .flow-dashed { stroke: light-dark(#0f766e, #90dfd9); stroke-width: 2.5; stroke-dasharray: 6 5; fill: none; pointer-events: none; }
     #${id} .flowhead { fill: var(--text-muted, #475569); pointer-events: none; }

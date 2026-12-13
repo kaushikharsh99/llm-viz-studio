@@ -207,7 +207,30 @@ export interface DiagramLayout {
     lines: [string, string][][]
     targetX: number
     targetY: number
+    align?: 'start' | 'end' | 'middle'
   }[]
+  sidePills?: {
+    x: number
+    y: number
+    w: number
+    h: number
+    label: string
+    sublabel?: string
+    targetX: number
+    targetY: number
+    cls?: string
+  }[]
+  residualAddNodes?: {
+    cx: number
+    cy: number
+    r?: number
+  }[]
+  externalIO?: {
+    inputLabel: string
+    inputTargets: { cx: number; bottomY: number }[]
+    outputLabel: string
+    outputSource: { cx: number; topY: number }
+  }
   outerContainer?: {
     x: number
     y: number

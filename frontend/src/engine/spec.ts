@@ -1418,7 +1418,32 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model', ctx?: P
     }
   }
 
-  const hasVisionCfg = Boolean(rawCfg.vision_config && typeof rawCfg.vision_config === 'object')
+  const imgProc = rawCfg.img_processor && typeof rawCfg.img_processor === 'object' ? rawCfg.img_processor : null
+  const syntheticPhiVision =
+    !rawCfg.vision_config &&
+    imgProc &&
+    (imgProc.image_dim_out != null ||
+      imgProc.hidden_size != null ||
+      imgProc.model_type != null ||
+      /clip/i.test(String(imgProc.model_name || imgProc._name_or_path || '')))
+      ? {
+          model_type: 'clip_vision_model',
+          hidden_size: imgProc.hidden_size ?? imgProc.image_dim_out ?? 1024,
+          num_hidden_layers: imgProc.num_hidden_layers ?? 24,
+          num_attention_heads: imgProc.num_attention_heads ?? 16,
+          intermediate_size: imgProc.intermediate_size ?? 4096,
+          patch_size: imgProc.patch_size ?? 14,
+          image_size: imgProc.image_size ?? 336,
+          ...imgProc,
+        }
+      : null
+  const visionCfgObj =
+    rawCfg.vision_config && typeof rawCfg.vision_config === 'object'
+      ? rawCfg.vision_config
+      : syntheticPhiVision
+  const hasVisionCfg = Boolean(visionCfgObj)
+  const effectiveRawCfg =
+    hasVisionCfg && !rawCfg.vision_config ? { ...rawCfg, vision_config: visionCfgObj } : rawCfg
   const hasTextSubCfg = Boolean(
     (rawCfg.text_config && typeof rawCfg.text_config === 'object') ||
     (rawCfg.llm_config && typeof rawCfg.llm_config === 'object')
@@ -1526,21 +1551,21 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model', ctx?: P
   )
 
   if (hasVisionCfg && (hasTextSubCfg || hasTopLevelText)) {
-    const vcfg = rawCfg.vision_config
-    const { vision, diffNote: visionDiffNote } = parseVisionConfig(vcfg, rawCfg, false)
-    const textRaw = rawCfg.text_config ?? rawCfg.llm_config ?? rawCfg
+    const vcfg = visionCfgObj!
+    const { vision, diffNote: visionDiffNote } = parseVisionConfig(vcfg, effectiveRawCfg, false)
+    const textRaw = effectiveRawCfg.text_config ?? effectiveRawCfg.llm_config ?? effectiveRawCfg
     const mergedTextCfg: Record<string, any> = {
       ...textRaw,
-      architectures: rawCfg.architectures ?? textRaw.architectures,
-      model_type: textRaw.model_type ?? rawCfg.model_type,
-      tie_word_embeddings: textRaw.tie_word_embeddings ?? rawCfg.tie_word_embeddings,
-      vocab_size: textRaw.vocab_size ?? rawCfg.vocab_size,
-      torch_dtype: textRaw.torch_dtype ?? rawCfg.torch_dtype,
+      architectures: effectiveRawCfg.architectures ?? textRaw.architectures,
+      model_type: textRaw.model_type ?? effectiveRawCfg.model_type,
+      tie_word_embeddings: textRaw.tie_word_embeddings ?? effectiveRawCfg.tie_word_embeddings,
+      vocab_size: textRaw.vocab_size ?? effectiveRawCfg.vocab_size,
+      torch_dtype: textRaw.torch_dtype ?? effectiveRawCfg.torch_dtype,
     }
     const textModality: ModelModality = isEncoderDecoder ? 'encoder_decoder' : 'vlm'
     const textSpec = parseTextSpec(mergedTextCfg, name, outerMt, textModality)
-    const projector = parseProjectorConfig(rawCfg, vcfg, vision, textSpec)
-    const fusion = parseFusionConfig(rawCfg, textRaw)
+    const projector = parseProjectorConfig(effectiveRawCfg, vcfg, vision, textSpec)
+    const fusion = parseFusionConfig(effectiveRawCfg, textRaw)
     const crossParams = isEncoderDecoder ? 0 : estimateCrossAttnParams(textSpec, fusion)
 
     const notes = [textSpec.metadata_note, visionDiffNote].filter(Boolean)

@@ -50,6 +50,7 @@ import {
 
 const InferenceWalkthrough = lazy(() => import('../inference/InferenceWalkthrough'))
 const Scene3DCanvas = lazy(() => import('./Scene3DCanvas'))
+import CustomModelRequestModal from './CustomModelRequestModal'
 
 const DEFAULT_CAMERA: DiagramCamera = { yaw: -32, pitch: -23 }
 
@@ -248,6 +249,7 @@ export default function DiagramView({ model }: { model: string }) {
 
   // UI Panels & Canvas Viewport
   const [showInference, setShowInference] = useState(false)
+  const [showCustomRequestModal, setShowCustomRequestModal] = useState(false)
   const shortcutDialogRef = useRef<HTMLDialogElement>(null)
   const shortcutCloseRef = useRef<HTMLButtonElement>(null)
   const shortcutTriggerRef = useRef<Element | null>(null)
@@ -699,7 +701,7 @@ export default function DiagramView({ model }: { model: string }) {
   useEffect(() => {
     const el = stage.current
     if (!el || loading || err || !diagramWidth || !diagramHeight) return
-    const fitKey = `${model}|${spatial ? '3d' : '2d'}`
+    const fitKey = `${model}|${spatial ? '3d' : '2d'}|p${preset}`
     const tryInitialFit = () => {
       if (fittedKeyRef.current !== fitKey && el.clientWidth > 0 && el.clientHeight > 0) {
         fit()
@@ -710,7 +712,7 @@ export default function DiagramView({ model }: { model: string }) {
     const observer = new ResizeObserver(tryInitialFit)
     observer.observe(el)
     return () => observer.disconnect()
-  }, [fit, loading, err, model, spatial, diagramWidth, diagramHeight])
+  }, [fit, loading, err, model, spatial, preset, diagramWidth, diagramHeight])
 
   useEffect(() => {
     if (prevFocusRef.current !== focusedNodeId) {
@@ -1346,7 +1348,26 @@ export default function DiagramView({ model }: { model: string }) {
         </dl>
       </dialog>
       {showInference && (
-        <Suspense fallback={<span role="status" className="inference-loading">Loading model tour…</span>}>
+        <Suspense
+          fallback={
+            <div className="inference-skeleton-backdrop" role="status" aria-live="polite" aria-label="Loading Watch Live Explanation">
+              <div className="inference-skeleton-window">
+                <div className="inference-skeleton-header">
+                  <div className="skeleton-bar is-title" />
+                  <div className="skeleton-bar is-subtitle" />
+                </div>
+                <div className="inference-skeleton-body">
+                  <div className="skeleton-stage-panel" />
+                  <div className="skeleton-side-panel">
+                    <div className="skeleton-bar is-wide" />
+                    <div className="skeleton-bar is-mid" />
+                    <div className="skeleton-bar is-wide" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          }
+        >
           <InferenceWalkthrough
             onClose={() => setShowInference(false)}
             spec={spec}
@@ -1718,6 +1739,25 @@ export default function DiagramView({ model }: { model: string }) {
             onClick={() => setFocusedNodeId(null)}
           >
             <ArrowLeftIcon size={12} /> Return to Full Model Architecture
+          </button>
+        </div>
+      )}
+
+      {/* Auto-Discovery Notice + Custom Model / Explanation Request */}
+      {spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) && (
+        <div className="autodiscovery-notice-bar" role="note">
+          <div className="autodiscovery-notice-text">
+            <span className="autodiscovery-pill">Structural Auto-Discovery</span>
+            <span>
+              Diagrams and live explanation for this model are generated structurally from config &amp; SafeTensors rather than a custom template, and may contain approximations.
+            </span>
+          </div>
+          <button
+            type="button"
+            className="btn-request-custom"
+            onClick={() => setShowCustomRequestModal(true)}
+          >
+            Request Custom 3D / Live Explanation
           </button>
         </div>
       )}
@@ -2399,6 +2439,13 @@ export default function DiagramView({ model }: { model: string }) {
           </div>
         </div>
       )}
+
+      <CustomModelRequestModal
+        open={showCustomRequestModal}
+        onClose={() => setShowCustomRequestModal(false)}
+        modelId={model}
+        spec={spec}
+      />
     </div>
   )
 }

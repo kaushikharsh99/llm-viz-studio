@@ -156,6 +156,7 @@ export function buildComposableSemanticTree(spec: ArchSpec, tensors: TensorInfo[
 
     const childNodes = buildModuleChildNodes(node, matched)
     const semKind = node.repeatCount > 1 ? 'structural_repeat' : mapOpKindToSemanticKind(node.opKind)
+    const compKind = inferComponentKind(node, ir)
 
     return {
       id: node.id,
@@ -176,6 +177,7 @@ export function buildComposableSemanticTree(spec: ArchSpec, tensors: TensorInfo[
       details: {
         domainFamily: ir.domainFamily,
         subfamilyId: ir.subfamilyId,
+        componentKind: compKind,
         opKind: node.opKind,
         column: node.column,
         repeatCount: node.repeatCount,
@@ -263,6 +265,275 @@ function computeComposableFocusLayout(
   }
 }
 
+function sidePillForComposable(node: SemanticNode): { label: string; sublabel?: string; cls: string } | null {
+  const ck = String(node.details?.componentKind || '')
+  const ok = String(node.details?.opKind || '')
+  if (ck === 'dit_block') return { label: 'Flow t + AdaLN', sublabel: 'RoPE / Shift-Scale', cls: 'projectorbox' }
+  if (ck === 'attention_block' && ok === 'attention') {
+    const lbl = node.label.toLowerCase()
+    if (lbl.includes('rope') || lbl.includes('causal') || lbl.includes('llm') || lbl.includes('transformer') || lbl.includes('conformer')) {
+      return { label: lbl.includes('m-rope') || lbl.includes('3d') ? '3D M-RoPE' : 'RoPE / Norm', cls: 'pill-rope' }
+    }
+    return { label: 'QK-Norm + Pos', cls: 'pill-rope' }
+  }
+  if (ck === 'cross_attention') return { label: 'Condition K, V', cls: 'pill-adapter' }
+  if (ck === 'unet_down' || ck === 'unet_up') return { label: 'Timestep + Cond', cls: 'projectorbox' }
+  if (ck === 'ssm_scan' || ck === 'linear_rnn') return { label: 'Delta_t / State', cls: 'pill-act' }
+  if (ck === 'rvq_codebook') return { label: 'Books 1..Q', cls: 'pill-adapter' }
+  if (ck === 'graph_mp') return { label: 'Edge Adj A', cls: 'pill-adapter' }
+  if (ck === 'scientific_field') return { label: 'Symmetry / BC', cls: 'pill-adapter' }
+  if (ck === 'world_dynamics') return { label: 'Action a_t', cls: 'fusionbox' }
+  if (ck === 'action_policy') return { label: 'Obs + Proprio', cls: 'fusionbox' }
+  if (ck === 'spatial_3d') return { label: 'XYZ / Camera', cls: 'pill-adapter' }
+  if (ck === 'tabular_tree') return { label: 'Split Thresh', cls: 'pill-norm' }
+  return null
+}
+
+function hasResidualSkip(node: SemanticNode): boolean {
+  const ck = String(node.details?.componentKind || '')
+  const ok = String(node.details?.opKind || '')
+  const rc = typeof node.details?.repeatCount === 'number' ? node.details.repeatCount : 1
+  if (rc > 1) return true
+  return (
+    ck === 'attention_block' ||
+    ck === 'cross_attention' ||
+    ck === 'dit_block' ||
+    ck === 'moe_router' ||
+    ck === 'ssm_scan' ||
+    ck === 'linear_rnn' ||
+    ck === 'graph_mp' ||
+    ck === 'world_dynamics' ||
+    ok === 'attention' ||
+    ok === 'cross_attention' ||
+    ok === 'moe'
+  )
+}
+
+function wrapLines(text: string, maxChars = 28): string[] {
+  const words = text.trim().split(/\s+/)
+  const lines: string[] = []
+  let cur = ''
+  for (const w of words) {
+    if (!cur) {
+      cur = w
+    } else if (cur.length + 1 + w.length <= maxChars) {
+      cur += ' ' + w
+    } else {
+      lines.push(cur.replace(/[,:;\s]+$/, ''))
+      cur = w
+    }
+    if (lines.length >= 2) break
+  }
+  if (cur && lines.length < 2) lines.push(cur.replace(/[,:;\s]+$/, ''))
+  return lines.length ? lines : [text.slice(0, maxChars).replace(/[,:;\s]+$/, '')]
+}
+
+function compactContainerTitle(title: string, maxChars = 22): string {
+  const stripped = title.replace(/\s*\([^)]*\)/g, '').trim()
+  if (stripped.length <= maxChars) return stripped
+  const words = stripped.split(/\s+/)
+  let acc = ''
+  for (const w of words) {
+    const next = acc ? `${acc} ${w}` : w
+    if (next.length > maxChars) break
+    acc = next
+  }
+  const clean = (acc || stripped.slice(0, maxChars)).replace(/[\s,&+:;-]+$/, '').trim()
+  return clean || stripped.slice(0, maxChars).trim()
+}
+
+function shouldAutoExpandPreset2(node: SemanticNode, rowIdx: number, totalRows: number, alreadyExpandedCount: number): boolean {
+  if (alreadyExpandedCount >= 3) return false
+  const isTerminalRow = totalRows > 2 && (rowIdx === 0 || rowIdx === totalRows - 1)
+  if (!isTerminalRow) return true
+  const rc = typeof node.details?.repeatCount === 'number' ? node.details.repeatCount : 1
+  if (rc > 1) return true
+  const ck = String(node.details?.componentKind || '')
+  return ck === 'dit_block' || ck === 'unet_down' || ck === 'unet_up' || ck === 'moe_router'
+}
+
+function layoutComposableInsetContent(
+  node: SemanticNode,
+  shown: SemanticNode[],
+  insetX: number,
+  insetY: number,
+  insetW: number,
+  allNodes: Map<string, LayoutedNode>
+): { subChildren: LayoutedNode[]; subEdges: DataflowEdge[]; insetH: number } {
+  const ck = String(node.details?.componentKind || '')
+  const subChildren: LayoutedNode[] = []
+  const subEdges: DataflowEdge[] = []
+  const cx = insetX + insetW / 2
+  const innerPadX = 24
+  const fullW = insetW - innerPadX * 2
+  const halfW = (fullW - 22) / 2
+  const thirdW = (fullW - 36) / 3
+  const childH = 44
+
+  // Place top-to-bottom vertically (matching native inset direction & Raschka's top-to-bottom sub-diagrams or bottom-to-top;
+  // Raschka's MoE/SwiGLU/GQA insets flow bottom-to-top just like the main spine!). Let's lay them cleanly bottom-to-top or structured top-to-bottom rows:
+  // Actually native `magnifiedInsets` in layout.ts flow top-to-bottom from `iy = insetY + 46` with bottom-up/top-down arrows matching `subChildren`.
+  // Here we match Raschka's crisp bottom-to-top micro-topology inside the dotted frame!
+  const firstMod = shown[0]
+  const secondMod = shown[1]
+  const thirdMod = shown[2]
+  const restMods = shown.slice(3)
+
+  // Determine structural micro-pattern based on componentKind and number of core submodules
+  if (ck === 'moe_router' && shown.length >= 3) {
+    // Raschka MoE Inset: Bottom Router -> Parallel [Expert 1, Expert N, Shared] -> Top Residual/Add summary (or first/second/third modules)
+    const rowTopY = insetY + 48
+    const rowMidY = rowTopY + childH + 28
+    const rowBotY = rowMidY + childH + 28
+
+    // Row top (merge/combine = thirdMod), Row mid (parallel experts = secondMod + rest split), Row bot (router = firstMod)
+    const topL = makeLayoutedNode(thirdMod, cx, rowTopY, Math.min(340, fullW), childH, false)
+    subChildren.push(topL)
+    allNodes.set(topL.id, topL)
+
+    const expNode = makeLayoutedNode(secondMod, cx - halfW / 2 - 11, rowMidY, halfW, childH, false)
+    subChildren.push(expNode)
+    allNodes.set(expNode.id, expNode)
+
+    const branchRightSrc = restMods[0] ?? { ...secondMod, id: `${secondMod.id}_shared`, label: 'Shared / Residual', sublabel: 'Parallel Path' }
+    const sharedL = makeLayoutedNode(branchRightSrc, cx + halfW / 2 + 11, rowMidY, halfW, childH, false)
+    subChildren.push(sharedL)
+    if (!restMods[0]) allNodes.set(sharedL.id, sharedL)
+    else allNodes.set(sharedL.id, sharedL)
+
+    const botL = makeLayoutedNode(firstMod, cx, rowBotY, Math.min(280, fullW), childH, false)
+    subChildren.push(botL)
+    allNodes.set(botL.id, botL)
+
+    subEdges.push(
+      { fromId: botL.id, toId: expNode.id, fromX: botL.cx - 32, fromY: botL.topY, toX: expNode.cx, toY: expNode.bottomY + 2 },
+      { fromId: botL.id, toId: sharedL.id, fromX: botL.cx + 32, fromY: botL.topY, toX: sharedL.cx, toY: sharedL.bottomY + 2 },
+      { fromId: expNode.id, toId: topL.id, fromX: expNode.cx, fromY: expNode.topY, toX: topL.cx - 24, toY: topL.bottomY + 2 },
+      { fromId: sharedL.id, toId: topL.id, fromX: sharedL.cx, fromY: sharedL.topY, toX: topL.cx + 24, toY: topL.bottomY + 2 },
+    )
+
+    let iy = rowBotY + childH + 18
+    if (restMods.length > 1) {
+      for (const extra of restMods.slice(1, 5)) {
+        const exL = makeLayoutedNode(extra, cx, iy, fullW, 38, false)
+        subChildren.push(exL)
+        allNodes.set(exL.id, exL)
+        iy += 46
+      }
+    }
+    return { subChildren, subEdges, insetH: Math.max(120, iy - insetY + 10) }
+  }
+
+  if (
+    (ck === 'attention_block' || ck === 'dit_block' || ck === 'cross_attention' || ck === 'ssm_scan' || ck === 'linear_rnn') &&
+    shown.length >= 3
+  ) {
+    // Raschka Dual-Branch / Q-K-V Inset: bottom input/stem -> side-by-side branch ops -> top merge/output
+    const rowTopY = insetY + 48
+    const rowMidY = rowTopY + childH + 28
+    const hasFour = shown.length >= 4 && !restMods[0]?.id.includes('__tensor_')
+    const rowBotY = hasFour ? rowMidY + childH + 28 : rowMidY + childH + 28
+
+    if (hasFour) {
+      const m4 = restMods[0]
+      const topL = makeLayoutedNode(m4, cx, rowTopY, Math.min(360, fullW), childH, false)
+      const leftMid = makeLayoutedNode(secondMod, cx - halfW / 2 - 11, rowMidY, halfW, childH, false)
+      const rightMid = makeLayoutedNode(thirdMod, cx + halfW / 2 + 11, rowMidY, halfW, childH, false)
+      const botL = makeLayoutedNode(firstMod, cx, rowBotY, Math.min(360, fullW), childH, false)
+      subChildren.push(topL, leftMid, rightMid, botL)
+      subChildren.forEach(s => allNodes.set(s.id, s))
+      subEdges.push(
+        { fromId: botL.id, toId: leftMid.id, fromX: botL.cx - 36, fromY: botL.topY, toX: leftMid.cx, toY: leftMid.bottomY + 2 },
+        { fromId: botL.id, toId: rightMid.id, fromX: botL.cx + 36, fromY: botL.topY, toX: rightMid.cx, toY: rightMid.bottomY + 2 },
+        { fromId: leftMid.id, toId: topL.id, fromX: leftMid.cx, fromY: leftMid.topY, toX: topL.cx - 36, toY: topL.bottomY + 2 },
+        { fromId: rightMid.id, toId: topL.id, fromX: rightMid.cx, fromY: rightMid.topY, toX: topL.cx + 36, toY: topL.bottomY + 2 },
+      )
+      let iy = rowBotY + childH + 16
+      for (const extra of restMods.slice(1, 5)) {
+        const exL = makeLayoutedNode(extra, cx, iy, fullW, 38, false)
+        subChildren.push(exL)
+        allNodes.set(exL.id, exL)
+        iy += 46
+      }
+      return { subChildren, subEdges, insetH: Math.max(120, iy - insetY + 10) }
+    }
+
+    // 3 core modules: side-by-side first two feeding top third module
+    const topL = makeLayoutedNode(thirdMod, cx, rowTopY, Math.min(380, fullW), childH, false)
+    const botL1 = makeLayoutedNode(firstMod, cx - halfW / 2 - 11, rowMidY, halfW, childH, false)
+    const botL2 = makeLayoutedNode(secondMod, cx + halfW / 2 + 11, rowMidY, halfW, childH, false)
+    subChildren.push(topL, botL1, botL2)
+    subChildren.forEach(s => allNodes.set(s.id, s))
+    subEdges.push(
+      { fromId: botL1.id, toId: topL.id, fromX: botL1.cx, fromY: botL1.topY, toX: topL.cx - 34, toY: topL.bottomY + 2 },
+      { fromId: botL2.id, toId: topL.id, fromX: botL2.cx, fromY: botL2.topY, toX: topL.cx + 34, toY: topL.bottomY + 2 },
+    )
+    let iy = rowMidY + childH + 16
+    for (const extra of restMods.slice(0, 4)) {
+      const exL = makeLayoutedNode(extra, cx, iy, fullW, 38, false)
+      subChildren.push(exL)
+      allNodes.set(exL.id, exL)
+      iy += 46
+    }
+    return { subChildren, subEdges, insetH: Math.max(120, iy - insetY + 10) }
+  }
+
+  // Stepped bottom-to-top pyramid / progressive chain (VAEs, U-Nets, Audio, Vocoders, GNNs, Trees, Worlds)
+  const coreMods = shown.filter(s => !s.id.includes('__tensor_'))
+  const tensorMods = shown.filter(s => s.id.includes('__tensor_')).slice(0, 4)
+  const ordered = coreMods.length > 0 ? [...coreMods].reverse() : [...shown].reverse()
+  const isShrinkUp = ck === 'vae_encoder' || ck === 'unet_down'
+  const isExpandUp = ck === 'vae_decoder' || ck === 'unet_up' || ck === 'vocoder_synth'
+
+  let iy = insetY + 46
+  for (let idx = 0; idx < ordered.length; idx++) {
+    const ch = ordered[idx]
+    const nCore = Math.max(1, ordered.length - 1)
+    const frac = idx / nCore
+    const dynW = isShrinkUp
+      ? Math.round(fullW * (0.64 + 0.34 * frac))
+      : isExpandUp
+        ? Math.round(fullW * (0.98 - 0.34 * frac))
+        : thirdW > 90 && ordered.length === 1
+          ? fullW
+          : fullW - 12
+    const chL = makeLayoutedNode(ch, cx, iy, Math.min(fullW, Math.max(240, dynW)), childH, false)
+    subChildren.push(chL)
+    allNodes.set(chL.id, chL)
+    if (subChildren.length > 1) {
+      const prev = subChildren[subChildren.length - 2]
+      subEdges.push({
+        fromId: chL.id,
+        toId: prev.id,
+        fromX: chL.cx,
+        fromY: chL.topY,
+        toX: prev.cx,
+        toY: prev.bottomY + 2,
+      })
+    }
+    iy += childH + 18
+  }
+
+  // Verified SafeTensors leaves cleanly aligned in 2-column compact row at bottom of inset
+  for (let ti = 0; ti < tensorMods.length; ti += 2) {
+    const pair = tensorMods.slice(ti, ti + 2)
+    if (pair.length === 2) {
+      const l1 = makeLayoutedNode(pair[0], cx - halfW / 2 - 11, iy, halfW, 38, false)
+      const l2 = makeLayoutedNode(pair[1], cx + halfW / 2 + 11, iy, halfW, 38, false)
+      subChildren.push(l1, l2)
+      allNodes.set(l1.id, l1)
+      allNodes.set(l2.id, l2)
+    } else {
+      const l1 = makeLayoutedNode(pair[0], cx, iy, fullW, 38, false)
+      subChildren.push(l1)
+      allNodes.set(l1.id, l1)
+    }
+    iy += 46
+  }
+
+  return { subChildren, subEdges, insetH: Math.max(115, iy - insetY + 10) }
+}
+
 export function computeComposableDiagramLayout(
   root: SemanticNode,
   spec: ArchSpec,
@@ -278,11 +549,16 @@ export function computeComposableDiagramLayout(
   const allNodes = new Map<string, LayoutedNode>()
   const rootNodes: LayoutedNode[] = []
   const spineEdges: DataflowEdge[] = []
+  const residualRails: DiagramLayout['residualRails'] = []
+  const residualAddNodes: NonNullable<DiagramLayout['residualAddNodes']> = []
+  const sidePills: NonNullable<DiagramLayout['sidePills']> = []
   const magnifiedInsets: MagnifiedInset[] = []
+  const structuralContainers: NonNullable<DiagramLayout['structuralContainers']> = []
   const callouts: DiagramLayout['callouts'] = []
 
   const hasBranches = nodes.some(n => n.details?.column === 'left' || n.details?.column === 'right')
-  const baseCx = hasBranches ? 480 : 450
+  // Generous left gutter (>= 360px) so right-aligned callouts, curly braces, and side-pills NEVER collide
+  const baseCx = hasBranches ? 690 : 640
 
   // Group into bottom-to-top rows (left/right side-by-side when both appear sequentially)
   type RowGroup = { items: SemanticNode[]; isDual: boolean }
@@ -307,105 +583,266 @@ export function computeComposableDiagramLayout(
   // Render bottom-to-top: top row is final stage (head/output)
   const reversedRows = [...rows].reverse()
   const boxH = 66
-  const rowGap = 54
-  let y = 175
+  const rowGap = 92
+  let y = 204
   const detailed = state.preset >= 2
-  const insetW = 490
-  const maxContentRight = hasBranches ? baseCx + 360 : baseCx + 260
-  const insetX = maxContentRight + 110
-  let nextInsetY = 138
+  let autoExpandedCount = 0
+  const insetW = 540
+  const maxContentRight = hasBranches ? baseCx + 360 : baseCx + 275
+  const insetX = maxContentRight + 135
+  let nextInsetY = 148
 
-  for (const row of reversedRows) {
+  const rowLayoutItems: { rowIdx: number; items: LayoutedNode[]; isDual: boolean; isRepeat: boolean; repeatCount: number }[] = []
+
+  for (let rIdx = 0; rIdx < reversedRows.length; rIdx++) {
+    const row = reversedRows[rIdx]
+    const rowLayouted: LayoutedNode[] = []
+    let rowRepeatCount = 1
+
     if (row.isDual && row.items.length === 2) {
       const [leftN, rightN] = row.items
-      const w = 310
-      const lx = baseCx - 180
-      const rx = baseCx + 180
-      const lExpanded =
-        !state.collapsedIds.has(leftN.id) &&
-        (state.expandedIds.has(leftN.id) || (detailed && (leftN.children?.length ?? 0) > 0))
-      const rExpanded =
-        !state.collapsedIds.has(rightN.id) &&
-        (state.expandedIds.has(rightN.id) || (detailed && (rightN.children?.length ?? 0) > 0))
+      const w = 286
+      const lx = baseCx - 170
+      const rx = baseCx + 170
+      const lAuto =
+        state.preset >= 3
+          ? (leftN.children?.length ?? 0) > 0
+          : detailed && (leftN.children?.length ?? 0) > 0 && shouldAutoExpandPreset2(leftN, rIdx, reversedRows.length, autoExpandedCount)
+      const rAuto =
+        state.preset >= 3
+          ? (rightN.children?.length ?? 0) > 0
+          : detailed && (rightN.children?.length ?? 0) > 0 && shouldAutoExpandPreset2(rightN, rIdx, reversedRows.length, autoExpandedCount + (lAuto ? 1 : 0))
+      const lExpanded = !state.collapsedIds.has(leftN.id) && (state.expandedIds.has(leftN.id) || lAuto)
+      const rExpanded = !state.collapsedIds.has(rightN.id) && (state.expandedIds.has(rightN.id) || rAuto)
+      if (lExpanded) autoExpandedCount++
+      if (rExpanded) autoExpandedCount++
 
       const ln = makeLayoutedNode(leftN, lx, y, w, boxH, lExpanded)
       const rn = makeLayoutedNode(rightN, rx, y, w, boxH, rExpanded)
       rootNodes.push(ln, rn)
+      rowLayouted.push(ln, rn)
       allNodes.set(ln.id, ln)
       allNodes.set(rn.id, rn)
+
+      const lRep = typeof leftN.details?.repeatCount === 'number' ? leftN.details.repeatCount : 1
+      const rRep = typeof rightN.details?.repeatCount === 'number' ? rightN.details.repeatCount : 1
+      rowRepeatCount = Math.max(lRep, rRep)
+
+      // Expand right/left detailed nodes cleanly into non-overlapping insets
+      for (const [semNode, layNode, expFlag] of [
+        [rightN, rn, rExpanded],
+        [leftN, ln, lExpanded],
+      ] as const) {
+        if (expFlag && semNode.children && semNode.children.length > 0) {
+          const shown = semNode.children.slice(0, state.preset === 3 ? 10 : 6)
+          const insetTop = Math.max(nextInsetY, Math.min(layNode.topY - 24, nextInsetY + 40))
+          const { subChildren, subEdges, insetH } = layoutComposableInsetContent(
+            semNode,
+            shown,
+            insetX,
+            insetTop,
+            insetW,
+            allNodes
+          )
+          const insetKind = insetKindForNode(semNode)
+          magnifiedInsets.push({
+            id: `inset_${semNode.id}`,
+            kind: insetKind,
+            sourceNodeId: semNode.id,
+            title: `${semNode.label}${typeof semNode.details?.repeatCount === 'number' && semNode.details.repeatCount > 1 ? ` (${semNode.details.repeatCount}×)` : ''}`,
+            x: insetX,
+            y: insetTop,
+            width: insetW,
+            height: insetH,
+            sourceX: layNode.rightX,
+            sourceTopY: layNode.topY + 6,
+            sourceBottomY: layNode.bottomY - 6,
+            children: subChildren,
+            edges: subEdges,
+          })
+          nextInsetY = insetTop + insetH + 28
+        }
+      }
     } else {
       const node = row.items[0]
       const col = node.details?.column
-      const cx = col === 'left' ? baseCx - 160 : col === 'right' ? baseCx + 160 : baseCx
-      const w = node.kind === 'structural_repeat' ? 490 : 430
-      const isExpanded =
-        !state.collapsedIds.has(node.id) &&
-        (state.expandedIds.has(node.id) || (detailed && (node.children?.length ?? 0) > 0))
+      const cx = col === 'left' ? baseCx - 130 : col === 'right' ? baseCx + 130 : baseCx
+      const w = node.kind === 'structural_repeat' ? 430 : 390
+      const autoExp =
+        state.preset >= 3
+          ? (node.children?.length ?? 0) > 0
+          : detailed && (node.children?.length ?? 0) > 0 && shouldAutoExpandPreset2(node, rIdx, reversedRows.length, autoExpandedCount)
+      const isExpanded = !state.collapsedIds.has(node.id) && (state.expandedIds.has(node.id) || autoExp)
+      if (isExpanded) autoExpandedCount++
       const ln = makeLayoutedNode(node, cx, y, w, boxH, isExpanded)
       rootNodes.push(ln)
+      rowLayouted.push(ln)
       allNodes.set(ln.id, ln)
 
+      const rep = typeof node.details?.repeatCount === 'number' ? node.details.repeatCount : 1
+      rowRepeatCount = rep
+
+      // Right-side orthogonal residual skip rail + plus node for core repeated / residual stages
+      if (rIdx > 0 && rIdx < reversedRows.length - 1 && hasResidualSkip(node)) {
+        const railX = ln.rightX + 34
+        const plusCy = ln.topY - 24
+        residualAddNodes.push({ cx: ln.cx, cy: plusCy, r: 12 })
+        residualRails.push({
+          startCx: ln.cx,
+          startY: ln.bottomY + 18,
+          railX,
+          endY: plusCy,
+          endCx: ln.cx + 12,
+        })
+      }
+
+      // Left-side Raschka conditioning pill for non-dual interior/core stages
+      const condPill = rIdx > 0 && !col ? sidePillForComposable(node) : null
+      if (condPill) {
+        const pw = 148
+        const ph = condPill.sublabel ? 46 : 38
+        const px = ln.leftX - 38 - pw
+        const py = ln.y + (ln.height - ph) / 2
+        sidePills.push({
+          x: px,
+          y: py,
+          w: pw,
+          h: ph,
+          label: condPill.label,
+          sublabel: condPill.sublabel,
+          targetX: ln.leftX - 2,
+          targetY: ln.y + ln.height / 2,
+          cls: condPill.cls,
+        })
+      }
+
       if (isExpanded && node.children && node.children.length > 0) {
-        const subChildren: LayoutedNode[] = []
-        const subEdges: DataflowEdge[] = []
-        const maxShow = state.preset === 3 ? 10 : 6
-        const shown = node.children.slice(0, maxShow)
-        let iy = nextInsetY + 46
-        for (const ch of shown) {
-          const chL = makeLayoutedNode(ch, insetX + insetW / 2, iy, insetW - 44, 46, false)
-          subChildren.push(chL)
-          allNodes.set(chL.id, chL)
-          if (subChildren.length > 1) {
-            const prev = subChildren[subChildren.length - 2]
-            subEdges.push({
-              fromId: prev.id,
-              toId: chL.id,
-              fromX: prev.cx,
-              fromY: prev.bottomY,
-              toX: chL.cx,
-              toY: chL.topY - 2,
-            })
-          }
-          iy += 58
-        }
-        const insetH = Math.max(110, iy - nextInsetY + 12)
-        const insetKind: MagnifiedInset['kind'] =
-          node.kind === 'cross_attention'
-            ? 'cross_attention'
-            : node.kind === 'moe'
-              ? 'moe'
-              : node.kind === 'projector'
-                ? 'projector'
-                : node.kind === 'attention'
-                  ? 'attention'
-                  : 'ffn'
+        const shown = node.children.slice(0, state.preset === 3 ? 10 : 6)
+        const insetTop = Math.max(nextInsetY, ln.topY - 30)
+        const { subChildren, subEdges, insetH } = layoutComposableInsetContent(
+          node,
+          shown,
+          insetX,
+          insetTop,
+          insetW,
+          allNodes
+        )
+        const insetKind = insetKindForNode(node)
         magnifiedInsets.push({
           id: `inset_${node.id}`,
           kind: insetKind,
           sourceNodeId: node.id,
-          title: `${node.label}${typeof node.details?.repeatCount === 'number' && node.details.repeatCount > 1 ? ` (${node.details.repeatCount}x)` : ''}`,
+          title: `${node.label}${typeof node.details?.repeatCount === 'number' && node.details.repeatCount > 1 ? ` (${node.details.repeatCount}×)` : ''}`,
           x: insetX,
-          y: nextInsetY,
+          y: insetTop,
           width: insetW,
           height: insetH,
           sourceX: ln.rightX,
-          sourceTopY: ln.topY,
-          sourceBottomY: ln.bottomY,
+          sourceTopY: ln.topY + 6,
+          sourceBottomY: ln.bottomY - 6,
           children: subChildren,
           edges: subEdges,
         })
-        nextInsetY += insetH + 28
+        nextInsetY = insetTop + insetH + 28
       }
     }
+
+    rowLayoutItems.push({
+      rowIdx: rIdx,
+      items: rowLayouted,
+      isDual: row.isDual,
+      isRepeat: rowRepeatCount > 1,
+      repeatCount: rowRepeatCount,
+    })
     y += boxH + rowGap
   }
 
-  // Connect bottom-to-top DAG edges in forward execution direction; route skip connections via side lane
+  // Outer Model Boundary Container wrapping all stages cleanly
+  const contentMinX = Math.min(...rootNodes.map(n => n.leftX))
+  const contentMaxX = Math.max(...rootNodes.map(n => n.rightX))
+  const contentMinY = Math.min(...rootNodes.map(n => n.topY))
+  const contentMaxY = Math.max(...rootNodes.map(n => n.bottomY))
+  const outerPadX = 68
+  const outerContainer = {
+    x: contentMinX - outerPadX,
+    y: contentMinY - 48,
+    w: contentMaxX - contentMinX + outerPadX * 2,
+    h: contentMaxY - contentMinY + 94,
+  }
+
+  // Group consecutive repeated stages into nested block container(s) with left curly brace `{ N x`
+  type RepeatGroup = { startRow: number; endRow: number; count: number; items: LayoutedNode[]; title: string }
+  const repGroups: RepeatGroup[] = []
+  let curGroup: RepeatGroup | null = null
+  for (const rowMeta of rowLayoutItems) {
+    if (rowMeta.isRepeat) {
+      const sameRun = curGroup && curGroup.endRow === rowMeta.rowIdx - 1 && curGroup.count === rowMeta.repeatCount
+      if (sameRun && curGroup) {
+        curGroup.endRow = rowMeta.rowIdx
+        curGroup.items.push(...rowMeta.items)
+      } else {
+        curGroup = {
+          startRow: rowMeta.rowIdx,
+          endRow: rowMeta.rowIdx,
+          count: rowMeta.repeatCount,
+          items: [...rowMeta.items],
+          title: rowMeta.items[0]?.label || 'Repeated Blocks',
+        }
+        repGroups.push(curGroup)
+      }
+    } else {
+      curGroup = null
+    }
+  }
+
+  // If no explicit repeatCount > 1 stage exists (e.g. a single-pass model), wrap the interior core stages subtly
+  let repeatedBlockContainer: DiagramLayout['repeatedBlockContainer'] | undefined
+  if (repGroups.length === 1) {
+    const g = repGroups[0]
+    const gxMin = Math.min(...g.items.map(n => n.leftX)) - 30
+    const gxMax = Math.max(...g.items.map(n => n.rightX)) + 52
+    const gyMin = Math.min(...g.items.map(n => n.topY)) - 66
+    const gyMax = Math.max(...g.items.map(n => n.bottomY)) + 26
+    repeatedBlockContainer = {
+      x: gxMin,
+      y: gyMin,
+      w: gxMax - gxMin,
+      h: gyMax - gyMin,
+      numLayers: g.count,
+      label: `${g.count} × ${compactContainerTitle(g.title, 20)}`,
+    }
+  } else if (repGroups.length > 1) {
+    for (const g of repGroups) {
+      const gxMin = Math.min(...g.items.map(n => n.leftX)) - 26
+      const gxMax = Math.max(...g.items.map(n => n.rightX)) + 48
+      const gyMin = Math.min(...g.items.map(n => n.topY)) - 62
+      const gyMax = Math.max(...g.items.map(n => n.bottomY)) + 24
+      structuralContainers.push({
+        x: gxMin,
+        y: gyMin,
+        w: gxMax - gxMin,
+        h: gyMax - gyMin,
+        label: `${g.count} × ${compactContainerTitle(g.title, 20)}`,
+        repeatCount: g.count,
+      })
+    }
+  }
+
+  // Re-position sidePills cleanly just outside the repeated block / outer left edge so braces and pills don't overlap
+  const blkLeftBound = repeatedBlockContainer
+    ? repeatedBlockContainer.x
+    : structuralContainers.length > 0
+      ? Math.min(...structuralContainers.map(s => s.x))
+      : outerContainer.x
+  for (const sp of sidePills) {
+    sp.x = Math.min(sp.x, blkLeftBound - sp.w - 34)
+  }
+
+  // Connect bottom-to-top DAG edges cleanly
   const rowIndexById = new Map<string, number>()
   reversedRows.forEach((row, rIdx) => {
     for (const item of row.items) rowIndexById.set(item.id, rIdx)
   })
-  let skipGutter = 0
   for (const e of ir.edges) {
     const src = allNodes.get(e.from)
     const dst = allNodes.get(e.to)
@@ -414,7 +851,6 @@ export function computeComposableDiagramLayout(
     const dstRow = rowIndexById.get(dst.id) ?? 0
     const isSkipJump = Math.abs(srcRow - dstRow) > 1
     if (isSkipJump) {
-      skipGutter++
       spineEdges.push({
         fromId: src.id,
         toId: dst.id,
@@ -422,7 +858,7 @@ export function computeComposableDiagramLayout(
         fromY: src.y + src.height / 2,
         toX: dst.leftX - 3,
         toY: dst.y + dst.height / 2,
-        label: e.label ? `skip:${e.label}` : 'skip',
+        label: e.label ? (e.label.toLowerCase().startsWith('skip') ? e.label : `skip:${e.label}`) : 'skip',
         style: 'dashed',
       })
     } else {
@@ -439,37 +875,135 @@ export function computeComposableDiagramLayout(
     }
   }
 
-  // Helpful margin callouts (Domain Family + I/O summary)
-  const topAnchor = rootNodes[0]
-  const botAnchor = rootNodes[rootNodes.length - 1]
+  // External bottom input entry & top output exit arrows (matching LLMViz / Raschka entry-exit grammar)
+  const topRowItems = rowLayoutItems[0]?.items ?? []
+  const botRowItems = rowLayoutItems[rowLayoutItems.length - 1]?.items ?? []
+  const externalIO: DiagramLayout['externalIO'] =
+    topRowItems[0] && botRowItems[0]
+      ? {
+          outputLabel: ir.outputLabel,
+          outputSource: { cx: topRowItems[0].cx, topY: topRowItems[0].topY },
+          inputLabel: ir.inputLabel,
+          inputTargets: botRowItems.map(n => ({ cx: n.cx, bottomY: n.bottomY })),
+        }
+      : undefined
+
+  // Clean non-overlapping right-aligned left-margin callouts sitting outside outerContainer & sidePills
+  const leftObstacleMinX = Math.min(
+    outerContainer.x,
+    ...(sidePills.length ? sidePills.map(s => s.x) : [outerContainer.x]),
+    repeatedBlockContainer ? repeatedBlockContainer.x - 52 : outerContainer.x
+  )
+  const calloutX = Math.max(255, leftObstacleMinX - 34)
+  const topAnchor = topRowItems[0]
+  const midAnchor = rowLayoutItems[Math.floor(rowLayoutItems.length / 2)]?.items[0]
+  const botAnchor = botRowItems[0]
+
   if (topAnchor) {
+    const domWrapped = wrapLines(ir.domainLabel, 26)
+    const subShort = ir.subfamilyId.split('.').slice(1).join('.').replace(/_/g, ' ')
     callouts.push({
-      x: 24,
-      y: topAnchor.y + 18,
+      x: calloutX,
+      y: topAnchor.y + 12,
+      align: 'end',
       lines: [
-        [['Domain: ', ''], [ir.domainLabel, 'accent']],
-        [['Subfamily: ', ''], [ir.subfamilyId, 'accent']],
+        [['Domain: ', ''], [domWrapped[0], 'accent']],
+        ...(domWrapped[1] ? [[[domWrapped[1], 'accent']] as [string, string][]] : []),
+        [['Subfamily: ', ''], [subShort, 'accent']],
       ],
       targetX: topAnchor.leftX - 4,
-      targetY: topAnchor.y + 32,
+      targetY: topAnchor.y + 24,
     })
   }
-  if (botAnchor) {
+  if (midAnchor && midAnchor.id !== topAnchor?.id && midAnchor.id !== botAnchor?.id) {
+    const scaleLine: [string, string][] =
+      spec.total_params && spec.total_params > 0
+        ? [['Parameters: ', ''], [fmtShortParams(spec.total_params) || String(spec.total_params), 'accent']]
+        : [['Stages: ', ''], [`${ir.nodes.length} structural modules`, 'accent']]
+    const shapeWrapped = wrapLines(midAnchor.shape_str || ir.subfamilyTitle, 28)
     callouts.push({
-      x: 24,
-      y: botAnchor.y + 20,
-      lines: [
-        [['Input: ', ''], [ir.inputLabel, 'accent']],
-        [['Output: ', ''], [ir.outputLabel, 'accent']],
-      ],
+      x: calloutX,
+      y: midAnchor.y + 14,
+      align: 'end',
+      lines: [scaleLine, [['Shape: ', ''], [shapeWrapped[0], 'accent']]],
+      targetX: midAnchor.leftX - 4,
+      targetY: midAnchor.y + 26,
+    })
+  }
+  if (botAnchor && botAnchor.id !== topAnchor?.id) {
+    const inWrapped = wrapLines(ir.inputLabel, 26)
+    const totalMatchedTensors = rootNodes.reduce((acc, n) => acc + (n.tensors?.length ?? 0), 0)
+    const metaLine: [string, string][] =
+      totalMatchedTensors > 0
+        ? [['SafeTensors: ', ''], [`${totalMatchedTensors} verified tensors`, 'accent']]
+        : [['Stages: ', ''], [`${ir.nodes.length} pipeline blocks`, 'accent']]
+    callouts.push({
+      x: calloutX,
+      y: botAnchor.y + 16,
+      align: 'end',
+      lines: [[['Input: ', ''], [inWrapped[0], 'accent']], metaLine],
       targetX: botAnchor.leftX - 4,
-      targetY: botAnchor.y + 32,
+      targetY: botAnchor.y + 30,
     })
   }
 
-  const insetRight = magnifiedInsets.length > 0 ? insetX + insetW + 60 : maxContentRight + 160
-  const totalWidth = Math.max(940, insetRight)
-  const totalHeight = Math.max(640, y + 80, nextInsetY + 60)
+  // Ensure left-aligned callouts never clip past x = 24
+  const estCalloutLeft = callouts.reduce((minX, c) => {
+    const maxLen = Math.max(1, ...c.lines.map(r => r.map(([t]) => t).join('').length))
+    return Math.min(minX, c.align === 'end' ? c.x - maxLen * 10.5 : c.x)
+  }, outerContainer.x)
+  const shiftX = Math.max(0, Math.round(32 - estCalloutLeft))
+  if (shiftX > 0) {
+    for (const n of rootNodes) {
+      n.x += shiftX
+      n.cx += shiftX
+      n.leftX += shiftX
+      n.rightX += shiftX
+    }
+    outerContainer.x += shiftX
+    if (repeatedBlockContainer) repeatedBlockContainer.x += shiftX
+    for (const sc of structuralContainers) sc.x += shiftX
+    for (const rr of residualRails) {
+      rr.startCx += shiftX
+      rr.railX += shiftX
+      rr.endCx += shiftX
+    }
+    for (const ra of residualAddNodes) ra.cx += shiftX
+    for (const sp of sidePills) {
+      sp.x += shiftX
+      sp.targetX += shiftX
+    }
+    for (const se of spineEdges) {
+      se.fromX += shiftX
+      se.toX += shiftX
+    }
+    for (const ins of magnifiedInsets) {
+      ins.x += shiftX
+      ins.sourceX += shiftX
+      for (const ch of ins.children) {
+        ch.x += shiftX
+        ch.cx += shiftX
+        ch.leftX += shiftX
+        ch.rightX += shiftX
+      }
+      for (const ie of ins.edges) {
+        ie.fromX += shiftX
+        ie.toX += shiftX
+      }
+    }
+    for (const c of callouts) {
+      c.x += shiftX
+      c.targetX += shiftX
+    }
+    if (externalIO) {
+      externalIO.outputSource.cx += shiftX
+      for (const tgt of externalIO.inputTargets) tgt.cx += shiftX
+    }
+  }
+
+  const insetRight = magnifiedInsets.length > 0 ? insetX + shiftX + insetW + 60 : Math.max(outerContainer.x + outerContainer.w + 100, maxContentRight + shiftX + 140)
+  const totalWidth = Math.max(1120, insetRight)
+  const totalHeight = Math.max(700, y + 88, nextInsetY + 60)
 
   return {
     width: totalWidth,
@@ -478,11 +1012,25 @@ export function computeComposableDiagramLayout(
     modality: spec.modality,
     rootNodes,
     allNodes,
-    residualRails: [],
+    residualRails,
+    residualAddNodes,
+    sidePills,
+    externalIO,
     spineEdges,
     magnifiedInsets,
     callouts,
+    outerContainer,
+    repeatedBlockContainer,
+    structuralContainers: structuralContainers.length > 0 ? structuralContainers : undefined,
   }
+}
+
+function insetKindForNode(node: SemanticNode): MagnifiedInset['kind'] {
+  if (node.kind === 'cross_attention') return 'cross_attention'
+  if (node.kind === 'moe' || node.details?.componentKind === 'moe_router') return 'moe'
+  if (node.kind === 'projector') return 'projector'
+  if (node.kind === 'attention') return 'attention'
+  return 'ffn'
 }
 
 function buildPreviewMatrixForKind(kind: PreviewMatrixKind): FlowAttentionMatrix {

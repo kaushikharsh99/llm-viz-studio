@@ -13,6 +13,7 @@ import {
 } from '../../engine/semantic/flowSimulation'
 import { fmtNum, fmtParams } from '../../shared/model-metadata/types'
 import { CloseIcon, PauseIcon, PlayIcon, ResetIcon, StepBackIcon, StepForwardIcon } from '../../shared/ui/Icons'
+import CustomModelRequestModal from '../diagram/CustomModelRequestModal'
 import { narrateStage, type StageNarration } from '../diagram/scene3dNarration'
 import TourStepVisual from './TourStepVisual'
 import './inference.css'
@@ -287,6 +288,7 @@ export default function InferenceWalkthrough({
   const [focusTick, setFocusTick] = useState(0)
   const [localPrompt, setLocalPrompt] = useState(prompt ?? DEFAULT_FLOW_PROMPT)
   const [localImage, setLocalImage] = useState<ImagePreset>(imagePreset ?? 'native')
+  const [showRequestModal, setShowRequestModal] = useState(false)
 
   useEffect(() => {
     if (prompt != null) setLocalPrompt(prompt)
@@ -470,6 +472,21 @@ export default function InferenceWalkthrough({
           </div>
         </header>
 
+        {spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) && (
+          <div className="inference-autodiscovery-bar" role="note">
+            <span>
+              <strong>Structural Auto-Discovery:</strong> This live explanation is auto-generated from config &amp; SafeTensors rather than custom-authored and may contain minor errors.
+            </span>
+            <button
+              type="button"
+              className="btn-request-custom"
+              onClick={() => setShowRequestModal(true)}
+            >
+              Request Custom Live Explanation
+            </button>
+          </div>
+        )}
+
         {total > 0 && (
           <div className="inference-nav-bar tour-transport" role="region" aria-label="Tour playback">
             <div className="tour-transport-buttons">
@@ -622,6 +639,14 @@ export default function InferenceWalkthrough({
           : 'Open a model from the workspace to take its tour.'}
         <span className="tour-keys">Left / Right to step · Space to play · Esc to close</span>
       </footer>
+
+      <CustomModelRequestModal
+        open={showRequestModal}
+        onClose={() => setShowRequestModal(false)}
+        modelId={spec?.name ?? 'Unknown model'}
+        spec={spec}
+        initialScope="Custom Watch Live Explanation"
+      />
     </dialog>
   )
 }

@@ -586,3 +586,31 @@ def test_batch_b_encoder_only_families_and_mapping():
     assert map_tensor_full("layers.0.mlp.Wi.weight")[:4] == ("text", 0, "mlp_gate_up_fused", "mlp")
     assert map_tensor_full("new.encoder.layer.0.mlp.up_gate_proj.weight")[:4] == ("text", 0, "mlp_gate_up_fused", "mlp")
     assert map_tensor_full("distilbert.transformer.layer.0.ffn.lin1.weight")[:4] == ("text", 0, "mlp", "mlp")
+
+
+def test_phi3_vision_img_processor_fallback_issue_20():
+    phi3v = parse_config(
+        {
+            "model_type": "phi3_v",
+            "architectures": ["Phi3VForCausalLM"],
+            "hidden_size": 3072,
+            "num_hidden_layers": 32,
+            "num_attention_heads": 32,
+            "intermediate_size": 8192,
+            "vocab_size": 32064,
+            "img_processor": {
+                "model_type": "clip_vision_model",
+                "hidden_size": 1024,
+                "num_hidden_layers": 24,
+                "num_attention_heads": 16,
+                "image_size": 336,
+                "patch_size": 14,
+            },
+        },
+        name="microsoft/Phi-3.5-vision-instruct",
+    )
+    assert phi3v.modality == "vlm"
+    assert phi3v.vision is not None
+    assert phi3v.vision.hidden_size == 1024
+    assert phi3v.vision.num_layers == 24
+    assert phi3v.vision.patch_size == 14

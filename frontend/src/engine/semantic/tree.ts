@@ -3231,14 +3231,14 @@ export function buildSemanticTree(
 
   const ir = buildArchitectureIR(spec, { selectedLayer, selectedVisionLayer })
 
-  // 0. Universal Structural SafeTensors Graph
-  if (ir.isStructural && spec.structural) {
-    return buildStructuralSemanticTree(spec)
-  }
-
-  // 0b. Composable Domain-Subfamily Topology IR
+  // 0. Composable Domain-Subfamily Topology IR takes precedence over raw SafeTensors folders
   if (spec.subfamilyGraph) {
     return buildComposableSemanticTree(spec, tensors)
+  }
+
+  // 0b. Universal Structural SafeTensors Graph (unclassified checkpoints fallback)
+  if (ir.isStructural && spec.structural) {
+    return buildStructuralSemanticTree(spec)
   }
 
   // 1. Pure Vision Encoder

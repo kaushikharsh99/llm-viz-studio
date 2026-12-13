@@ -1057,4 +1057,110 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
     const walk = getWalkthroughSteps(sdxlSpec, tree, layout, 3, 0, 0)
     expect(walk.length).toBeGreaterThanOrEqual(15)
   })
+
+  it('prefers composable subfamilyGraph over raw structural containers and enforces Raschka 2D non-overlap + contrast invariants', () => {
+    const mk = (name: string, shape: number[]) => {
+      const numel = shape.reduce((a, b) => a * b, 1)
+      return {
+        name,
+        shape,
+        dtype: 'BF16',
+        numel,
+        bytes: numel * 2,
+        shard: 'transformer/diffusion_pytorch_model.safetensors',
+        layer: null,
+        module: 'unknown',
+        category: 'unknown',
+        expert: null,
+        is_verified_shape: true,
+      }
+    }
+    const zImageSpec = buildStructuralArchSpec(
+      'Tongyi-MAI/Z-Image-Turbo',
+      [
+        mk('text_encoder.model.layers.0.self_attn.q_proj.weight', [2560, 2560]),
+        mk('transformer.layers.0.attention.to_q.weight', [3840, 3840]),
+        mk('vae.decoder.up_blocks.0.resnets.0.conv1.weight', [512, 512, 3, 3]),
+      ],
+      { modelIndex: { _class_name: 'ZImagePipeline' } }
+    )
+    expect(zImageSpec.structural).toBeTruthy()
+    expect(zImageSpec.subfamilyGraph).toBeTruthy()
+
+    // Top-level buildSemanticTree MUST choose subfamilyGraph first, never raw 3-folder containers
+    const tree = buildSemanticTree(zImageSpec, [], 0, 0)
+    expect(tree.id).toBe('model_root')
+    expect(tree.children?.some(c => c.id === 'vae' && c.kind === 'structural_component' && c.label === 'vae')).toBe(false)
+
+    const sdxlSpec = buildStructuralArchSpec(
+      'stabilityai/stable-diffusion-xl-base-1.0',
+      [
+        mk('unet.down_blocks.0.resnets.0.conv1.weight', [320, 320, 3, 3]),
+        mk('vae.decoder.up_blocks.0.resnets.0.conv1.weight', [512, 512, 3, 3]),
+      ],
+      { modelIndex: { _class_name: 'StableDiffusionXLPipeline', unet: ['diffusers', 'UNet2DConditionModel'], vae: ['diffusers', 'AutoencoderKL'] } }
+    )
+    const testSpecs = [
+      zImageSpec,
+      sdxlSpec,
+      parseConfig({ model_type: 'mamba', architectures: ['MambaForCausalLM'], hidden_size: 768, num_hidden_layers: 24, state_size: 16, vocab_size: 50280 }, 'state-spaces/mamba-130m-hf'),
+      parseConfig({ model_type: 'whisper', architectures: ['WhisperForConditionalGeneration'], d_model: 1280, encoder_layers: 32, decoder_layers: 32, num_mel_bins: 128, vocab_size: 51866 }, 'openai/whisper-large-v3'),
+      parseConfig({ model_type: 'graphormer', architectures: ['GraphormerForGraphClassification'], embedding_dim: 768, num_hidden_layers: 12, num_attention_heads: 32 }, 'clefourrier/graphormer-base-pcqm4mv1'),
+      parseConfig({ model_type: 'pi05', hidden_size: 1024, num_hidden_layers: 18, chunk_size: 50, max_action_dim: 32 }, 'physical-intelligence/pi05-base'),
+    ]
+
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    for (const spec of testSpecs) {
+      const ir = buildArchitectureIR(spec, { selectedLayer: 0, selectedVisionLayer: 0 })
+      const semTree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(semTree, spec, state)
+      expect(Boolean(spec.subfamilyGraph)).toBe(true)
+      expect(ir.domainClassification?.subfamilyId).toBeTruthy()
+      expect(layout.outerContainer).toBeTruthy()
+      expect(layout.externalIO).toBeTruthy()
+
+      // 1. Margin callouts sit strictly outside the outer block / side pills
+      const leftWall = Math.min(
+        layout.outerContainer!.x,
+        ...(layout.sidePills ?? []).map(s => s.x)
+      )
+      for (const c of layout.callouts) {
+        expect(c.x).toBeLessThanOrEqual(leftWall)
+      }
+
+      // 2. Residual add circles sit cleanly between rows, never intersecting a root box
+      for (const add of layout.residualAddNodes ?? []) {
+        for (const rn of layout.rootNodes) {
+          const vertOverlap = add.cy > rn.topY + 2 && add.cy < rn.bottomY - 2
+          const horizOverlap = add.cx > rn.leftX && add.cx < rn.rightX
+          expect(vertOverlap && horizOverlap).toBe(false)
+        }
+      }
+
+      // 3. Magnified insets never collide with outerContainer or with each other
+      const insets = layout.magnifiedInsets ?? []
+      for (let i = 0; i < insets.length; i++) {
+        expect(insets[i].x).toBeGreaterThanOrEqual(layout.outerContainer!.x + layout.outerContainer!.w - 2)
+        if (i > 0) {
+          expect(insets[i].y).toBeGreaterThanOrEqual(insets[i - 1].y + insets[i - 1].height)
+        }
+      }
+
+      // 4. SVG keeps unified no-gradient theme and never emits duplicated skip:skip or white text on fusionbox
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).not.toContain('<linearGradient')
+      expect(svg).not.toContain('<radialGradient')
+      expect(svg).not.toContain('skip:skip')
+      expect(svg).not.toMatch(/class="[^"]*\b(?:fusionbox|projectorbox|moepill|pill)\b[^"]*"[^>]*\/>\s*<text[^>]*class="[^"]*\bwhite\b/)
+    }
+  })
 })

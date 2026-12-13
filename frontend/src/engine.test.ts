@@ -1330,4 +1330,49 @@ describe('TypeScript engine validation', () => {
     expect(structWalk[0]?.id).toBe('tour_structural_overview')
     expect(structWalk.some(s => s.id === 'tour_vision_head')).toBe(false)
   })
+
+  it('parses Phi-3.5-Vision img_processor config (#20) and caches inventory distinctly per activeLayer (#15)', async () => {
+    const phi3v = parseConfig({
+      model_type: 'phi3_v',
+      architectures: ['Phi3VForCausalLM'],
+      hidden_size: 3072,
+      num_hidden_layers: 32,
+      num_attention_heads: 32,
+      intermediate_size: 8192,
+      vocab_size: 32064,
+      img_processor: {
+        model_type: 'clip_vision_model',
+        hidden_size: 1024,
+        num_hidden_layers: 24,
+        num_attention_heads: 16,
+        image_size: 336,
+        patch_size: 14,
+      },
+    }, 'microsoft/Phi-3.5-vision-instruct')
+    expect(phi3v.modality).toBe('vlm')
+    expect(phi3v.vision?.hidden_size).toBe(1024)
+    expect(phi3v.vision?.num_layers).toBe(24)
+    expect(phi3v.vision?.patch_size).toBe(14)
+
+    clearApiCache()
+    const treeFetches: string[] = []
+    const origFetch = globalThis.fetch
+    globalThis.fetch = (async (url: any) => {
+      const s = String(url)
+      treeFetches.push(s)
+      if (s.includes('/api/models/') && s.includes('/tree/')) {
+        return { ok: true, status: 200, json: async () => [] }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }) as any
+
+    try {
+      await fetchModelInventory('org/demo-layer-cache', undefined, 0)
+      await fetchModelInventory('org/demo-layer-cache', undefined, 1)
+      expect(treeFetches.filter(u => u.includes('/tree/')).length).toBe(2)
+    } finally {
+      globalThis.fetch = origFetch
+      clearApiCache()
+    }
+  })
 })

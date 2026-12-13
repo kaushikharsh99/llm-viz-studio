@@ -200,15 +200,15 @@ export function computeStructuralDiagramLayout(
   const magnifiedInsets: MagnifiedInset[] = []
   const structuralContainers: NonNullable<DiagramLayout['structuralContainers']> = []
 
-  const cx = 470
+  const cx = 620
   const components = root.children ?? []
-  let y = 130
+  let y = 148
   const maxWidth = 540
   const detailed = state.preset >= 2
   const insetX = cx + maxWidth / 2 + 120
   const insetW = 540
   let prevAnchor: LayoutedNode | null = null
-  let nextInsetY = 140
+  let nextInsetY = 148
 
   for (const comp of components) {
     const isExpanded =
@@ -345,30 +345,33 @@ export function computeStructuralDiagramLayout(
 
   const st = spec.structural!
   const callouts: DiagramLayout['callouts'] = []
+  const calloutLeftX = outerX - 36
   if (rootNodes[0]) {
-    const calloutLines: [string, string][][] = [
-      [[`${st.componentNames.length} `, 'accent'], [`top component${st.componentNames.length === 1 ? '' : 's'}`, '']],
-      [[`${fmtP(st.totalVerifiedParams)} `, 'accent'], ['verified params', '']],
-      [[`${st.tensorCount.toLocaleString()} `, 'accent'], [`SafeTensor${st.tensorCount === 1 ? '' : 's'}`, '']],
-    ]
-    callouts.push(
-      hasInsets
-        ? {
-            x: insetX,
-            y: 36,
-            lines: calloutLines,
-            targetX: outerX + outerW,
-            targetY: 110,
-          }
-        : {
-            x: outerX + outerW + 26,
-            y: 120,
-            lines: calloutLines,
-            targetX: rootNodes[0].rightX,
-            targetY: rootNodes[0].y + 22,
-          }
-    )
+    callouts.push({
+      x: calloutLeftX,
+      y: 140,
+      align: 'end',
+      lines: [
+        [[`${st.componentNames.length} `, 'accent'], [`component${st.componentNames.length === 1 ? '' : 's'}`, '']],
+        [[`${fmtP(st.totalVerifiedParams)} `, 'accent'], ['verified params', '']],
+        [[`${st.tensorCount.toLocaleString()} `, 'accent'], [`SafeTensor${st.tensorCount === 1 ? '' : 's'}`, '']],
+      ],
+      targetX: rootNodes[0].leftX - 4,
+      targetY: rootNodes[0].y + 24,
+    })
   }
+
+  const topNode = rootNodes[0]
+  const botNode = rootNodes[rootNodes.length - 1]
+  const externalIO: DiagramLayout['externalIO'] =
+    topNode && botNode
+      ? {
+          outputLabel: st.pipelineClass || 'Verified SafeTensors Output',
+          outputSource: { cx: topNode.cx, topY: topNode.topY },
+          inputLabel: `Checkpoint Inputs (${st.componentNames.join(' · ') || 'weights'})`,
+          inputTargets: [{ cx: botNode.cx, bottomY: botNode.bottomY }],
+        }
+      : undefined
 
   return {
     width: totalWidth,
@@ -378,6 +381,7 @@ export function computeStructuralDiagramLayout(
     rootNodes,
     allNodes,
     residualRails: [],
+    externalIO,
     spineEdges,
     internalEdges,
     magnifiedInsets,
@@ -385,7 +389,7 @@ export function computeStructuralDiagramLayout(
     structuralContainers,
     outerContainer: {
       x: outerX,
-      y: 94,
+      y: 106,
       w: outerW,
       h: Math.max(180, y - 94),
       label: st.pipelineClass || 'SafeTensors Structural Graph',
