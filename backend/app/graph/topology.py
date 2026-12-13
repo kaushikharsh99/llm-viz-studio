@@ -6,7 +6,19 @@ from .mapping import annotate
 
 DENSE_TYPES = {"llama", "qwen2", "qwen3", "qwen", "mistral", "gemma", "gemma2", "gemma3",
                "phi3", "olmo2", "olmo3", "smollm3", "granite", "lfm2", "glm", "falcon", "starcoder", "gpt2", "gpt_oss"}
-MOE_TYPES = {"deepseek_v3", "deepseek_v2", "qwen3_moe", "qwen3_vl_moe", "qwen4_moe", "qwen4_moe_text", "qwen3_next", "mixtral", "glm4_moe"}
+MOE_TYPES = {
+    "deepseek_v3",
+    "deepseek_v2",
+    "qwen3_moe",
+    "qwen3_vl_moe",
+    "qwen4_moe",
+    "qwen4_moe_text",
+    "qwen3_next",
+    "mixtral",
+    "glm4_moe",
+    "dbrx",
+    "arctic",
+}
 
 def _tref(t) -> TensorRef:
     return TensorRef(name=t.name, shape=t.shape, dtype=t.dtype, numel=t.numel, bytes=t.bytes, shard=t.shard)

@@ -14,18 +14,9 @@ import type {
 } from './types'
 import { annotate } from './mapping'
 import { indexTensors, type TensorIndex } from './tensors'
-import { isLayerMoe, verifySpecAgainstTensors, type ArchSpec } from '../engine/spec'
+import { isLayerMoe, MOE_MODEL_TYPES, verifySpecAgainstTensors, type ArchSpec } from '../engine/spec'
 
-const MOE_TYPES = new Set([
-  'deepseek_v3',
-  'deepseek_v2',
-  'qwen3_moe',
-  'qwen3_next',
-  'mixtral',
-  'glm4_moe',
-  'dbrx',
-  'arctic',
-])
+const MOE_TYPES = MOE_MODEL_TYPES
 
 function tref(t: TensorInfo): TensorRef {
   return {

@@ -23,7 +23,7 @@ QK_NORM_MODEL_TYPES = {
     "qwen4_moe",
     "qwen4_moe_text",
     "qwen3_next",
-    "qwen3_5", "qwen3_5_text", "qwen3_5_moe", "qwen3_5_moe_text",
+    "qwen3_5", "qwen3_5_text", "qwen3_5_moe", "qwen3_5_moe_text", "qwen3.5",
     "qwen3_vl",
     "qwen3_vl_moe",
     "qwen3_vl_text",
