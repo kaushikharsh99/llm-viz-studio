@@ -654,4 +654,84 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
       expect(tour[0].formula.length).toBeGreaterThan(0)
     }
   })
+
+  it('Batch 6: renders all 28 Science/Physics, Robotics, World Models & first 10 P6 Text subfamilies across 2D, 3D Atlas, and Watch Live Explanation', () => {
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    const batch6Cases: Array<[string, Record<string, any>]> = [
+      // P5 Science & Physics (9)
+      ['science_physics.weather_climate_model', { model_type: 'weathernext2', mesh_splits: 6, hidden_size: 512, num_layers: 16 }],
+      ['science_physics.fourier_neural_operator', { model_type: 'fno', modes: 16, hidden_size: 64, num_layers: 4 }],
+      ['science_physics.deep_operator_network', { model_type: 'deeponet', hidden_size: 128, num_layers: 4 }],
+      ['science_physics.graph_neural_operator', { model_type: 'meshgraphnets', hidden_size: 128, num_layers: 15 }],
+      ['science_physics.physics_informed_network', { model_type: 'pinn', hidden_size: 256, num_layers: 6 }],
+      ['science_physics.physics_informed_operator', { model_type: 'pino', hidden_size: 64, num_layers: 4 }],
+      ['science_physics.neural_differential_equation', { model_type: 'neural_ode', hidden_size: 128, num_layers: 4 }],
+      ['science_physics.learned_dynamics_surrogate', { model_type: 'physics_surrogate', hidden_size: 256, num_layers: 8 }],
+      ['science_physics.differentiable_simulator', { model_type: 'difftaichi', hidden_size: 128, num_layers: 4 }],
+      // P5 Robotics & Control (5)
+      ['robotics_control.vla_robotics', { model_type: 'openvla', architectures: ['OpenVLAForActionPrediction'], hidden_size: 4096, num_hidden_layers: 32 }],
+      ['robotics_control.vla_flow_expert', { model_type: 'pi05', architectures: ['Pi05Policy'], hidden_size: 2048, num_hidden_layers: 18, chunk_size: 50 }],
+      ['robotics_control.action_chunking_transformer', { model_type: 'act', architectures: ['ACTPolicy'], hidden_size: 512, num_layers: 7 }],
+      ['robotics_control.diffusion_action_policy', { model_type: 'diffusion_policy', architectures: ['DiffusionPolicy'], hidden_size: 512, n_action_steps: 8 }],
+      ['robotics_control.offline_rl_policy', { model_type: 'decision_transformer', architectures: ['DecisionTransformerModel'], hidden_size: 256, num_hidden_layers: 6 }],
+      // P5 World Models (4)
+      ['world_models.joint_embedding_predictive', { model_type: 'vjepa2', architectures: ['VJEPA2Model'], hidden_size: 1024, predictor_embed_dim: 384, predictor_depth: 12 }],
+      ['world_models.latent_dynamics', { model_type: 'dreamerv3', hidden_size: 512, rssm_deter_size: 4096 }],
+      ['world_models.pixel_autoregressive', { model_type: 'genie3', hidden_size: 2048, num_layers: 24 }],
+      ['world_models.video_diffusion_dynamics', { model_type: 'diamond', hidden_size: 256, num_layers: 4 }],
+      // P6 Text Part 1 (10)
+      ['text.discrete_diffusion_lm', { model_type: 'diffusion_gemma', architectures: ['DiffusionGemmaForCausalLM'], hidden_size: 2048, num_hidden_layers: 24, canvas_length: 512 }],
+      ['text.causal_ternary_bitnet', { model_type: 'bitnet', architectures: ['BitNetForCausalLM'], hidden_size: 2560, num_hidden_layers: 30 }],
+      ['text.causal_differential_attention', { model_type: 'diffllama', architectures: ['DiffLlamaForCausalLM'], hidden_size: 2048, num_hidden_layers: 24 }],
+      ['text.causal_mixture_of_attention', { model_type: 'jetmoe', architectures: ['JetMoeForCausalLM'], hidden_size: 2048, num_hidden_layers: 24 }],
+      ['text.looped_recurrent_depth', { model_type: 'dory', architectures: ['DoryForCausalLM'], hidden_size: 1024, n_recurrent_loops: 8 }],
+      ['text.hierarchical_reasoning', { model_type: 'hrm_text', architectures: ['HrmTextForCausalLM'], hidden_size: 512, H_cycles: 4, L_cycles: 4 }],
+      ['text.encoder_moe_classifier', { model_type: 'openai_privacy_filter', hidden_size: 1024, num_hidden_layers: 12 }],
+      ['text.mlp_and_fourier_token_mixer', { model_type: 'fnet', architectures: ['FNetForMaskedLM'], hidden_size: 768, num_hidden_layers: 12 }],
+      ['text.permutation_lm', { model_type: 'xlnet', architectures: ['XLNetLMHeadModel'], d_model: 768, n_layer: 12 }],
+      ['text.retrieval_augmented_architecture', { model_type: 'rag', architectures: ['RagSequenceForGeneration'], hidden_size: 768, num_hidden_layers: 12 }],
+    ]
+
+    for (const [expectedSubfamily, cfg] of batch6Cases) {
+      const spec = parseConfig(cfg, `test/${expectedSubfamily}`)
+      expect(spec.domainClassification?.subfamilyId).toBe(expectedSubfamily)
+      const tree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, spec, state)
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).toContain('<svg')
+
+      const atlas = buildModelAtlas(spec, {
+        preset: 2,
+        depth: 'compact',
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        grid: null,
+        tokens: [{ text: '<s>', tokenId: 1 }],
+      })
+      expect(atlas.blocks.length).toBeGreaterThan(0)
+      expect(atlas.sections.length).toBeGreaterThan(0)
+      expect(atlas.flows.size).toBeGreaterThan(0)
+
+      const flow = buildFlowTimeline(spec, tree, layout, {
+        prompt: 'Sample test',
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      expect(flow.length).toBeGreaterThan(0)
+
+      const tour = getWalkthroughSteps(spec, tree, layout, 2, 0, 0)
+      expect(tour.length).toBeGreaterThan(0)
+      expect(tour[0].formula.length).toBeGreaterThan(0)
+    }
+  })
 })

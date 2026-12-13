@@ -141,3 +141,20 @@ def test_python_batch5_spatial3d_bio_omics_parity() -> None:
         spec = parse_config(cfg, f"test/{expected_id}")
         assert spec.domain_classification is not None
         assert spec.domain_classification.subfamilyId == expected_id
+
+
+def test_python_batch6_science_robotics_world_p6text_parity() -> None:
+    cases = [
+        ("science_physics.fourier_neural_operator", {"model_type": "fno", "modes": 16}),
+        ("robotics_control.vla_flow_expert", {"model_type": "pi05", "chunk_size": 50}),
+        ("world_models.latent_dynamics", {"model_type": "dreamerv3", "rssm_deter_size": 4096}),
+        ("text.discrete_diffusion_lm", {"model_type": "diffusion_gemma", "canvas_length": 512}),
+        ("text.causal_ternary_bitnet", {"model_type": "bitnet", "hidden_size": 2560}),
+        ("text.causal_differential_attention", {"model_type": "diffllama", "hidden_size": 2048}),
+        ("text.looped_recurrent_depth", {"model_type": "dory", "n_recurrent_loops": 8}),
+        ("text.hierarchical_reasoning", {"model_type": "hrm_text", "H_cycles": 4}),
+    ]
+    for expected_id, cfg in cases:
+        spec = parse_config(cfg, f"test/{expected_id}")
+        assert spec.domain_classification is not None
+        assert spec.domain_classification.subfamilyId == expected_id
