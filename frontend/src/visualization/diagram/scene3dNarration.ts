@@ -53,15 +53,41 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
   const layerChapter = `Layer ${ctx.layer} of ${L}`
   const vLayerChapter = `Vision layer ${ctx.visionLayer} of ${v?.num_layers ?? '?'}`
 
+  if (stage.richMeta) {
+    const matchedLine =
+      spec.structural?.tensorCount && stage.richMeta.tensorPatterns?.length
+        ? [`SafeTensors evidence lookup targets keys matching: ${stage.richMeta.tensorPatterns.slice(0, 4).join(', ')}.`]
+        : []
+    return {
+      chapter: stage.richMeta.chapter,
+      headline: stage.richMeta.headline,
+      body: [...stage.richMeta.body, ...matchedLine],
+      legend: stage.richMeta.legend,
+      analogy: stage.richMeta.analogy,
+    }
+  }
+
   if (spec.modality === 'structural' && spec.structural) {
+    const compName = stage.title.toLowerCase()
+    const roleHint = /vae/.test(compName)
+      ? 'Compresses pixels/audio into compact continuous latents during encoding and upsamples denoised latents back to output space during decoding.'
+      : /unet|transformer|dit/.test(compName)
+        ? 'Iteratively predicts and removes structured noise (or rectified-flow velocity) conditioned on prompt embeddings and timestep t.'
+        : /text_enc|clip|t5/.test(compName)
+          ? 'Encodes prompt text tokens into dense contextual embeddings used as Cross-Attention Keys & Values.'
+          : 'Discovered directly from verified SafeTensors checkpoint headers and grouped by parameter signature.'
     return {
       chapter: spec.structural.pipelineClass || 'Structural Hierarchy',
       headline: stage.title,
       body: [
         stage.subtitle,
-        `Discovered directly from SafeTensors tensor names and verified dimensions (${spec.structural.componentNames.length} top-level component${spec.structural.componentNames.length === 1 ? '' : 's'}).`,
+        roleHint,
+        `Verified across ${spec.structural.componentNames.length} top-level component${spec.structural.componentNames.length === 1 ? '' : 's'} (${n(spec.structural.tensorCount)} SafeTensors total).`,
       ],
-      legend: [],
+      legend: [
+        { role: 'weight', text: 'Blue/Purple parameter tensors sized from verified checkpoint shapes.' },
+        { role: 'act', text: 'Highlighted stream passing tensors to the downstream stage.' },
+      ],
     }
   }
 
@@ -193,6 +219,72 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
         ],
       }
     }
+    case 'mla_latent_proj':
+      return {
+        chapter: layerChapter,
+        headline: 'Compress tokens into low-rank latent KV cache',
+        body: [
+          `Instead of caching full Keys and Values for all ${nh} heads, Multi-Head Latent Attention projects each token into a compact compressed latent vector c_KV (rank ${n(spec.attention?.mla?.kv_lora_rank)}).`,
+          'Only this tiny compressed latent vector is stored in the KV cache during generation, slashing memory bandwidth dramatically.',
+        ],
+        legend: [
+          { role: 'weight', text: 'Blue low-rank down-projection matrices (W_DKV / W_DQ).' },
+          { role: 'act', text: 'Green compact latent KV vectors cached across tokens.' },
+        ],
+        analogy: 'Saving compressed ZIP summaries in your desk drawer instead of storing full posters for every single word.',
+      }
+    case 'mla_up_proj':
+      return {
+        chapter: layerChapter,
+        headline: 'Decompress latent vectors into attention heads',
+        body: [
+          `Up-projection matrices expand compressed latent KV (and latent Q) vectors back into per-head Queries, Keys, and Values across ${nh} attention heads.`,
+          'During decoding, W_UK can be absorbed directly into Q weights so attention runs natively against compressed latents.',
+        ],
+        legend: [
+          { role: 'weight', text: 'Blue per-head up-projection weights expanding latent vectors.' },
+          { role: 'act', text: 'Green reconstructed per-head Q_nope, K_nope, V tensors.' },
+        ],
+      }
+    case 'enc_input':
+      return {
+        chapter: 'Encoder Input',
+        headline: `Embed source sequence into encoder stream (D=${n(spec.encoder_decoder?.encoder_hidden_size ?? H)})`,
+        body: [
+          `Source tokens (or merged vision/time-series patch embeddings) enter the bidirectional encoder stack with width ${n(spec.encoder_decoder?.encoder_hidden_size ?? H)}.`,
+          'Unlike a causal decoder, encoder positions are processed in parallel with full bidirectional visibility.',
+        ],
+        legend: [
+          { role: 'weight', text: 'Blue encoder token/patch embedding projections.' },
+          { role: 'act', text: 'Green encoder residual stream before bidirectional self-attention.' },
+        ],
+      }
+    case 'enc_attention':
+      return {
+        chapter: `Encoder Layer`,
+        headline: 'Bidirectional encoder self-attention',
+        body: [
+          `Every encoder position attends bidirectionally across the entire source sequence across ${n(spec.encoder_decoder?.encoder_heads ?? nh)} heads — no causal mask restricts future tokens.`,
+          'This lets each source position incorporate left and right context simultaneously before writing cross-attention memory H_enc.',
+        ],
+        legend: [
+          { role: 'weight', text: 'Blue encoder Q/K/V projection matrices.' },
+          { role: 'agg', text: 'Amber bidirectional attention matrix.' },
+        ],
+      }
+    case 'enc_ffn':
+      return {
+        chapter: `Encoder Layer`,
+        headline: 'Encoder feed-forward MLP & residual update',
+        body: [
+          `Expands normalized encoder representations to FFN width ${n(spec.encoder_decoder?.encoder_intermediate_size ?? I)} and projects back into the encoder residual stream.`,
+          'Repeating across all encoder layers refines the bidirectional memory H_enc queried later by decoder cross-attention.',
+        ],
+        legend: [
+          { role: 'weight', text: 'Blue encoder FFN expansion & contraction projections.' },
+          { role: 'act', text: 'Green refined encoder memory stream.' },
+        ],
+      }
     case 'attention':
     case 'vision_attention':
       return {

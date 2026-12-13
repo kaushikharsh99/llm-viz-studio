@@ -731,8 +731,11 @@ function parseVisionConfig(
   const outerArch = String((outerCfg.architectures && outerCfg.architectures[0]) || '')
   const famOv = resolveVisionFamilyOverrides({ vmt, outerArch, vcfg, outerCfg, isStandalone })
 
+  const depthsSum = Array.isArray(vcfg.depths)
+    ? vcfg.depths.reduce((acc: number, d: any) => acc + (typeof d === 'number' && d > 0 ? d : 0), 0)
+    : null
   const hidden = getVal<number>(vcfg, 'hidden_size', 'embed_dim', 'd_model', 'dim') ?? famOv.hidden ?? null
-  const layers = getVal<number>(vcfg, 'num_hidden_layers', 'depth', 'num_layers', 'n_layer') ?? famOv.layers ?? null
+  const layers = getVal<number>(vcfg, 'num_hidden_layers', 'depth', 'num_layers', 'n_layer') ?? (depthsSum && depthsSum > 0 ? depthsSum : null) ?? famOv.layers ?? null
   if (hidden === null || layers === null) {
     throw new UnsupportedConfigError(`vision config has no recognizable hidden_size/num_layers (model_type='${vmt}')`)
   }

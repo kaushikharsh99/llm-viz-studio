@@ -19,3 +19,7 @@ export {
   buildComposableWalkthroughSteps,
   computeComposableDiagramLayout,
 } from './composableRenderer'
+export {
+  expandComposableNodeSteps,
+  inferComponentKind,
+} from './componentLibrary'

@@ -313,6 +313,11 @@ def classify_domain_architecture(
 
     if isinstance(model_index, dict):
         cls_name = str(model_index.get("_class_name") or "DiffusionPipeline").lower()
+        comp_classes = {
+            str(v[1]).lower()
+            for v in model_index.values()
+            if isinstance(v, list) and len(v) >= 2 and isinstance(v[1], str)
+        }
         fam = "audio" if any(k in cls_name for k in ("audio", "music")) else (
             "video" if any(k in cls_name for k in ("wan", "ltx", "cogvideo", "hunyuanvideo", "mochi", "svd", "animatediff", "cosmos", "video")) else (
                 "spatial_3d" if any(k in cls_name for k in ("shap", "trellis", "zero123", "3d")) else (
@@ -320,8 +325,22 @@ def classify_domain_architecture(
                 )
             )
         )
-        fallback = next((s for s in subfamilies if s["domainFamily"] == fam and s.get("stages")), None)
-        return finalize(fallback, fam, "manifest", [f"diffusers model_index.json ({cls_name})"], paradigms=["generative.diffusion_score"], force_structural=True)
+        sub_hint = (
+            "vision.diffusion_latent_unet" if fam == "vision" and not any(k in cls_name for k in ("flux", "sd3", "sana", "pixart", "hunyuandit", "lumina", "cogview"))
+            else "vision.diffusion_linear_attention_dit" if "sana" in cls_name
+            else "vision.diffusion_class_dit" if any(k in cls_name for k in ("pixart", "hunyuandit", "lumina", "cogview"))
+            else "vision.diffusion_mmdit_flow_matching" if fam == "vision"
+            else "video.diffusion_unet_temporal" if any(k in cls_name for k in ("svd", "animatediff"))
+            else "video.diffusion_dit_flow_generation" if fam == "video"
+            else "audio.diffusion_spectrogram_latent" if fam == "audio"
+            else ""
+        )
+        matched_comp = next(
+            (s for s in subfamilies if any(dc.lower() in comp_classes for dc in (s.get("diffusersClasses") or []))),
+            None,
+        )
+        fallback = matched_comp or next((s for s in subfamilies if s["id"] == sub_hint), None) or next((s for s in subfamilies if s["domainFamily"] == fam and s.get("stages")), None)
+        return finalize(fallback, (fallback or {}).get("domainFamily", fam), "manifest", [f"diffusers model_index.json ({cls_name})"], paradigms=["generative.diffusion_score"], force_structural=True)
 
     if isinstance(modules_json, list) and modules_json:
         enc_entry = next((s for s in subfamilies if s["id"] == "text.encoder_only_postln"), None)

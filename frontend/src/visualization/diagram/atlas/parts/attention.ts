@@ -88,7 +88,7 @@ export function buildSoftmaxAttention(ctx: LayerCtx, ln1: AtlasBlock, top: numbe
     }
     b.flow(sk('qkv_proj'), 'matmul', pairs)
     if (cfg.qkNorm) b.flow(sk('qk_norm'), 'map', [{ dst: q.id, a: q.id }, { dst: k.id, a: k.id }])
-    if (cfg.rope !== 'none') b.flow(sk('rope'), 'map', [{ dst: q.id, a: q.id }, { dst: k.id, a: k.id }])
+    if (cfg.rope !== 'none' || cfg.mla) b.flow(sk('rope'), 'map', [{ dst: q.id, a: q.id }, { dst: k.id, a: k.id }])
     if (cfg.mla) b.flow(sk('mla_latent_proj'), 'matmul', [{ dst: q.id, a: ln1.id, b: wq.id }])
     if (cfg.mla) b.flow(sk('mla_up_proj'), 'map', [{ dst: k.id, a: k.id }, { dst: v.id, a: v.id }])
 

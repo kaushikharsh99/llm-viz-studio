@@ -173,11 +173,98 @@ export type PreviewMatrixKind =
   | 'head'
   | 'moe'
 
+export type ComponentKind =
+  | 'clip_text_encoder'
+  | 'timestep_schedule'
+  | 'vae_encoder'
+  | 'vae_decoder'
+  | 'unet_down'
+  | 'unet_bottleneck'
+  | 'unet_up'
+  | 'dit_block'
+  | 'conv_pyramid'
+  | 'ssm_scan'
+  | 'linear_rnn'
+  | 'attention_block'
+  | 'cross_attention'
+  | 'moe_router'
+  | 'audio_frontend'
+  | 'rvq_codebook'
+  | 'vocoder_synth'
+  | 'graph_mp'
+  | 'tabular_tree'
+  | 'tabular_attn'
+  | 'world_dynamics'
+  | 'action_policy'
+  | 'spatial_3d'
+  | 'scientific_field'
+  | 'task_head'
+
+export type StepVisualKind =
+  | 'tokens'
+  | 'embed'
+  | 'patchify'
+  | 'norm'
+  | 'qkv'
+  | 'rope'
+  | 'softmax'
+  | 'swiglu'
+  | 'moe'
+  | 'merger'
+  | 'residual'
+  | 'logits'
+  | 'vae_reparam'
+  | 'vae_spatial'
+  | 'unet_skip'
+  | 'denoising_loop'
+  | 'adaln_mod'
+  | 'conv_scan'
+  | 'ssm_scan'
+  | 'waveform_spec'
+  | 'rvq_codebook'
+  | 'graph_mp'
+  | 'tree_ensemble'
+  | 'world_rollout'
+  | 'spatial_3d'
+  | 'layer_stack'
+
+export interface SubStepTemplate {
+  id: string
+  label: string
+  badge: string
+  formula: string
+  shapeExpr?: string
+  summary: string
+  body?: string[]
+  analogy?: string
+  visualKind?: StepVisualKind
+  previewKind?: PreviewMatrixKind
+  tensorPatterns?: string[]
+  layerRange?: [number, number]
+  layerWords?: [string, string]
+}
+
+export interface RichFlowStepMeta {
+  chapter: string
+  headline: string
+  body: string[]
+  legend: Array<{ role: 'io' | 'weight' | 'act' | 'agg' | 'vision' | 'adapter'; text: string }>
+  analogy?: string
+  visualKind?: StepVisualKind
+  componentKind?: ComponentKind
+  layerWords?: [string, string]
+  repeatCount?: number
+  tensorPatterns?: string[]
+  flopsEstimate?: number | null
+}
+
 export interface TopologyStageTemplate {
   id: string
   label: string
   badge: string
   opKind: TopologyStageOpKind
+  componentKind?: ComponentKind
+  visualKind?: StepVisualKind
   column?: 'left' | 'center' | 'right'
   repeatCountKey?: string
   defaultRepeatCount?: number
@@ -186,6 +273,7 @@ export interface TopologyStageTemplate {
   formula: string
   summary: string
   subModules: string[]
+  subSteps?: SubStepTemplate[]
   tensorPatterns?: string[]
   previewKind?: PreviewMatrixKind
   edgesFrom?: string[]
@@ -220,6 +308,8 @@ export interface ConcreteTopologyNode {
   label: string
   badge: string
   opKind: TopologyStageOpKind
+  componentKind?: ComponentKind
+  visualKind?: StepVisualKind
   column: 'left' | 'center' | 'right'
   repeatCount: number
   shapeStr: string
@@ -227,6 +317,7 @@ export interface ConcreteTopologyNode {
   formula: string
   summary: string
   subModules: string[]
+  subSteps?: SubStepTemplate[]
   tensorPatterns: string[]
   previewKind: PreviewMatrixKind
   params: number | null

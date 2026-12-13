@@ -1,5 +1,21 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FlowStage } from '../../engine/semantic/flowSimulation'
+import type { StepVisualKind } from '../../engine/domains/types'
+import {
+  AdaLnModVisual,
+  ConvScanVisual,
+  DenoisingLoopVisual,
+  GraphMessageVisual,
+  RvqCodebookVisual,
+  Spatial3DVisual,
+  SsmScanVisual,
+  TreeEnsembleVisual,
+  UnetSkipVisual,
+  VaeReparamVisual,
+  VaeSpatialVisual,
+  WaveformSpecVisual,
+  WorldRolloutVisual,
+} from './ComponentStepVisuals'
 
 /**
  * Animated schematic of one forward-pass step for the Summary cards view.
@@ -440,6 +456,7 @@ function LayerStackVisual({
   from,
   to,
   word,
+  blocks = ['attention', 'MLP'],
   H,
   tok,
   dwell = 1.5,
@@ -449,6 +466,7 @@ function LayerStackVisual({
   from: number
   to: number
   word: string
+  blocks?: [string, string]
   H: string
   tok: string
   dwell?: number
@@ -492,9 +510,9 @@ function LayerStackVisual({
               {word} {l}
             </text>
             <rect x={160} y={y + 3} width={120} height={rowH - 7} rx={4} fill={active ? C.weightDark : C.weight} opacity={done || active ? 1 : 0.45} />
-            <text x={220} y={y + 15} textAnchor="middle" fontSize={10} fill="#fff" fontWeight={700}>attention</text>
+            <text x={220} y={y + 15} textAnchor="middle" fontSize={10} fill="#fff" fontWeight={700}>{blocks[0]}</text>
             <rect x={290} y={y + 3} width={120} height={rowH - 7} rx={4} fill={active ? C.weightDark : C.weight} opacity={done || active ? 1 : 0.45} />
-            <text x={350} y={y + 15} textAnchor="middle" fontSize={10} fill="#fff" fontWeight={700}>MLP</text>
+            <text x={350} y={y + 15} textAnchor="middle" fontSize={10} fill="#fff" fontWeight={700}>{blocks[1]}</text>
             <line x1={410} y1={y + rowH / 2} x2={446} y2={y + rowH / 2} stroke={active ? C.hot : 'var(--border-strong, #cbd5e1)'} strokeWidth={active ? 2.2 : 1.2} />
             <rect x={450} y={y + 2} width={40} height={rowH - 5} rx={3} fill={resFill} stroke={active ? C.hot : C.actDark} strokeWidth={active ? 2 : 0.8} />
           </g>
@@ -512,6 +530,38 @@ function LayerStackVisual({
   )
 }
 
+function resolveStructuralVisualKind(stage: FlowStage): StepVisualKind | null {
+  if (stage.richMeta?.visualKind) return stage.richMeta.visualKind
+  const text = `${stage.id} ${stage.title}`.toLowerCase()
+  if (/vae|autoencoder/.test(text)) return /reparam|quant|mu|logvar/.test(text) ? 'vae_reparam' : 'vae_spatial'
+  if (/unet|down_block|up_block|skip/.test(text)) return 'unet_skip'
+  if (/denois|timestep|scheduler|sigma/.test(text)) return 'denoising_loop'
+  if (/adaln|modulat/.test(text)) return 'adaln_mod'
+  if (/conv|resnet/.test(text)) return 'conv_scan'
+  if (/ssm|mamba|recur|deltanet|rwkv|xlstm/.test(text)) return 'ssm_scan'
+  if (/mel|stft|vocoder|wave|audio/.test(text)) return 'waveform_spec'
+  if (/rvq|codebook|quantiz/.test(text)) return 'rvq_codebook'
+  if (/graph|gnn|gat|message/.test(text)) return 'graph_mp'
+  if (/tree|xgboost|forest|gbdt/.test(text)) return 'tree_ensemble'
+  if (/world|rollout|action|policy/.test(text)) return 'world_rollout'
+  if (/splat|nerf|voxel|3d/.test(text)) return 'spatial_3d'
+  return null
+}
+
+function layerBlocksForStage(stage: FlowStage): [string, string] {
+  const kind = stage.richMeta?.componentKind
+  if (kind === 'unet_down' || kind === 'unet_up' || kind === 'unet_bottleneck') return ['ResNet', 'CrossAttn']
+  if (kind === 'dit_block') return ['AdaLN', 'DiT Attn']
+  if (kind === 'vae_encoder' || kind === 'vae_decoder' || kind === 'vocoder_synth') return ['Conv / Up', 'ResBlock']
+  if (kind === 'ssm_scan' || kind === 'linear_rnn') return ['Conv1D', 'Recurrent']
+  if (kind === 'conv_pyramid') return ['Conv', 'ResBlock']
+  if (kind === 'rvq_codebook') return ['Lookup', 'Residual']
+  if (kind === 'graph_mp') return ['Message', 'Aggregate']
+  if (kind === 'tabular_tree') return ['Split', 'Leaf Sum']
+  if (kind === 'world_dynamics' || kind === 'action_policy') return ['State', 'Rollout']
+  return ['attention', 'MLP']
+}
+
 export default function TourStepVisual({ stage, tokens: tokenObjs, dims, playing = true, speed = 1 }: VisualProps) {
   const tokens = tokenObjs.map(t => t.text)
   const ids = tokenObjs.map(t => t.tokenId)
@@ -522,14 +572,17 @@ export default function TourStepVisual({ stage, tokens: tokenObjs, dims, playing
   const Tseq = isVision ? 7 : T
   const H = fmt(dims.H)
   const tok = isVision ? 'N' : 'T'
+  const vKind = resolveStructuralVisualKind(stage)
 
-  if (stage.layerRange) {
+  if (stage.layerRange && (vKind == null || vKind === 'layer_stack' || !['denoising_loop', 'vae_spatial', 'unet_skip', 'ssm_scan', 'rvq_codebook', 'graph_mp', 'tree_ensemble', 'world_rollout', 'spatial_3d'].includes(vKind))) {
     const isV = id.startsWith('vision')
+    const word = stage.richMeta?.layerWords?.[0] ?? (isV ? 'Vision layer' : 'Layer')
     return (
       <LayerStackVisual
         from={stage.layerRange[0]}
         to={stage.layerRange[1]}
-        word={isV ? 'Vision layer' : 'Layer'}
+        word={word}
+        blocks={layerBlocksForStage(stage)}
         H={stage.tensorShape.match(/(\d[\d,]*)\]\s*$/)?.[1] ?? H}
         tok={isV ? 'N' : 'T'}
         dwell={stage.dwell ?? 1.5}
@@ -538,10 +591,42 @@ export default function TourStepVisual({ stage, tokens: tokenObjs, dims, playing
       />
     )
   }
-  if (id === 'input_tokens' || id === 'tokenizer') {
+
+  switch (vKind) {
+    case 'vae_reparam':
+      return <VaeReparamVisual shape={stage.tensorShape} isDecode={stage.richMeta?.componentKind === 'vae_decoder'} playing={playing} speed={speed} />
+    case 'vae_spatial':
+      return <VaeSpatialVisual title={stage.title} shape={stage.tensorShape} isUpsample={stage.richMeta?.componentKind === 'vae_decoder' || stage.richMeta?.componentKind === 'vocoder_synth'} playing={playing} speed={speed} />
+    case 'unet_skip':
+      return <UnetSkipVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'denoising_loop':
+      return <DenoisingLoopVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'adaln_mod':
+      return <AdaLnModVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'conv_scan':
+      return <ConvScanVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'ssm_scan':
+      return <SsmScanVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'waveform_spec':
+      return <WaveformSpecVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'rvq_codebook':
+      return <RvqCodebookVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'graph_mp':
+      return <GraphMessageVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'tree_ensemble':
+      return <TreeEnsembleVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'world_rollout':
+      return <WorldRolloutVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    case 'spatial_3d':
+      return <Spatial3DVisual title={stage.title} shape={stage.tensorShape} playing={playing} speed={speed} />
+    default:
+      break
+  }
+
+  if (id === 'input_tokens' || id === 'tokenizer' || vKind === 'tokens') {
     return <TokensVisual tokens={tokens} ids={ids} embed={false} />
   }
-  if (id === 'embed_tokens') {
+  if (id === 'embed_tokens' || vKind === 'embed') {
     return <TokensVisual tokens={tokens} ids={ids} embed />
   }
   if (stage.attentionMatrix || stage.animationKind === 'softmax') {

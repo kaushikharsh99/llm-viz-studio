@@ -1,4 +1,4 @@
-import type { ArchSpec, ParamSource } from '../spec'
+import type { ArchSpec, ParamSource, StructuralModuleNode } from '../spec'
 import type { TensorInfo, TensorRef } from '../../graph/types'
 import type {
   DataflowEdge,
@@ -12,6 +12,7 @@ import type {
 import type { ConcreteTopologyNode, PreviewMatrixKind } from './types'
 import type { FlowAttentionMatrix, FlowStage, FlowStageRole } from '../semantic/flowSimulation'
 import type { WalkthroughStep } from '../semantic/walkthroughSteps'
+import { expandComposableNodeSteps, inferComponentKind } from './componentLibrary'
 
 function toTensorRef(t: TensorInfo): TensorRef {
   return {
@@ -542,6 +543,24 @@ function roleForOp(opKind: ConcreteTopologyNode['opKind']): FlowStageRole {
   }
 }
 
+export function collectStructuralTensors(spec: ArchSpec, explicitTensors: TensorInfo[] = []): TensorRef[] {
+  if (explicitTensors.length > 0) return explicitTensors.map(toTensorRef)
+  if (!spec.structural?.root) return []
+  const out: TensorRef[] = []
+  const seen = new Set<string>()
+  const walk = (n: StructuralModuleNode) => {
+    for (const t of n.tensors ?? []) {
+      if (!seen.has(t.name)) {
+        seen.add(t.name)
+        out.push(t)
+      }
+    }
+    for (const c of n.children ?? []) walk(c)
+  }
+  walk(spec.structural.root)
+  return out
+}
+
 export function buildComposableFlowTimeline(spec: ArchSpec, preset: DetailPreset = 3): FlowStage[] {
   const ir = spec.subfamilyGraph!
   const stages: FlowStage[] = []
@@ -550,116 +569,142 @@ export function buildComposableFlowTimeline(spec: ArchSpec, preset: DetailPreset
     const node = ir.nodes[i]
     const prevEdges = ir.edges.filter(e => e.to === node.id).map(e => e.from)
     const nextEdges = ir.edges.filter(e => e.from === node.id).map(e => e.to)
-    const animKind: FlowStage['animationKind'] =
-      node.opKind === 'io'
-        ? 'tokens'
-        : node.opKind === 'embed'
-          ? 'embed'
-          : node.opKind === 'conv'
-            ? 'patchify'
-            : node.opKind === 'attention' || node.opKind === 'cross_attention'
-              ? 'softmax'
-              : node.opKind === 'moe'
-                ? 'moe'
-                : node.opKind === 'projector'
-                  ? 'merger'
-                  : node.opKind === 'head'
-                    ? 'logits'
-                    : 'swiglu'
+    const fallbackPrev = prevEdges.length ? prevEdges : (i > 0 ? [ir.nodes[i - 1].id] : [])
+    const fallbackNext = nextEdges.length ? nextEdges : (i < ir.nodes.length - 1 ? [ir.nodes[i + 1].id] : [])
+    const expanded = expandComposableNodeSteps(node, ir, spec, { prevIds: fallbackPrev, nextIds: fallbackNext }, i, ir.nodes.length)
 
-    stages.push({
-      id: `flow_${node.id}`,
-      title: node.label,
-      subtitle: `${node.badge} · ${node.summary}`,
-      formula: node.formula,
-      role: roleForOp(node.opKind),
-      animationKind: animKind,
-      targetNodeIds: [node.id],
-      edgeFlowFromIds: prevEdges,
-      edgeFlowToIds: nextEdges,
-      tensorShape: node.shapeStr,
-      attentionMatrix:
-        node.opKind === 'attention' || node.opKind === 'cross_attention' || node.opKind === 'graph_mp'
-          ? buildPreviewMatrixForKind(node.previewKind)
-          : undefined,
-      minPreset: 1,
-      dwell: node.repeatCount > 1 ? Math.min(4, 1 + node.repeatCount * 0.12) : 1.2,
-      layerRange: node.repeatCount > 1 ? [0, node.repeatCount - 1] : undefined,
-    })
-
-    if (preset >= 2 && node.subModules.length > 0) {
-      node.subModules.forEach((mod, mIdx) => {
-        stages.push({
-          id: `flow_${node.id}_mod_${mIdx}`,
-          title: `${node.label}: ${mod}`,
-          subtitle: `Module step ${mIdx + 1}/${node.subModules.length} inside ${node.badge}`,
-          formula: node.formula,
-          role: 'weights',
-          animationKind: animKind,
-          targetNodeIds: [`${node.id}__mod_${mIdx}`, node.id],
-          edgeFlowFromIds: mIdx === 0 ? prevEdges : [`${node.id}__mod_${mIdx - 1}`],
-          edgeFlowToIds: nextEdges,
-          tensorShape: node.shapeStr,
-          minPreset: 2,
-          dwell: 0.9,
-        })
+    if (preset === 1) {
+      const first = expanded[0]
+      const kind = inferComponentKind(node, ir)
+      stages.push({
+        id: `flow_${node.id}`,
+        title: node.label,
+        subtitle: `${node.badge} · ${node.summary}`,
+        formula: node.formula,
+        role: roleForOp(node.opKind),
+        animationKind: first?.animationKind ?? 'norm',
+        targetNodeIds: [node.id],
+        edgeFlowFromIds: fallbackPrev,
+        edgeFlowToIds: fallbackNext,
+        tensorShape: node.shapeStr,
+        attentionMatrix:
+          node.opKind === 'attention' || node.opKind === 'cross_attention' || node.opKind === 'graph_mp'
+            ? buildPreviewMatrixForKind(node.previewKind)
+            : undefined,
+        minPreset: 1,
+        dwell: node.repeatCount > 1 ? Math.min(4, 1 + node.repeatCount * 0.12) : 1.3,
+        layerRange: node.repeatCount > 1 ? [0, node.repeatCount - 1] : undefined,
+        richMeta: {
+          chapter: `${ir.domainLabel} · Stage ${i + 1}/${ir.nodes.length}`,
+          headline: node.label,
+          body: [node.summary, first?.richMeta.body[1] ?? `Tensor shape ${node.shapeStr} feeding downstream stages.`],
+          legend: first?.richMeta.legend ?? [{ role: 'weight', text: `${node.badge} weights and parameters.` }],
+          analogy: first?.richMeta.analogy,
+          visualKind: first?.richMeta.visualKind,
+          componentKind: kind,
+          repeatCount: node.repeatCount,
+          tensorPatterns: node.tensorPatterns,
+          flopsEstimate: first?.richMeta.flopsEstimate ?? null,
+        },
       })
+      continue
+    }
+
+    expanded.forEach((step, sIdx) => {
+      const targetModId = sIdx < node.subModules.length ? `${node.id}__mod_${sIdx}` : null
+      const prevStepId = sIdx === 0 ? fallbackPrev : [expanded[sIdx - 1].id]
+      const nextStepId = sIdx === expanded.length - 1 ? fallbackNext : [expanded[sIdx + 1].id]
+      stages.push({
+        id: step.id,
+        title: step.title,
+        subtitle: step.subtitle,
+        formula: step.formula,
+        role: step.role,
+        animationKind: step.animationKind,
+        targetNodeIds: targetModId ? [node.id, targetModId] : [node.id],
+        edgeFlowFromIds: prevStepId,
+        edgeFlowToIds: nextStepId,
+        tensorShape: step.tensorShape,
+        attentionMatrix:
+          step.animationKind === 'softmax'
+            ? buildPreviewMatrixForKind(step.previewKind ?? node.previewKind)
+            : undefined,
+        minPreset: 2,
+        dwell: step.dwell,
+        layerRange: step.layerRange,
+        richMeta: step.richMeta,
+      })
+    })
+  }
+
+  return stages
+}
+
+export function buildComposableWalkthroughSteps(spec: ArchSpec, explicitTensors: TensorInfo[] = []): WalkthroughStep[] {
+  const ir = spec.subfamilyGraph!
+  const tensors = collectStructuralTensors(spec, explicitTensors)
+  const steps: WalkthroughStep[] = []
+  let prevShape = ir.inputLabel
+
+  for (let i = 0; i < ir.nodes.length; i++) {
+    const node = ir.nodes[i]
+    const prevEdges = ir.edges.filter(e => e.to === node.id).map(e => e.from)
+    const nextEdges = ir.edges.filter(e => e.from === node.id).map(e => e.to)
+    const expanded = expandComposableNodeSteps(node, ir, spec, { prevIds: prevEdges, nextIds: nextEdges }, i, ir.nodes.length)
+
+    for (const step of expanded) {
+      const pats = step.richMeta.tensorPatterns ?? node.tensorPatterns
+      const matched = pats.length
+        ? tensors.filter(t => pats.some(pat => {
+            try { return new RegExp(pat, 'i').test(t.name) } catch { return t.name.toLowerCase().includes(pat.toLowerCase()) }
+          }))
+        : []
+      const matrix = buildPreviewMatrixForKind(step.previewKind ?? node.previewKind)
+      steps.push({
+        id: step.id,
+        phase: step.richMeta.chapter,
+        title: step.title,
+        nodeId: node.id,
+        component:
+          node.opKind === 'io'
+            ? 'io'
+            : node.opKind === 'conv' || node.opKind === 'renderer'
+              ? 'vision'
+              : node.opKind === 'projector'
+                ? 'projector'
+                : node.opKind === 'head'
+                  ? 'head'
+                  : 'text',
+        summary: step.richMeta.body.join(' '),
+        formula: step.formula,
+        inputShape: prevShape,
+        outputShape: step.tensorShape,
+        pills: [
+          { label: node.badge, role: 'dim' },
+          { label: ir.subfamilyId, role: 'aggregate' },
+          ...node.subModules.slice(0, 2).map(m => ({ label: m, role: 'weights' as const })),
+        ],
+        tensors: matched.slice(0, 8).map(t => ({
+          name: t.name,
+          shape: t.shape,
+          dtype: t.dtype,
+          numel: t.numel,
+          verified: Boolean(t.shape),
+        })),
+        flopsPerToken: step.richMeta.flopsEstimate ?? null,
+        kvCacheBytesPerToken: null,
+        maskMode: node.opKind === 'attention' ? 'bidirectional' : undefined,
+        previewMatrix: {
+          name: `${step.title} Slice`,
+          values: matrix.weights,
+          rowLabels: matrix.rowLabels,
+          columnLabels: matrix.colLabels,
+          formula: step.formula,
+        },
+      })
+      prevShape = step.tensorShape
     }
   }
 
-  return stages.filter(s => s.minPreset <= preset)
-}
-
-export function buildComposableWalkthroughSteps(spec: ArchSpec, tensors: TensorInfo[] = []): WalkthroughStep[] {
-  const ir = spec.subfamilyGraph!
-  return ir.nodes.map((node, idx) => {
-    const matched = node.tensorPatterns.length
-      ? tensors.filter(t => node.tensorPatterns.some(pat => new RegExp(pat, 'i').test(t.name)))
-      : []
-    const prevNode = idx > 0 ? ir.nodes[idx - 1] : null
-
-    const matrix = buildPreviewMatrixForKind(node.previewKind)
-    return {
-      id: `tour_${node.id}`,
-      phase: `${ir.domainLabel} · Stage ${idx + 1}/${ir.nodes.length}`,
-      title: node.label,
-      nodeId: node.id,
-      component:
-        node.opKind === 'io'
-          ? 'io'
-          : node.opKind === 'conv' || node.opKind === 'renderer'
-            ? 'vision'
-            : node.opKind === 'projector'
-              ? 'projector'
-              : node.opKind === 'head'
-                ? 'head'
-                : 'text',
-      summary: node.summary,
-      formula: node.formula,
-      inputShape: prevNode ? prevNode.shapeStr : ir.inputLabel,
-      outputShape: node.shapeStr,
-      pills: [
-        { label: node.badge, role: 'dim' },
-        { label: ir.subfamilyId, role: 'aggregate' },
-        ...node.subModules.slice(0, 2).map(m => ({ label: m, role: 'weights' as const })),
-      ],
-      tensors: matched.slice(0, 8).map(t => ({
-        name: t.name,
-        shape: t.shape,
-        dtype: t.dtype,
-        numel: t.numel,
-        verified: Boolean(t.shape),
-      })),
-      flopsPerToken: null,
-      kvCacheBytesPerToken: null,
-      maskMode: node.opKind === 'attention' ? 'bidirectional' : undefined,
-      previewMatrix: {
-        name: `${node.label} Representation Slice`,
-        values: matrix.weights,
-        rowLabels: matrix.rowLabels,
-        columnLabels: matrix.colLabels,
-        formula: node.formula,
-      },
-    }
-  })
+  return steps
 }

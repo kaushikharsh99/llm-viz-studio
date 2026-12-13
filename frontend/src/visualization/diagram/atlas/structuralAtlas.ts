@@ -4,6 +4,7 @@
  */
 import * as THREE from 'three'
 import type { ArchSpec, StructuralModuleNode } from '../../../engine/spec'
+import { expandComposableNodeSteps } from '../../../engine/domains/componentLibrary'
 import {
   AtlasBuilder,
   GAP_X,
@@ -135,6 +136,7 @@ export function buildStructuralAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
         dimX: 'out / features',
         dimY: 'in / stage',
         stream: 'text',
+        tokenAxis: 'x',
         meta: isRep ? `${mod.repeatCount} × repeated block` : mod.opKind,
         label: mod.name,
       })
@@ -198,6 +200,43 @@ export function buildStructuralAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
 
     y -= GAP_X
   })
+
+  // Also wire expanded subfamily stages into structural SafeTensors blocks so Watch Live Explanation
+  // highlights matching verified blocks and shoots live animated particle threads across them
+  if (spec.subfamilyGraph && b.blocks.length > 0) {
+    const ir = spec.subfamilyGraph
+    let prevMatch: AtlasBlock = b.blocks[0]
+    for (let nIdx = 0; nIdx < ir.nodes.length; nIdx++) {
+      const node = ir.nodes[nIdx]
+      const pats = node.tensorPatterns
+      const matchingBlocks = pats.length
+        ? b.blocks.filter(blk => !blk.ghost && pats.some(pat => {
+            try { return new RegExp(pat, 'i').test(`${blk.id} ${blk.name} ${blk.desc}`) } catch { return false }
+          }))
+        : []
+      const primary = matchingBlocks[0] ?? prevMatch
+      const expanded = expandComposableNodeSteps(node, ir, spec, { prevIds: [], nextIds: [] }, nIdx, ir.nodes.length)
+      for (const step of expanded) {
+        const sPats = step.richMeta.tensorPatterns ?? pats
+        const subHits = sPats.length
+          ? b.blocks.filter(blk => !blk.ghost && sPats.some(pat => {
+              try { return new RegExp(pat, 'i').test(`${blk.id} ${blk.name} ${blk.desc}`) } catch { return false }
+            }))
+          : []
+        const dst = subHits[0] ?? primary
+        const kind = step.layerRange
+          ? 'cascade'
+          : step.animationKind === 'softmax'
+            ? 'attn'
+            : step.animationKind === 'residual'
+              ? 'add'
+              : 'matmul'
+        const focus = Array.from(new Set([dst.id, ...subHits.slice(0, 3).map(x => x.id)]))
+        b.flow(step.id, kind, [{ dst: dst.id, a: prevMatch.id, b: dst.id }], focus)
+      }
+      prevMatch = primary
+    }
+  }
 
   // Apply depth spread & stage membership cleanly
   for (const [stage, f] of b.flows) {

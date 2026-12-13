@@ -14,6 +14,10 @@ export default defineConfig({
           if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/') || id.includes('\\node_modules\\react\\') || id.includes('\\node_modules\\react-dom\\')) {
             return 'vendor-react'
           }
+          if (id.includes('/engine/domains/subfamilies/') || id.includes('\\engine\\domains\\subfamilies\\')) {
+            const fname = id.split(/[\\/]/).pop() ?? ''
+            return fname < 's' ? 'engine-domains-subfamilies-a' : 'engine-domains-subfamilies-b'
+          }
           if (id.includes('/engine/domains/') || id.includes('\\engine\\domains\\')) {
             return 'engine-domains'
           }

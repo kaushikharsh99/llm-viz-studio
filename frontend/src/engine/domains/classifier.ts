@@ -259,28 +259,45 @@ export interface DomainClassifierInput {
 
 function classifyDiffusersClass(pipelineClass: string): {
   family: DomainFamilyId
+  subfamilyId: string
   paradigms: GenerativeParadigmId[]
 } {
   const low = pipelineClass.toLowerCase()
-  if (/audio|music|audioldm|stableaudio/.test(low)) {
-    return { family: 'audio', paradigms: ['generative.diffusion_score'] }
+  if (/stableaudiopipeline|acestep/.test(low)) {
+    return { family: 'audio', subfamilyId: 'audio.flow_diffusion_tts', paradigms: ['generative.flow_matching'] }
   }
-  if (/wan|ltx|cogvideo|hunyuanvideo|mochi|svd|stablevideodiffusion|animatediff|cosmos|allegro|latte|video/.test(low)) {
+  if (/audio|music|audioldm/.test(low)) {
+    return { family: 'audio', subfamilyId: 'audio.diffusion_spectrogram_latent', paradigms: ['generative.diffusion_score'] }
+  }
+  if (/svd|stablevideodiffusion|animatediff|i2vgen/.test(low)) {
+    return { family: 'video', subfamilyId: 'video.diffusion_unet_temporal', paradigms: ['generative.diffusion_score'] }
+  }
+  if (/wan|ltx|cogvideo|hunyuanvideo|mochi|cosmos|allegro|latte|video/.test(low)) {
     return {
       family: 'video',
+      subfamilyId: 'video.diffusion_dit_flow_generation',
       paradigms: /wan|ltx|flux|sd3|mochi|cogvideo|hunyuan/.test(low) ? ['generative.flow_matching'] : ['generative.diffusion_score'],
     }
   }
   if (/shap|point|trellis|zero123|3d/.test(low)) {
-    return { family: 'spatial_3d', paradigms: ['generative.diffusion_score'] }
+    return { family: 'spatial_3d', subfamilyId: 'spatial_3d.3d_latent_diffusion', paradigms: ['generative.diffusion_score'] }
   }
   if (/proteina|rfdiffusion|protein/.test(low)) {
-    return { family: 'bio_omics', paradigms: ['generative.diffusion_score'] }
+    return { family: 'bio_omics', subfamilyId: 'bio_omics.protein_structure_diffusion', paradigms: ['generative.diffusion_score'] }
   }
-  const isFlow = /flux|sd3|stable_?diffusion_?3|auraflow|sana|lumina|chroma|qwenimage|zimage|omnigen|hidream/.test(low)
+  if (/sana/.test(low)) {
+    return { family: 'vision', subfamilyId: 'vision.diffusion_linear_attention_dit', paradigms: ['generative.flow_matching'] }
+  }
+  if (/pixart|hunyuandit|lumina|cogview/.test(low)) {
+    return { family: 'vision', subfamilyId: 'vision.diffusion_class_dit', paradigms: ['generative.flow_matching'] }
+  }
+  if (/flux|sd3|stable_?diffusion_?3|auraflow|chroma|qwenimage|zimage|omnigen|hidream/.test(low)) {
+    return { family: 'vision', subfamilyId: 'vision.diffusion_mmdit_flow_matching', paradigms: ['generative.flow_matching'] }
+  }
   return {
     family: 'vision',
-    paradigms: [isFlow ? 'generative.flow_matching' : 'generative.diffusion_score'],
+    subfamilyId: 'vision.diffusion_latent_unet',
+    paradigms: ['generative.diffusion_score'],
   }
 }
 
@@ -430,10 +447,22 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
   if (input.modelIndex && typeof input.modelIndex === 'object') {
     const clsName = String(input.modelIndex._class_name ?? 'DiffusionPipeline')
     const diff = classifyDiffusersClass(clsName)
-    const fallback = CATALOG.subfamilies.find(s => s.domainFamily === diff.family && s.stages?.length) ?? null
+    const componentClasses = Object.values(input.modelIndex)
+      .filter((v): v is [unknown, unknown] => Array.isArray(v) && v.length >= 2 && typeof v[1] === 'string')
+      .map(v => String(v[1]).toLowerCase())
+    const byCompClass = componentClasses.length
+      ? CATALOG.subfamilies.find(s =>
+          (s.diffusersClasses ?? []).some(dc => componentClasses.includes(dc.toLowerCase()))
+        ) ?? null
+      : null
+    const exactEntry =
+      byCompClass ??
+      CATALOG.subfamilies.find(s => s.id === diff.subfamilyId) ??
+      CATALOG.subfamilies.find(s => s.domainFamily === diff.family && s.stages?.length) ??
+      null
     return buildResult({
-      entry: fallback,
-      family: diff.family,
+      entry: exactEntry,
+      family: exactEntry?.domainFamily ?? diff.family,
       confidence: 'manifest',
       evidence: [`diffusers model_index.json (_class_name=${clsName})`],
       paradigms: diff.paradigms,
@@ -667,6 +696,8 @@ export function buildSubfamilyEngineIR(opts: {
       label: st.label,
       badge: repeatCount > 1 ? `${repeatCount}x ${st.badge}` : st.badge,
       opKind: st.opKind,
+      componentKind: st.componentKind,
+      visualKind: st.visualKind,
       column: st.column ?? 'center',
       repeatCount,
       shapeStr: interpolateStageString(st.shapeExpr, opts.cfg),
@@ -674,6 +705,7 @@ export function buildSubfamilyEngineIR(opts: {
       formula: st.formula,
       summary: st.summary,
       subModules: st.subModules,
+      subSteps: st.subSteps,
       tensorPatterns: st.tensorPatterns ?? [],
       previewKind: st.previewKind ?? 'embed',
       params: verifiedParams,

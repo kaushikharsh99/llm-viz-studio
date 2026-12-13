@@ -17,6 +17,9 @@ import { renderSemanticDiagram } from './engine/semantic/render'
 import { buildModelAtlas } from './visualization/diagram/atlas/buildAtlas'
 import { buildFlowTimeline } from './engine/semantic/flowSimulation'
 import { getWalkthroughSteps } from './engine/semantic/walkthroughSteps'
+import { narrateStage } from './visualization/diagram/scene3dNarration'
+import { buildStructuralArchSpec } from './engine/structural/structuralGraph'
+import { buildStructuralSemanticTree, computeStructuralDiagramLayout } from './engine/structural/structuralSemantic'
 import type { DomainFamilyId } from './engine/domains/types'
 import type { WorkspaceState } from './engine/semantic/types'
 
@@ -990,5 +993,68 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
         expect(stageIds.size).toBe(entry.stages?.length)
       }
     }
+  })
+
+  it('Detailed Engine & Reusable VAE/Diffusion Components: SDXL structural + P2 diffusion expand into 11-18 animated steps', () => {
+    const mk = (name: string, shape: number[]) => {
+      const numel = shape.reduce((a, b) => a * b, 1)
+      return {
+        name,
+        shape,
+        dtype: 'F16',
+        numel,
+        bytes: numel * 2,
+        shard: 'model.safetensors',
+        layer: null,
+        module: 'unknown',
+        category: 'unknown',
+        expert: null,
+        is_verified_shape: true,
+      }
+    }
+    const sdxlTensors = [
+      mk('text_encoder.text_model.encoder.layers.0.self_attn.q_proj.weight', [768, 768]),
+      mk('unet.conv_in.weight', [320, 4, 3, 3]),
+      mk('unet.down_blocks.0.resnets.0.conv1.weight', [320, 320, 3, 3]),
+      mk('unet.mid_block.attentions.0.transformer_blocks.0.attn2.to_q.weight', [1280, 1280]),
+      mk('unet.up_blocks.0.resnets.0.conv1.weight', [1280, 2560, 3, 3]),
+      mk('vae.post_quant_conv.weight', [4, 4, 1, 1]),
+      mk('vae.decoder.up_blocks.0.resnets.0.conv1.weight', [512, 512, 3, 3]),
+    ]
+    const sdxlSpec = buildStructuralArchSpec('stabilityai/stable-diffusion-xl-base-1.0', sdxlTensors, {
+      modelIndex: { _class_name: 'StableDiffusionXLPipeline', unet: ['diffusers', 'UNet2DConditionModel'], vae: ['diffusers', 'AutoencoderKL'] },
+    })
+    expect(sdxlSpec.domainClassification?.subfamilyId).toBe('vision.diffusion_latent_unet')
+    const tree = buildStructuralSemanticTree(sdxlSpec)
+    const layout = computeStructuralDiagramLayout(tree, sdxlSpec, {
+      preset: 3,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    })
+    const atlas = buildModelAtlas(sdxlSpec, {
+      preset: 3,
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      tokens: [{ text: 'sunset', tokenId: 1 }],
+      grid: null,
+    })
+    const timeline = buildFlowTimeline(sdxlSpec, tree, layout, {
+      prompt: 'sunset over mountains',
+      preset: 3,
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+    })
+    expect(timeline.length).toBeGreaterThanOrEqual(15)
+    for (const stage of timeline) {
+      expect(atlas.flows.has(stage.id)).toBe(true)
+      const narr = narrateStage(stage, { spec: sdxlSpec, tokens: ['sunset'], grid: null, layer: 0, visionLayer: 0 })
+      expect(narr.body.length).toBeGreaterThanOrEqual(2)
+      expect(narr.legend.length).toBeGreaterThanOrEqual(1)
+    }
+    const walk = getWalkthroughSteps(sdxlSpec, tree, layout, 3, 0, 0)
+    expect(walk.length).toBeGreaterThanOrEqual(15)
   })
 })

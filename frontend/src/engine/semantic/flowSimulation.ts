@@ -3,6 +3,7 @@ import { tableAt, deltaAt, usesRope } from '../spec'
 import { isLayerMoe, type ArchSpec, type VisionSpec, type ProjectorSpec } from '../spec'
 import { buildArchitectureIR } from '../ir/architectureIR'
 import { buildComposableFlowTimeline } from '../domains/composableRenderer'
+import type { RichFlowStepMeta } from '../domains/types'
 import type { DetailPreset, DiagramLayout, SemanticNode } from './types'
 
 export type FlowTokenRole = 'text' | 'vision_patch' | 'cls' | 'register' | 'special'
@@ -105,6 +106,8 @@ export interface FlowStage {
   dwell?: number
   /** For layer-stack steps: the layer indices this step walks through, in order. */
   layerRange?: [number, number]
+  /** Rich component metadata (narration, legend, analogy, specialized visualKind, SafeTensors patterns). */
+  richMeta?: RichFlowStepMeta
 }
 
 type RawFlowStage = Omit<FlowStage, 'animationKind'>
@@ -1965,6 +1968,9 @@ export function buildFlowTimeline(
   let allStages: RawFlowStage[] = []
 
   if (ir.isStructural && spec.structural) {
+    if (preset === 3 && spec.subfamilyGraph) {
+      return buildComposableFlowTimeline(spec, preset)
+    }
     const comps = spec.structural.root.children.length > 0 ? spec.structural.root.children : [spec.structural.root]
     allStages = comps.map((comp, idx) => ({
       id: `struct_comp_${idx}`,

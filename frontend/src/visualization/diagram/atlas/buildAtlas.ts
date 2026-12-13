@@ -144,6 +144,17 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
     const eout = buildEncoderMemoryOutput(stEnc, spec, Te, encStack.bottom - 1, encStack.residOut)
     b.section('enc_output', 'Encoder memory', `K_enc, V_enc -> cross-attention`, b.blocks.slice(eoutStart).map(x => x.id), '#0f766e')
     encOut = eout.out
+    // Bind seq2seq encoder flow stages ('enc_input', 'enc_attention', 'enc_ffn') directly to the encoder tower blocks
+    if (b.flows.has('enc_embed_tokens')) {
+      const f = b.flows.get('enc_embed_tokens')!
+      b.flow('enc_input', f.kind, f.pairs, f.focus)
+    } else {
+      b.flow('enc_input', 'lookup', [{ dst: ein.res0.id, a: ein.res0.id }], [ein.res0.id])
+    }
+    const encAttnBlocks = b.blocks.slice(einStart, eoutStart).filter(x => x.id.startsWith('eL') && (x.id.includes('_scores') || x.id.includes('_softmax') || x.id.includes('_q')))
+    const encFfnBlocks = b.blocks.slice(einStart, eoutStart).filter(x => x.id.startsWith('eL') && (x.id.includes('_fc') || x.id.includes('_gate') || x.id.includes('_up') || x.id.includes('_res2')))
+    b.flow('enc_attention', 'attn', [{ dst: (encAttnBlocks[0] ?? encStack.residOut).id, a: ein.res0.id }], encAttnBlocks.length ? encAttnBlocks.map(x => x.id) : [ein.res0.id, encStack.residOut.id])
+    b.flow('enc_ffn', 'matmul', [{ dst: eout.out.id, a: (encFfnBlocks[0] ?? encStack.residOut).id }], encFfnBlocks.length ? [...encFfnBlocks.map(x => x.id), eout.out.id] : [encStack.residOut.id, eout.out.id])
     if (hasVision && startEncBlock > 0) {
       const prevMaxX = blocksMaxX(b, 0, startEncBlock)
       const curMinX = blocksMinX(b, startEncBlock, b.blocks.length)

@@ -334,7 +334,8 @@ export default function InferenceWalkthrough({
     if (!spec) return map
     const steps = getWalkthroughSteps(spec, tree, layout, preset, selectedLayer, selectedVisionLayer)
     for (const st of steps) {
-      const i = st.nodeId ? findFlowStageIndexForNode(timeline, st.nodeId) : -1
+      const exactIdx = timeline.findIndex(s => s.id === st.id)
+      const i = exactIdx >= 0 ? exactIdx : st.nodeId ? findFlowStageIndexForNode(timeline, st.nodeId) : -1
       if (i >= 0 && !map.has(i)) map.set(i, st)
     }
     return map

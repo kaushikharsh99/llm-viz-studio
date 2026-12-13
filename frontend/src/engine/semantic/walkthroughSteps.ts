@@ -354,6 +354,9 @@ export function getWalkthroughSteps(
       kvCacheBytesPerToken: 0,
       previewMatrix: buildPreviewMatrix('embed', 'bidirectional', spec),
     })
+    if (spec.subfamilyGraph) {
+      steps.push(...buildComposableWalkthroughSteps(spec))
+    }
     return steps
   }
 

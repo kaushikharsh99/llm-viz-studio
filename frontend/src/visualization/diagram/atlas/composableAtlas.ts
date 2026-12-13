@@ -1,14 +1,20 @@
 import * as THREE from 'three'
 import type { ArchSpec } from '../../../engine/spec'
 import type { ConcreteTopologyNode } from '../../../engine/domains/types'
+import { expandComposableNodeSteps } from '../../../engine/domains/componentLibrary'
+import type { FlowStage } from '../../../engine/semantic/flowSimulation'
 import {
   AtlasBuilder,
   GAP_Y,
+  MASK,
+  seqLen,
   type AtlasBlock,
   type AtlasLayout,
   type AtlasOptions,
   type AtlasRole,
   type AtlasSection,
+  type FlowKind,
+  type FlowPair,
 } from './core'
 
 function roleForNode(opKind: ConcreteTopologyNode['opKind']): AtlasRole {
@@ -36,19 +42,41 @@ function roleForNode(opKind: ConcreteTopologyNode['opKind']): AtlasRole {
   }
 }
 
-function dimsForNode(node: ConcreteTopologyNode, spec: ArchSpec): { w: number; h: number; d: number; cells: [number, number, number] } {
+function dimsForNode(
+  node: ConcreteTopologyNode,
+  spec: ArchSpec,
+  seqCols: number
+): { w: number; h: number; d: number; cells: [number, number, number] } {
   const hidden = Math.max(64, spec.hidden_size || 512)
   const repeat = Math.max(1, node.repeatCount || 1)
   if (node.opKind === 'conv' || node.opKind === 'renderer') {
-    return { w: 28, h: 10, d: 4.5, cells: [hidden, 64, 3] }
+    return { w: seqLen(seqCols), h: 10, d: 3.6, cells: [seqCols, Math.min(256, hidden), 3] }
   }
   if (node.opKind === 'attention' || node.opKind === 'cross_attention' || node.opKind === 'graph_mp' || node.opKind === 'spectral') {
-    return { w: 32, h: repeat > 1 ? 11 : 8, d: repeat > 1 ? 3.8 : 2.6, cells: [hidden, hidden, Math.min(32, repeat)] }
+    return { w: seqLen(seqCols), h: repeat > 1 ? 10.5 : 8, d: repeat > 1 ? 3.2 : 2.4, cells: [seqCols, Math.min(256, hidden), 1] }
   }
   if (node.opKind === 'head') {
-    return { w: 26, h: 7.5, d: 2.2, cells: [hidden, Math.min(2048, spec.vocab_size ?? 1000), 1] }
+    return { w: seqLen(seqCols), h: 7.5, d: 2.2, cells: [seqCols, Math.min(512, spec.vocab_size ?? 1000), 1] }
   }
-  return { w: 28, h: 7, d: 2.4, cells: [hidden, 128, 1] }
+  return { w: seqLen(seqCols), h: 7.2, d: 2.2, cells: [seqCols, Math.min(256, hidden), 1] }
+}
+
+function flowKindForStep(anim: FlowStage['animationKind'], isCascade: boolean): FlowKind {
+  if (isCascade) return 'cascade'
+  switch (anim) {
+    case 'tokens':
+    case 'embed':
+      return 'lookup'
+    case 'softmax':
+      return 'attn'
+    case 'residual':
+      return 'add'
+    case 'norm':
+    case 'rope':
+      return 'map'
+    default:
+      return 'matmul'
+  }
 }
 
 function xForColumn(col: ConcreteTopologyNode['column'], hasBranches: boolean): number {
@@ -65,10 +93,13 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
   const hasBranches = ir.nodes.some(n => n.column === 'left' || n.column === 'right')
   const anchors = new Map<string, AtlasBlock>()
   const heroIds: string[] = []
+  const seqCols = Math.max(4, Math.min(12, opts.tokens.length || 6))
+  const spread = opts.depth === 'expanded' ? 3.8 : opts.depth === 'compact' ? 1.2 : 2.4
 
-  // Lay out top-down or bottom-up along vertical spine matching Atlas convention (input top -> output bottom or vice versa)
   let y = 0
   let i = 0
+  let prevSpineBlk: AtlasBlock | null = null
+
   while (i < ir.nodes.length) {
     const cur = ir.nodes[i]
     const next = ir.nodes[i + 1]
@@ -76,12 +107,15 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
       cur.column === 'left' && next && next.column === 'right' ? [cur, next] : [cur]
 
     let maxRowDrop = 0
-    for (const node of pair) {
+    for (let pIdx = 0; pIdx < pair.length; pIdx++) {
+      const node = pair[pIdx]
+      const nodeIdx = i + pIdx
       const stageId = `flow_${node.id}`
-      const dims = dimsForNode(node, spec)
+      const dims = dimsForNode(node, spec, seqCols)
       const xc = xForColumn(node.column, hasBranches)
       const blkIds: string[] = []
 
+      const isAttnLike = node.opKind === 'attention' || node.opKind === 'cross_attention'
       const mainBlk = b.mk({
         id: node.id,
         name: node.label,
@@ -96,6 +130,8 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
         shape: node.shapeStr,
         dimX: node.dimSummary,
         dimY: ir.domainLabel,
+        tokenAxis: 'x',
+        mask: node.previewKind === 'causal' ? MASK.causal : node.previewKind === 'cross_attention' ? MASK.cross : MASK.none,
         stream: node.opKind === 'conv' ? 'vision' : 'text',
         meta: node.badge,
         label: node.label,
@@ -104,21 +140,76 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
       blkIds.push(mainBlk.id)
       heroIds.push(mainBlk.id)
 
-      const flowKind =
-        node.opKind === 'io'
-          ? 'lookup'
-          : node.opKind === 'attention' || node.opKind === 'cross_attention'
-            ? 'attn'
-            : node.repeatCount > 1
-              ? 'cascade'
-              : 'map'
+      // Companion weight/operator tensor block on the side so animators emit live glowing particle threads
+      const opBlk = b.mk({
+        id: `${node.id}__op`,
+        name: `${node.badge} Operator`,
+        desc: `Parameters / transformation operator for ${node.label}`,
+        role: node.opKind === 'io' ? 'agg' : 'weight',
+        xc: xc + Math.max(dims.w, 20) + 6,
+        top: y,
+        w: 14,
+        h: Math.max(4.8, dims.h * 0.72),
+        d: 1.8,
+        cells: [seqCols, 64, 1],
+        shape: node.shapeStr,
+        dimX: 'operator',
+        dimY: node.badge,
+        tokenAxis: 'x',
+        stream: 'text',
+        label: node.badge,
+        labelSize: 0.7,
+      })
+      blkIds.push(opBlk.id)
 
-      b.flow(stageId, flowKind, [{ dst: mainBlk.id, a: mainBlk.id }], [mainBlk.id])
+      // Stack ghost layer blocks along Z when node repeats (Down stages, DiT blocks, Denoising loop, GNN hops)
+      const stackPairs: FlowPair[] = [{ dst: mainBlk.id, a: prevSpineBlk?.id ?? mainBlk.id, b: opBlk.id }]
+      const stackFocus: string[] = [mainBlk.id, opBlk.id]
+      if (node.repeatCount > 1) {
+        const ghostCount = Math.min(5, node.repeatCount - 1)
+        for (let g = 1; g <= ghostCount; g++) {
+          const gBlk = b.mk({
+            id: `${node.id}__layer_${g}`,
+            name: `${node.label} (step ${g + 1})`,
+            desc: `Repeated stage ${g + 1}/${node.repeatCount} of ${node.label}`,
+            role: 'act',
+            xc,
+            top: y,
+            z: -g * 1.4,
+            w: dims.w * 0.94,
+            h: dims.h * 0.88,
+            d: 1.4,
+            cells: dims.cells,
+            shape: node.shapeStr,
+            tokenAxis: 'x',
+            layer: g,
+            meta: `${g + 1}/${node.repeatCount}`,
+            stream: node.opKind === 'conv' ? 'vision' : 'text',
+            ghost: true,
+            label: null,
+          })
+          blkIds.push(gBlk.id)
+          stackFocus.push(gBlk.id)
+          stackPairs.push({
+            dst: gBlk.id,
+            a: g === 1 ? mainBlk.id : `${node.id}__layer_${g - 1}`,
+            b: opBlk.id,
+          })
+        }
+      }
+
+      b.flow(
+        stageId,
+        flowKindForStep(isAttnLike ? 'softmax' : 'swiglu', node.repeatCount > 1),
+        node.repeatCount > 1 ? stackPairs : [{ dst: mainBlk.id, a: prevSpineBlk?.id ?? mainBlk.id, b: opBlk.id }],
+        stackFocus
+      )
 
       let localDrop = dims.h
+      const subBlocks: AtlasBlock[] = []
       if (detailed && node.subModules.length > 0) {
         const subLimit = opts.preset === 3 ? node.subModules.length : Math.min(3, node.subModules.length)
-        let subY = y - dims.h - 2.4
+        let subY = y - dims.h - 2.2
         let prevSub: AtlasBlock = mainBlk
         for (let mIdx = 0; mIdx < subLimit; mIdx++) {
           const modName = node.subModules[mIdx]
@@ -128,38 +219,61 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
             name: modName,
             desc: `${node.label} · ${modName}`,
             role: mIdx % 2 === 0 ? 'agg' : roleForNode(node.opKind),
-            xc: xc + 34,
+            xc: xc + Math.max(dims.w, 20) + 6,
             top: subY,
-            w: 22,
-            h: 4.5,
-            d: 1.8,
-            cells: [dims.cells[0], 64, 1],
+            w: 19,
+            h: 4.2,
+            d: 1.6,
+            cells: [seqCols, 48, 1],
             shape: node.shapeStr,
             dimX: modName,
             dimY: node.badge,
+            tokenAxis: 'x',
             stream: 'text',
             label: modName,
-            labelSize: 0.72,
+            labelSize: 0.7,
           })
           b.arrow(
             `arr_${modId}`,
             [prevSub.x + prevSub.dx / 2, prevSub.y],
             [modBlk.x - modBlk.dx / 2, modBlk.y],
             '#64748b',
-            [stageId, `flow_${node.id}_mod_${mIdx}`],
+            [stageId],
             0.8
           )
-          b.flow(`flow_${node.id}_mod_${mIdx}`, 'matmul', [{ dst: modBlk.id, a: prevSub.id }], [modBlk.id])
+          subBlocks.push(modBlk)
           blkIds.push(modBlk.id)
           prevSub = modBlk
-          subY -= 6.5
+          subY -= 6.0
         }
-        localDrop = Math.max(localDrop, subLimit * 6.5)
+        localDrop = Math.max(localDrop, subLimit * 6.0)
       }
+
+      // Wire every expanded sub-step flow ID from componentLibrary directly to these live 3D blocks
+      const prevIds = ir.edges.filter(e => e.to === node.id).map(e => e.from)
+      const nextIds = ir.edges.filter(e => e.from === node.id).map(e => e.to)
+      const expanded = expandComposableNodeSteps(node, ir, spec, { prevIds, nextIds }, nodeIdx, ir.nodes.length)
+      expanded.forEach((step, sIdx) => {
+        const targetSub = subBlocks[sIdx % Math.max(1, subBlocks.length)]
+        const dstBlk = sIdx === 0 || step.layerRange ? mainBlk : (targetSub ?? mainBlk)
+        const srcBlk = sIdx === 0 ? (prevSpineBlk ?? opBlk) : mainBlk
+        const kind = flowKindForStep(step.animationKind, Boolean(step.layerRange && node.repeatCount > 1))
+        if (kind === 'cascade' && stackPairs.length > 1) {
+          b.flow(step.id, 'cascade', stackPairs, stackFocus)
+        } else {
+          b.flow(
+            step.id,
+            kind,
+            [{ dst: dstBlk.id, a: srcBlk.id, b: opBlk.id }],
+            targetSub ? [mainBlk.id, targetSub.id, opBlk.id] : [mainBlk.id, opBlk.id]
+          )
+        }
+      })
 
       const secColor = roleForNode(node.opKind) === 'vision' ? '#6337b3' : roleForNode(node.opKind) === 'adapter' ? '#a22e66' : '#0f766e'
       b.section(stageId, node.label, `${node.badge} · ${node.shapeStr}`, blkIds, secColor)
       maxRowDrop = Math.max(maxRowDrop, localDrop)
+      prevSpineBlk = mainBlk
     }
 
     y -= maxRowDrop + GAP_Y * 2.1
@@ -180,6 +294,10 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
     )
   }
 
+  // Spread stacked ghost blocks along Z
+  for (const blk of b.blocks) {
+    blk.z *= spread
+  }
   for (const [stage, f] of b.flows) {
     for (const id of f.focus) {
       const blk = b.blockById.get(id)
@@ -222,9 +340,10 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
     })
   }
 
+  const colLabels = opts.tokens.length > 0 ? opts.tokens.map(t => t.text) : Array.from({ length: seqCols }, (_, idx) => `s${idx}`)
   return {
-    columnLabels: [],
-    columnTokenIds: [],
+    columnLabels: colLabels,
+    columnTokenIds: opts.tokens.length > 0 ? opts.tokens.map(t => t.tokenId) : Array.from({ length: seqCols }, (_, idx) => idx + 1),
     sections,
     blocks: b.blocks,
     blockById: b.blockById,
