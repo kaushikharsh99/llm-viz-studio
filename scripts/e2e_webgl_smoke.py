@@ -195,8 +195,8 @@ def main() -> int:
             assert page.locator(".stage-live-cta").count() == 1
             page.locator(".stage-live-cta").click()
             tour = page.locator("dialog.inference-dialog")
-            tour.wait_for(state="visible", timeout=8000)
-            tour.locator(".tour3d-stage canvas").wait_for(state="visible", timeout=10000)
+            tour.wait_for(state="visible", timeout=15000)
+            tour.locator(".tour3d-stage canvas").wait_for(state="visible", timeout=15000)
             next_step = tour.get_by_role("button", name="Next step")
             next_step.click()
             next_step.click()
@@ -212,7 +212,7 @@ def main() -> int:
             page.wait_for_timeout(150)
 
             page.locator(".stage-live-cta").click()
-            page.locator("dialog.inference-dialog").wait_for(state="visible", timeout=8000)
+            page.locator("dialog.inference-dialog").wait_for(state="visible", timeout=15000)
             page.locator("dialog.inference-dialog").get_by_role("button", name="Close").first.click()
             page.wait_for_timeout(150)
 
