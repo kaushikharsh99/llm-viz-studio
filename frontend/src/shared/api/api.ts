@@ -211,10 +211,17 @@ async function resolveArchOrStructural(modelId: string): Promise<ArchSpec> {
     }
   }
 
-  // Fallback Rung 3: Check Diffusers model_index.json and/or SafeTensors headers across repo containers
-  const [modelIndex, inv] = await Promise.all([
-    configHttpError?.status === 404 || rawJson == null
+  // Fallback Rung 3: Check Diffusers model_index.json, Sentence-Transformers modules.json, PEFT adapter_config.json, and/or SafeTensors headers across repo containers
+  const shouldProbeManifests = configHttpError?.status === 404 || rawJson == null
+  const [modelIndex, modulesRaw, adapterConfig, inv] = await Promise.all([
+    shouldProbeManifests
       ? tryFetchJson(`https://huggingface.co/${modelId}/raw/main/model_index.json`)
+      : Promise.resolve(null),
+    shouldProbeManifests
+      ? tryFetchJson(`https://huggingface.co/${modelId}/raw/main/modules.json`)
+      : Promise.resolve(null),
+    shouldProbeManifests
+      ? tryFetchJson(`https://huggingface.co/${modelId}/raw/main/adapter_config.json`)
       : Promise.resolve(null),
     fetchModelInventory(modelId).catch(() => ({
       tensors: [],
@@ -222,19 +229,22 @@ async function resolveArchOrStructural(modelId: string): Promise<ArchSpec> {
       coverage: undefined as any,
     })),
   ])
+  const modulesJson = Array.isArray(modulesRaw) ? modulesRaw : null
 
   if (inv.available && inv.tensors.length > 0) {
     return buildStructuralArchSpec(modelId, inv.tensors, {
       rawConfig: rawJson,
       modelIndex,
+      modulesJson,
+      adapterConfig,
       coverage: inv.coverage,
       isLocal: false,
     })
   }
 
-  if (configHttpError) throw configHttpError
-  // Re-run parseConfig error cleanly if no SafeTensors exist either
-  return parseConfig(rawJson || {}, modelId)
+  if (configHttpError && !modelIndex && !modulesJson && !adapterConfig) throw configHttpError
+  // Parse cleanly using manifests or empty rawConfig fallback
+  return parseConfig(rawJson || {}, modelId, { modelIndex, modulesJson, adapterConfig })
 }
 
 export function fetchArchSpec(modelId: string, signal?: AbortSignal): Promise<ArchSpec> {

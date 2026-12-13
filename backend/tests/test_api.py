@@ -16,11 +16,14 @@ FIX = pathlib.Path(__file__).resolve().parent / "fixtures"
 SHARED_FIX = pathlib.Path(__file__).resolve().parents[2] / "tests" / "fixtures"
 
 def test_health():
-    r = client.get("/api/v1/health"); assert r.status_code == 200 and r.json()["status"] == "ok"
+    r = client.get("/api/v1/health")
+    assert r.status_code == 200 and r.json()["status"] == "ok"
 
 def test_invalid_id():
-    r = client.get("/api/v1/models/architecture", params={"model": "../../etc/passwd"}); assert r.status_code == 422
-    r = client.get("/api/v1/models/architecture", params={"model": "notamodel"}); assert r.status_code == 422
+    r = client.get("/api/v1/models/architecture", params={"model": "../../etc/passwd"})
+    assert r.status_code == 422
+    r = client.get("/api/v1/models/architecture", params={"model": "notamodel"})
+    assert r.status_code == 422
 
 def test_qwen4_moe_projector_dimensions():
     cfg = json.loads((SHARED_FIX / "qwen4_config.json").read_text(encoding="utf-8"))
@@ -52,7 +55,8 @@ def test_search_shape():
 def test_live_model():
     r = client.get("/api/v1/models/architecture", params={"model": "Qwen/Qwen2.5-1.5B-Instruct"})
     assert r.status_code == 200, r.text
-    d = r.json(); assert d["hidden_size"] > 0 and d["num_layers"] > 0
+    d = r.json()
+    assert d["hidden_size"] > 0 and d["num_layers"] > 0
     r2 = client.get("/api/v1/models/diagram", params={"model": "Qwen/Qwen2.5-1.5B-Instruct"})
     assert r2.status_code == 200 and "<svg" in r2.text
     r3 = client.get("/api/v1/models/download", params={"model": "Qwen/Qwen2.5-1.5B-Instruct", "format": "png", "scale": 1})

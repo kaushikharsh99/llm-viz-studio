@@ -1,0 +1,79 @@
+"""Verify Python 18-domain automatic pipeline parity with frontend/src/engine/domains/catalog.json."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from app.engine.domains import (  # noqa: E402
+    DOMAIN_FAMILY_MAP,
+    classify_domain_architecture,
+    collapse_subconfig_model_type,
+    extract_per_layer_schedule,
+    infer_quantization,
+    infer_task_heads,
+    unwrap_composite_config,
+)
+from app.engine.spec import parse_config  # noqa: E402
+
+
+def test_python_catalog_matches_frontend_18_families() -> None:
+    catalog_path = (
+        Path(__file__).resolve().parents[2]
+        / "frontend"
+        / "src"
+        / "engine"
+        / "domains"
+        / "catalog.json"
+    )
+    data = json.loads(catalog_path.read_text(encoding="utf-8"))
+    ts_ids = [f["id"] for f in data["families"]]
+    assert len(ts_ids) == 18
+    assert set(ts_ids) == set(DOMAIN_FAMILY_MAP.keys())
+
+
+def test_python_parse_config_routes_all_18_domain_families() -> None:
+    cases = {
+        "text": ({"model_type": "qwen3", "architectures": ["Qwen3ForCausalLM"], "hidden_size": 1024, "num_hidden_layers": 28, "num_attention_heads": 16, "num_key_value_heads": 8}, "Qwen/Qwen3-0.6B"),
+        "vision": ({"model_type": "vit", "architectures": ["ViTForImageClassification"], "hidden_size": 768, "num_hidden_layers": 12, "num_attention_heads": 12, "image_size": 224, "patch_size": 16}, "google/vit-base-patch16-224"),
+        "video": ({"model_type": "videomae", "architectures": ["VideoMAEForVideoClassification"], "hidden_size": 768, "num_hidden_layers": 12, "num_frames": 16}, "MCG-NJU/videomae-base"),
+        "audio": ({"model_type": "whisper", "architectures": ["WhisperForConditionalGeneration"], "d_model": 768, "encoder_layers": 12, "decoder_layers": 12, "num_mel_bins": 80}, "openai/whisper-small"),
+        "multimodal": ({"model_type": "qwen2_5_vl", "vision_config": {"hidden_size": 1280, "depth": 32, "num_heads": 16, "patch_size": 14}, "text_config": {"hidden_size": 3584, "num_hidden_layers": 28, "num_attention_heads": 28, "vocab_size": 152064}}, "Qwen/Qwen2.5-VL-7B"),
+        "spatial_3d": ({"model_type": "dust3r", "hidden_size": 1024, "num_hidden_layers": 12}, "naver/DUSt3R"),
+        "time_series": ({"model_type": "t5", "architectures": ["Chronos2Model"], "chronos_config": {"context_length": 8192}, "d_model": 768, "num_layers": 12, "num_heads": 12, "vocab_size": 2}, "autogluon/chronos-2"),
+        "graph": ({"model_type": "graphormer", "embedding_dim": 768, "num_hidden_layers": 12}, "clefourrier/graphormer"),
+        "tabular": ({"model_type": "tabpfn", "hidden_size": 512, "num_layers": 12, "num_features": 100}, "Prior-Labs/TabPFN-v2"),
+        "recommendation": ({"model_type": "sasrec", "hidden_size": 256, "num_hidden_layers": 4, "user_embedding_dim": 256}, "demo/sasrec"),
+        "science_physics": ({"model_type": "weathernext2", "hidden_size": 512, "num_layers": 16, "mesh_splits": 6}, "google/weathernext2"),
+        "bio_omics": ({"model_type": "esmfold2", "hidden_size": 1024, "pairwise_hidden_size": 128}, "facebook/esmfold"),
+        "robotics_control": ({"model_type": "pi05", "hidden_size": 1024, "chunk_size": 50}, "physical-intelligence/pi05"),
+        "world_models": ({"model_type": "vjepa2", "hidden_size": 1024, "predictor_embed_dim": 384}, "facebook/vjepa2"),
+        "geospatial": ({"model_type": "prithvi", "hidden_size": 768, "num_bands": 6}, "ibm/Prithvi"),
+        "medical": ({"model_type": "swinunetr", "hidden_size": 768, "spatial_dims": 3}, "MONAI/swinunetr"),
+        "biosignal": ({"model_type": "ecg_fm", "hidden_size": 768, "num_leads": 12}, "wanglab/ecg-fm"),
+        "classical_ml": ({"model_type": "xgboost", "n_estimators": 100}, "demo/xgboost"),
+    }
+    for expected_family, (cfg, model_id) in cases.items():
+        spec = parse_config(cfg, model_id)
+        assert spec.domain_classification is not None
+        assert spec.domain_classification.domainFamily == expected_family
+
+
+def test_python_p0_classifiers_and_wrappers() -> None:
+    assert collapse_subconfig_model_type("llama_text_model") == "llama"
+    is_wrap, col, eff, _mt, _archs = unwrap_composite_config({
+        "model_type": "vision-encoder-decoder",
+        "encoder": {"model_type": "vit"},
+        "decoder": {"model_type": "bart", "hidden_size": 768, "num_hidden_layers": 6},
+    })
+    assert is_wrap and col == ["vit", "bart"] and eff["hidden_size"] == 768
+    sched = extract_per_layer_schedule({"num_key_value_heads_per_layer": [4, 8]})
+    assert sched.hasHeterogeneousSchedule is True
+    q = infer_quantization({"quantization_config": {"quant_method": "fp8", "bits": 8}})
+    assert q is not None and q.method == "fp8"
+    assert "head.cross_encoder_score" in infer_task_heads({"architectures": ["BertForSequenceClassification"]}, "BAAI/bge-reranker-large")
+    cls, _entry, _s = classify_domain_architecture({}, "Wan-AI/Wan2.1", model_index={"_class_name": "WanPipeline"})
+    assert cls.domainFamily == "video" and cls.inspectionMode == "structural_checkpoint_tree"

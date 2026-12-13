@@ -1,4 +1,16 @@
 import type { MetadataCoverage, TensorInfo } from '../graph/types'
+import type {
+  DomainClassification,
+  PerLayerSchedule,
+  QuantizationInfo,
+  SubfamilyCatalogEntry,
+  SubfamilyEngineIR,
+} from './domains/types'
+import {
+  buildSubfamilyEngineIR,
+  classifyDomainArchitecture,
+  unwrapCompositeConfig,
+} from './domains/classifier'
 import {
   DUAL_ENCODER_ARCHITECTURES,
   ENCODER_ONLY_ARCH_RE,
@@ -309,8 +321,22 @@ export interface ArchSpec {
   fusion: FusionSpec | null
   encoder_decoder?: EncoderDecoderSpec | null
   structural?: StructuralSpec | null
+  domainClassification?: DomainClassification | null
+  subfamilyGraph?: SubfamilyEngineIR | null
+  perLayerSchedule?: PerLayerSchedule | null
+  quantization?: QuantizationInfo | null
+  requires_trust_remote_code?: boolean
   metadata_note?: string | null
   verification?: SpecVerificationResult | null
+}
+
+export interface ParseConfigContext {
+  modelIndex?: Record<string, any> | null
+  modulesJson?: Array<Record<string, any>> | null
+  adapterConfig?: Record<string, any> | null
+  tensors?: TensorInfo[]
+  pipelineTag?: string | null
+  libraryName?: string | null
 }
 
 function getVal<T>(cfg: Record<string, any>, ...keys: string[]): T | null {
@@ -1200,9 +1226,146 @@ function parseTextSpec(
   return spec
 }
 
-export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSpec {
-  const outerArch = String((rawCfg.architectures && rawCfg.architectures[0]) || '?')
-  const outerMt = String(rawCfg.model_type || 'unknown').toLowerCase()
+function buildDomainArchSpec(
+  rawCfg: Record<string, any>,
+  name: string,
+  entry: SubfamilyCatalogEntry,
+  ir: SubfamilyEngineIR,
+  classification: DomainClassification
+): ArchSpec {
+  const hidden =
+    Number(
+      getVal<number>(
+        rawCfg,
+        'hidden_size',
+        'd_model',
+        'n_embd',
+        'embed_dim',
+        'dim',
+        'embedding_dim',
+        'model_dim'
+      ) ?? 768
+    ) || 768
+  const layers =
+    Number(
+      getVal<number>(
+        rawCfg,
+        'num_hidden_layers',
+        'num_layers',
+        'n_layer',
+        'encoder_layers',
+        'depth',
+        'n_estimators'
+      ) ?? ir.nodes.reduce((m, n) => Math.max(m, n.repeatCount), 1)
+    ) || 1
+  const heads =
+    Number(
+      getVal<number>(
+        rawCfg,
+        'num_attention_heads',
+        'encoder_attention_heads',
+        'num_heads',
+        'n_head'
+      ) ?? Math.max(1, Math.round(hidden / 64))
+    ) || 8
+  const headDim = Math.max(1, Math.round(hidden / Math.max(1, heads)))
+  const inter =
+    Number(
+      getVal<number>(rawCfg, 'intermediate_size', 'encoder_ffn_dim', 'd_ff', 'ffn_dim') ??
+        hidden * 4
+    ) || hidden * 4
+  const vocabRaw = getVal<number>(rawCfg, 'vocab_size', 'num_classes', 'num_labels')
+  const vocabSize = typeof vocabRaw === 'number' && vocabRaw > 0 ? vocabRaw : null
+  const totalEst = Math.max(
+    1,
+    layers * (4 * hidden * hidden + 2 * hidden * inter) + (vocabSize ?? 0) * hidden
+  )
+
+  return {
+    name,
+    model_type: String(rawCfg.model_type || entry.id),
+    architecture: String((rawCfg.architectures && rawCfg.architectures[0]) || entry.title),
+    modality: entry.domainFamily === 'multimodal' ? 'vlm' : entry.domainFamily === 'vision' ? 'vision' : 'encoder_only',
+    param_source: 'config_estimate',
+    hidden_size: hidden,
+    num_layers: layers,
+    vocab_size: vocabSize,
+    context_length: Number(getVal<number>(rawCfg, 'max_position_embeddings', 'max_source_positions', 'context_length') ?? 0) || 0,
+    intermediate_size: inter,
+    activation: String(getVal<string>(rawCfg, 'hidden_act', 'activation_function') ?? 'gelu'),
+    attention: {
+      kind: 'MHA',
+      num_heads: heads,
+      num_kv_heads: Number(getVal<number>(rawCfg, 'num_key_value_heads') ?? heads) || heads,
+      head_dim: headDim,
+      sliding_window: getVal<number>(rawCfg, 'sliding_window'),
+      sliding_pattern: null,
+      qk_norm: Boolean(rawCfg.qk_norm),
+      attention_bias: true,
+      mla: null,
+    },
+    moe: null,
+    norm_type: 'layernorm',
+    norm_mode: 'pre',
+    positional: 'learned',
+    rope_theta: getVal<number>(rawCfg, 'rope_theta'),
+    hybrid_note: null,
+    parallel_block: false,
+    tied_embeddings: Boolean(rawCfg.tie_word_embeddings),
+    total_params: totalEst,
+    active_params: totalEst,
+    embed_params: vocabSize ? vocabSize * hidden : 0,
+    verified_params: null,
+    estimated_params: totalEst,
+    kv_cache_per_token_bytes: 0,
+    kv_cache_dtype: null,
+    kv_cache_dtype_assumed: false,
+    kv_cache_note: null,
+    is_moe: false,
+    vision: null,
+    projector: null,
+    fusion: null,
+    domainClassification: classification,
+    subfamilyGraph: ir,
+    metadata_note: `${classification.domainLabel} · ${classification.subfamilyLabel}`,
+    verification: null,
+  }
+}
+
+function finalizeDomainSpec(
+  spec: ArchSpec,
+  rawCfg: Record<string, any>,
+  name: string,
+  ctx?: ParseConfigContext
+): ArchSpec {
+  const { classification, matchedEntry, perLayerSchedule } = classifyDomainArchitecture({
+    rawConfig: rawCfg,
+    modelIndex: ctx?.modelIndex,
+    modulesJson: ctx?.modulesJson,
+    adapterConfig: ctx?.adapterConfig,
+    modelId: name,
+    tensors: ctx?.tensors,
+    pipelineTag: ctx?.pipelineTag,
+    libraryName: ctx?.libraryName,
+  })
+  spec.domainClassification = classification
+  spec.perLayerSchedule = perLayerSchedule
+  spec.quantization = classification.quantization ?? null
+  spec.requires_trust_remote_code = classification.requiresTrustRemoteCode ?? false
+  if (matchedEntry && !matchedEntry.usesNativeTransformerRenderer && matchedEntry.stages?.length) {
+    spec.subfamilyGraph = buildSubfamilyEngineIR({
+      entry: matchedEntry,
+      cfg: rawCfg,
+      tensors: ctx?.tensors,
+    })
+  }
+  return spec
+}
+
+export function parseConfig(rawCfg: Record<string, any>, name = 'model', ctx?: ParseConfigContext): ArchSpec {
+  const unwrapped = unwrapCompositeConfig(rawCfg)
+  const outerArch = String(unwrapped.outerArchitectures[0] || '?')
+  const outerMt = unwrapped.outerModelType || 'unknown'
 
   const isAudioTtsCustom =
     ('istftnet' in rawCfg && ('n_mels' in rawCfg || 'plbert' in rawCfg)) ||
@@ -1216,6 +1379,42 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
     throw new UnsupportedConfigError(
       `Unsupported TTS / audio-codec architecture ('${label}') for '${name}': speech synthesis and multi-codebook vocoders are not supported yet.`
     )
+  }
+
+  const domainProbe = classifyDomainArchitecture({
+    rawConfig: rawCfg,
+    modelIndex: ctx?.modelIndex,
+    modulesJson: ctx?.modulesJson,
+    adapterConfig: ctx?.adapterConfig,
+    modelId: name,
+    tensors: ctx?.tensors,
+    pipelineTag: ctx?.pipelineTag,
+    libraryName: ctx?.libraryName,
+  })
+  if (
+    domainProbe.matchedEntry &&
+    !domainProbe.matchedEntry.usesNativeTransformerRenderer &&
+    domainProbe.matchedEntry.stages?.length &&
+    !rawCfg.vision_config
+  ) {
+    const ir = buildSubfamilyEngineIR({
+      entry: domainProbe.matchedEntry,
+      cfg: unwrapped.effectiveConfig,
+      tensors: ctx?.tensors,
+    })
+    if (ir) {
+      const domainSpec = buildDomainArchSpec(
+        unwrapped.effectiveConfig,
+        name,
+        domainProbe.matchedEntry,
+        ir,
+        domainProbe.classification
+      )
+      domainSpec.perLayerSchedule = domainProbe.perLayerSchedule
+      domainSpec.quantization = domainProbe.classification.quantization ?? null
+      domainSpec.requires_trust_remote_code = domainProbe.classification.requiresTrustRemoteCode ?? false
+      return domainSpec
+    }
   }
 
   const hasVisionCfg = Boolean(rawCfg.vision_config && typeof rawCfg.vision_config === 'object')
@@ -1314,14 +1513,15 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
       metadata_note: notes.length > 0 ? notes.join(' · ') : null,
       verification: null,
     }
-    return spec
+    return finalizeDomainSpec(spec, rawCfg, name, ctx)
   }
 
-  // 3. VLM or Vision Encoder-Decoder (e.g. Florence-2)
+  // 3. VLM or Vision Encoder-Decoder (e.g. Florence-2, VisionEncoderDecoderModel)
   const isEncoderDecoder = Boolean(
     rawCfg.is_encoder_decoder === true ||
     rawCfg.text_config?.is_encoder_decoder === true ||
-    outerMt === 'florence2'
+    outerMt === 'florence2' ||
+    unwrapped.isCompositeWrapper
   )
 
   if (hasVisionCfg && (hasTextSubCfg || hasTopLevelText)) {
@@ -1351,7 +1551,7 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
     textSpec.active_params = textSpec.active_params + vision.estimated_params + projector.estimated_params + crossParams
     textSpec.estimated_params = textSpec.total_params
     textSpec.metadata_note = notes.length > 0 ? notes.join(' · ') : null
-    return textSpec
+    return finalizeDomainSpec(textSpec, rawCfg, name, ctx)
   }
 
   // 4. Encoder-Decoder, Encoder-only, or Causal LLM (with optional text_config / llm_config unwrapping)
@@ -1365,11 +1565,13 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
         vocab_size: textRaw.vocab_size ?? rawCfg.vocab_size,
         torch_dtype: textRaw.torch_dtype ?? rawCfg.torch_dtype,
       }
-    : rawCfg
+    : unwrapped.isCompositeWrapper
+      ? unwrapped.effectiveConfig
+      : rawCfg
   const resolvedMt = String(cfg.model_type || outerMt).toLowerCase()
   const resolvedArch = String((cfg.architectures && cfg.architectures[0]) || outerArch)
   if (isEncoderDecoder) {
-    return parseTextSpec(cfg, name, outerMt, 'encoder_decoder')
+    return finalizeDomainSpec(parseTextSpec(cfg, name, outerMt, 'encoder_decoder'), rawCfg, name, ctx)
   }
   const isEncoderOnly =
     cfg.is_decoder !== true &&
@@ -1377,7 +1579,7 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
       ENCODER_ONLY_ARCH_RE.test(resolvedArch) ||
       resolvedArch === 'Chronos2Model' ||
       resolvedArch === 'T5EncoderModel')
-  return parseTextSpec(cfg, name, outerMt, isEncoderOnly ? 'encoder_only' : 'llm')
+  return finalizeDomainSpec(parseTextSpec(cfg, name, outerMt, isEncoderOnly ? 'encoder_only' : 'llm'), rawCfg, name, ctx)
 }
 
 export function verifySpecAgainstTensors(

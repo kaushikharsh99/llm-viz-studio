@@ -1129,11 +1129,32 @@ export default function DiagramView({ model }: { model: string }) {
   const visionLayersCount = spec.vision?.num_layers ?? (isPureVision ? spec.num_layers : 0)
   const textLayersCount = isPureVision || isStructural ? 0 : spec.num_layers
 
+  const domainMeta = spec.domainClassification
   const rows: [string, string, string?][] = [
     ['Modality', formatModalityLabel(spec.modality)],
+    ...(domainMeta
+      ? ([
+          ['Domain Family', domainMeta.domainLabel],
+          ['Subfamily', domainMeta.subfamilyId],
+        ] as [string, string, string?][])
+      : []),
     ['Model ID', model],
     ['Architecture', spec.architecture],
     ['Model Type', spec.model_type],
+    ...(domainMeta?.taskHeads?.length
+      ? ([['Task Head', domainMeta.taskHeads.map(h => h.replace(/^head\./, '')).join(', ')]] as [string, string, string?][])
+      : []),
+    ...(domainMeta?.quantization
+      ? ([
+          [
+            'Quantization',
+            `${domainMeta.quantization.method.toUpperCase()}${domainMeta.quantization.bits ? ` (${domainMeta.quantization.bits}-bit)` : ''}`,
+          ],
+        ] as [string, string, string?][])
+      : []),
+    ...(domainMeta?.requiresTrustRemoteCode
+      ? ([['Custom Code', 'auto_map (trust_remote_code)']] as [string, string, string?][])
+      : []),
     [
       spec.delta && spec.param_source !== 'safetensors' ? 'Core estimate' : 'Total Parameters',
       spec.verified_params != null
@@ -2138,6 +2159,20 @@ export default function DiagramView({ model }: { model: string }) {
                         )}
                       </td>
                     </tr>
+                    {(spec.domainClassification || compareSpec.domainClassification) && (
+                      <tr>
+                        <th>Domain Family</th>
+                        <td className="col-model-a">
+                          {spec.domainClassification?.domainLabel || '—'}
+                        </td>
+                        <td className="col-model-b">
+                          {compareSpec.domainClassification?.domainLabel || '—'}
+                          {spec.domainClassification?.domainFamily !== compareSpec.domainClassification?.domainFamily && (
+                            <span className="compare-diff-badge">Diff</span>
+                          )}
+                        </td>
+                      </tr>
+                    )}
                     {(() => {
                       const paramValA = spec.verified_params ?? spec.total_params
                       const paramValB = compareSpec.verified_params ?? compareSpec.total_params

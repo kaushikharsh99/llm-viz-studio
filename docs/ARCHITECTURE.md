@@ -27,9 +27,11 @@ User Input (HF URL or org/repo)
   ├─► engine/spec.ts: verifySpecAgainstTensors(spec, tensors, coverage)
   │     └─ Cross-checks tied embeddings, QK-Norm, KV dtype, patch_embed shape, CLS, fused QKV, MoE
   │
+├─► engine/domains/* + catalog.json (TS & backend/app/engine/domains.py): 18 Level-One Domain Families pipeline + P0 manifest/task-head/quant/wrapper/per-layer classifiers + composable DAG IR
 ├─► engine/families/* + traits.json: Plugin registry for family overrides & SafeTensors tensorRules
-  ├─► engine/structural/* + graph/discovery.ts: Multi-container Diffusers/SafeTensors & local checkpoint fallback
+  ├─► engine/structural/* + graph/discovery.ts: Multi-container Diffusers/SafeTensors, modules.json/adapter_config.json, & local checkpoint fallback
   ├─► engine/ir/architectureIR.ts: Unified ArchitectureIR shared by tree.ts, atlas/, & flowSimulation.ts
+  ├─► engine/domains/composableRenderer.ts & atlas/composableAtlas.ts: Data-driven 2D SVG, 3D Atlas, & Watch Live Explanation for non-LLM domain subfamilies
   │
   └─► graph/topology.ts: buildGraph(name, spec, tensors, ...)
         └─ Canonical hierarchical ArchGraph (Levels 0..3) + JSON/DOT export

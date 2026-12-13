@@ -1,4 +1,5 @@
 import { isLayerMoe, usesRope, type ArchSpec, type ModelModality, type VisionSpec } from '../spec'
+import type { DomainClassification, PerLayerSchedule, SubfamilyEngineIR } from '../domains/types'
 
 export type IRTowerKind = 'vision' | 'projector' | 'encoder' | 'decoder' | 'structural'
 
@@ -78,6 +79,9 @@ export interface ArchitectureIR {
   encoderTower: IRTower | null
   decoderTower: IRTower | null
   primaryTextTower: IRTower | null
+  domainClassification?: DomainClassification | null
+  subfamilyGraph?: SubfamilyEngineIR | null
+  perLayerSchedule?: PerLayerSchedule | null
 }
 
 function clampLayer(layer: number | undefined, count: number): number {
@@ -316,10 +320,13 @@ export function buildArchitectureIR(
       visionTower: null,
       projectorTower: null,
       encoderTower: null,
-      decoderTower: null,
-      primaryTextTower: null,
-    }
+    decoderTower: null,
+    primaryTextTower: null,
+    domainClassification: spec.domainClassification ?? null,
+    subfamilyGraph: spec.subfamilyGraph ?? null,
+    perLayerSchedule: spec.perLayerSchedule ?? null,
   }
+}
 
   const visionTower = buildVisionTower(spec, opts?.selectedVisionLayer ?? 0)
   const projectorTower = spec.projector ? buildProjectorTower(spec) : null
@@ -526,5 +533,8 @@ export function buildArchitectureIR(
     encoderTower,
     decoderTower,
     primaryTextTower: decoderTower ?? encoderTower,
+    domainClassification: spec.domainClassification ?? null,
+    subfamilyGraph: spec.subfamilyGraph ?? null,
+    perLayerSchedule: spec.perLayerSchedule ?? null,
   }
 }

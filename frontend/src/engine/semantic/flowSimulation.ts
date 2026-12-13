@@ -2,6 +2,7 @@ import { deltaSteps } from './delta'
 import { tableAt, deltaAt, usesRope } from '../spec'
 import { isLayerMoe, type ArchSpec, type VisionSpec, type ProjectorSpec } from '../spec'
 import { buildArchitectureIR } from '../ir/architectureIR'
+import { buildComposableFlowTimeline } from '../domains/composableRenderer'
 import type { DetailPreset, DiagramLayout, SemanticNode } from './types'
 
 export type FlowTokenRole = 'text' | 'vision_patch' | 'cls' | 'register' | 'special'
@@ -1980,6 +1981,10 @@ export function buildFlowTimeline(
     return allStages.map(stage => ({ ...stage, animationKind: resolveAnimationKind(stage) }))
   }
 
+  if (spec.subfamilyGraph) {
+    return buildComposableFlowTimeline(spec, preset)
+  }
+
   let visionStages: RawFlowStage[] = []
   const projStages: RawFlowStage[] = []
   let grid: VisionPatchGrid | null = null
@@ -2489,6 +2494,12 @@ export function findFlowStageIndexForNode(timeline: FlowStage[], nodeId: string 
 
   const exactIdx = timeline.findIndex(stage => stage.targetNodeIds.includes(nodeId))
   if (exactIdx >= 0) return exactIdx
+
+  if (nodeId.includes('__mod_')) {
+    const parentId = nodeId.split('__mod_')[0]
+    const parentIdx = timeline.findIndex(stage => stage.targetNodeIds.includes(parentId))
+    if (parentIdx >= 0) return parentIdx
+  }
 
   const candidates = candidateStageIdsForNode(nodeId)
   for (const stageId of candidates) {

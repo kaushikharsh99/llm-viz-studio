@@ -1,0 +1,652 @@
+import rawCatalog from './catalog.json'
+import type { TensorInfo } from '../../graph/types'
+import type {
+  ConcreteTopologyEdge,
+  ConcreteTopologyNode,
+  DomainCatalogFile,
+  DomainClassification,
+  DomainFamilyId,
+  DomainFamilyMeta,
+  GenerativeParadigmId,
+  PerLayerSchedule,
+  QuantizationInfo,
+  SubfamilyCatalogEntry,
+  SubfamilyEngineIR,
+  TaskHeadId,
+  TrainingObjectiveId,
+} from './types'
+
+const CATALOG = rawCatalog as DomainCatalogFile
+
+export const DOMAIN_FAMILIES: readonly DomainFamilyMeta[] = CATALOG.families
+export const DOMAIN_FAMILY_MAP: ReadonlyMap<DomainFamilyId, DomainFamilyMeta> = new Map(
+  CATALOG.families.map(f => [f.id, f])
+)
+
+export function getCatalogSubfamilies(): readonly SubfamilyCatalogEntry[] {
+  return CATALOG.subfamilies
+}
+
+export function getDomainFamilyMeta(id: DomainFamilyId): DomainFamilyMeta {
+  return DOMAIN_FAMILY_MAP.get(id) ?? DOMAIN_FAMILIES[0]
+}
+
+const SUBCONFIG_SUFFIX_RE =
+  /(?:_text_model|_vision_model|_vision_tower|_text_encoder|_vision_encoder|_audio_encoder|_encoder|_decoder|_backbone)$/
+
+export function normalizeModelTypeToken(raw?: string | null): string {
+  return String(raw ?? '').trim().toLowerCase()
+}
+
+export function collapseSubConfigModelType(mt: string): string {
+  const clean = normalizeModelTypeToken(mt)
+  if (!clean) return ''
+  return clean.replace(SUBCONFIG_SUFFIX_RE, '')
+}
+
+export interface UnwrappedCompositeConfig {
+  isCompositeWrapper: boolean
+  collapsedSubConfigs: string[]
+  effectiveConfig: Record<string, any>
+  outerModelType: string
+  outerArchitectures: string[]
+}
+
+const COMPOSITE_WRAPPER_TYPES = new Set([
+  'encoder-decoder',
+  'encoder_decoder',
+  'vision-encoder-decoder',
+  'vision_encoder_decoder',
+  'speech-encoder-decoder',
+  'speech_encoder_decoder',
+  'vision-text-dual-encoder',
+  'vision_text_dual_encoder',
+  'rag',
+  'bert-generation',
+])
+
+export function unwrapCompositeConfig(rawCfg: Record<string, any>): UnwrappedCompositeConfig {
+  const outerMt = normalizeModelTypeToken(rawCfg?.model_type)
+  const outerArchs = Array.isArray(rawCfg?.architectures)
+    ? rawCfg.architectures.map((a: unknown) => String(a))
+    : []
+  const collapsedSubConfigs: string[] = []
+  const isWrapper = COMPOSITE_WRAPPER_TYPES.has(outerMt) || Boolean(rawCfg?.encoder && rawCfg?.decoder)
+  let effective = { ...rawCfg }
+
+  for (const key of ['encoder', 'decoder', 'question_encoder', 'generator', 'text_config', 'llm_config', 'vision_config', 'audio_config']) {
+    const sub = rawCfg?.[key]
+    if (sub && typeof sub === 'object' && !Array.isArray(sub)) {
+      const subMt = normalizeModelTypeToken(sub.model_type)
+      if (subMt) collapsedSubConfigs.push(subMt)
+    }
+  }
+
+  if (isWrapper) {
+    const dec = rawCfg.decoder && typeof rawCfg.decoder === 'object' ? rawCfg.decoder : null
+    const enc = rawCfg.encoder && typeof rawCfg.encoder === 'object' ? rawCfg.encoder : null
+    const gen = rawCfg.generator && typeof rawCfg.generator === 'object' ? rawCfg.generator : null
+    const mergedSource = dec ?? gen ?? enc
+    if (mergedSource) {
+      effective = {
+        ...mergedSource,
+        ...rawCfg,
+        hidden_size: rawCfg.hidden_size ?? mergedSource.hidden_size ?? enc?.hidden_size,
+        num_hidden_layers: rawCfg.num_hidden_layers ?? mergedSource.num_hidden_layers ?? enc?.num_hidden_layers,
+        num_attention_heads: rawCfg.num_attention_heads ?? mergedSource.num_attention_heads ?? enc?.num_attention_heads,
+        intermediate_size: rawCfg.intermediate_size ?? mergedSource.intermediate_size ?? enc?.intermediate_size,
+        vocab_size: rawCfg.vocab_size ?? mergedSource.vocab_size ?? enc?.vocab_size,
+      }
+      if (enc && (enc.vision_config || /vit|swin|convnext|deit|beit|siglip|clip|dinov2|pixtral/i.test(String(enc.model_type ?? '')))) {
+        effective.vision_config = effective.vision_config ?? enc
+      }
+      if (enc && /whisper|wav2vec2|hubert|wavlm|conformer|speech/i.test(String(enc.model_type ?? ''))) {
+        effective.audio_config = effective.audio_config ?? enc
+      }
+    }
+  }
+
+  return {
+    isCompositeWrapper: isWrapper,
+    collapsedSubConfigs,
+    effectiveConfig: effective,
+    outerModelType: outerMt,
+    outerArchitectures: outerArchs,
+  }
+}
+
+export function extractPerLayerSchedule(cfg: Record<string, any>): PerLayerSchedule {
+  const layerTypes = Array.isArray(cfg?.layer_types) ? cfg.layer_types.map(String) : null
+  const mlpLayerTypes = Array.isArray(cfg?.mlp_layer_types) ? cfg.mlp_layer_types.map(String) : null
+  const headsPerLayer = Array.isArray(cfg?.num_attention_heads_per_layer)
+    ? cfg.num_attention_heads_per_layer.map(Number)
+    : null
+  const kvHeadsPerLayer = Array.isArray(cfg?.num_key_value_heads_per_layer)
+    ? cfg.num_key_value_heads_per_layer.map(Number)
+    : null
+  const mtpLayerTypes = Array.isArray(cfg?.mtp_layer_types) ? cfg.mtp_layer_types.map(String) : null
+  const hasPerLayerCfg = Boolean(cfg?.per_layer_config && typeof cfg.per_layer_config === 'object')
+
+  const distinct = (arr: (string | number)[] | null) => (arr ? new Set(arr).size > 1 : false)
+  const hasHeterogeneousSchedule =
+    hasPerLayerCfg ||
+    distinct(layerTypes) ||
+    distinct(mlpLayerTypes) ||
+    distinct(headsPerLayer) ||
+    distinct(kvHeadsPerLayer) ||
+    Boolean(mtpLayerTypes?.length)
+
+  return {
+    layerTypes,
+    mlpLayerTypes,
+    headsPerLayer,
+    kvHeadsPerLayer,
+    mtpLayerTypes,
+    hasHeterogeneousSchedule,
+  }
+}
+
+export function inferQuantization(cfg: Record<string, any>): QuantizationInfo | null {
+  const qc = cfg?.quantization_config
+  if (!qc || typeof qc !== 'object') return null
+  const rawMethod = String(qc.quant_method ?? qc.quantization_method ?? qc.format ?? '').toLowerCase()
+  let method = rawMethod || 'quantized'
+  if (qc.load_in_4bit || qc.bnb_4bit_quant_type) method = 'bitsandbytes_4bit'
+  else if (qc.load_in_8bit) method = 'bitsandbytes_8bit'
+  else if (rawMethod.includes('mxfp4')) method = 'mxfp4'
+  else if (rawMethod.includes('fp8') || qc.fmt === 'e4m3') method = 'fp8'
+  else if (rawMethod.includes('awq')) method = 'awq'
+  else if (rawMethod.includes('gptq')) method = 'gptq'
+  else if (rawMethod.includes('compressed-tensors') || rawMethod.includes('compressed_tensors')) method = 'compressed_tensors'
+
+  const bits =
+    typeof qc.bits === 'number'
+      ? qc.bits
+      : qc.load_in_4bit || rawMethod.includes('4')
+        ? 4
+        : qc.load_in_8bit || rawMethod.includes('8')
+          ? 8
+          : null
+  const groupSize = typeof qc.group_size === 'number' ? qc.group_size : null
+  return { method, bits, groupSize }
+}
+
+export function inferTaskHeads(cfg: Record<string, any>, modelId = ''): TaskHeadId[] {
+  const archs = Array.isArray(cfg?.architectures) ? cfg.architectures.map(String) : []
+  const archStr = archs.join(' ')
+  const lowId = modelId.toLowerCase()
+  const out = new Set<TaskHeadId>()
+
+  if (/ForSequenceClassification/i.test(archStr)) {
+    if (/rerank|cross[-_]?encoder/i.test(lowId)) {
+      out.add('head.cross_encoder_score')
+    } else {
+      out.add('head.sequence_classification')
+    }
+  }
+  if (/ForTokenClassification|ForQuestionAnswering/i.test(archStr)) {
+    out.add('head.token_classification')
+  }
+  if (/ForCTC/i.test(archStr)) out.add('head.asr_ctc')
+  if (/ForXVector|ForAudioFrameClassification|Embedding|SentenceTransformer/i.test(archStr)) {
+    out.add('head.embedding_pooling')
+  }
+  if (/ForObjectDetection/i.test(archStr)) out.add('head.object_detection')
+  if (/ForInstanceSegmentation|ForMaskGeneration|Sam.*Model/i.test(archStr)) out.add('head.instance_segmentation')
+  if (/ForSemanticSegmentation|ForUniversalSegmentation/i.test(archStr)) out.add('head.semantic_segmentation')
+  if (/ForDepthEstimation/i.test(archStr)) out.add('head.depth_normal')
+  if (/ForProteinFolding|ESMFold/i.test(archStr)) out.add('head.molecular_coordinates')
+  if (/ForForecasting|Chronos/i.test(archStr)) out.add('head.forecast_distribution')
+  if (/ForCausalLM|LMHeadModel|ForConditionalGeneration/i.test(archStr) && cfg?.architectures) {
+    // Generative head handled via generativeParadigms; keep classification if also reranker
+    if (/rerank/i.test(lowId)) out.add('head.cross_encoder_score')
+  }
+  return Array.from(out)
+}
+
+export interface DomainClassifierInput {
+  rawConfig?: Record<string, any> | null
+  modelIndex?: Record<string, any> | null
+  modulesJson?: Array<Record<string, any>> | null
+  adapterConfig?: Record<string, any> | null
+  modelId?: string
+  tensors?: TensorInfo[]
+  pipelineTag?: string | null
+  libraryName?: string | null
+}
+
+function classifyDiffusersClass(pipelineClass: string): {
+  family: DomainFamilyId
+  paradigms: GenerativeParadigmId[]
+} {
+  const low = pipelineClass.toLowerCase()
+  if (/audio|music|audioldm|stableaudio/.test(low)) {
+    return { family: 'audio', paradigms: ['generative.diffusion_score'] }
+  }
+  if (/wan|ltx|cogvideo|hunyuanvideo|mochi|svd|stablevideodiffusion|animatediff|cosmos|allegro|latte|video/.test(low)) {
+    return {
+      family: 'video',
+      paradigms: /wan|ltx|flux|sd3|mochi|cogvideo|hunyuan/.test(low) ? ['generative.flow_matching'] : ['generative.diffusion_score'],
+    }
+  }
+  if (/shap|point|trellis|zero123|3d/.test(low)) {
+    return { family: 'spatial_3d', paradigms: ['generative.diffusion_score'] }
+  }
+  if (/proteina|rfdiffusion|protein/.test(low)) {
+    return { family: 'bio_omics', paradigms: ['generative.diffusion_score'] }
+  }
+  const isFlow = /flux|sd3|stable_?diffusion_?3|auraflow|sana|lumina|chroma|qwenimage|zimage|omnigen|hidream/.test(low)
+  return {
+    family: 'vision',
+    paradigms: [isFlow ? 'generative.flow_matching' : 'generative.diffusion_score'],
+  }
+}
+
+export function classifyDomainArchitecture(input: DomainClassifierInput): {
+  classification: DomainClassification
+  matchedEntry: SubfamilyCatalogEntry | null
+  perLayerSchedule: PerLayerSchedule
+} {
+  const rawCfg = input.rawConfig ?? {}
+  const modelId = input.modelId ?? ''
+  const unwrapped = unwrapCompositeConfig(rawCfg)
+  const cfg = unwrapped.effectiveConfig
+  const perLayerSchedule = extractPerLayerSchedule(cfg)
+  const quantization = inferQuantization(cfg)
+  const requiresTrustRemoteCode = Boolean(rawCfg?.auto_map && typeof rawCfg.auto_map === 'object')
+  const taskHeads = inferTaskHeads(cfg, modelId)
+
+  const mt = normalizeModelTypeToken(cfg.model_type || rawCfg.model_type)
+  const collapsedMt = collapseSubConfigModelType(mt)
+  const archs = unwrapped.outerArchitectures
+  const archLower = archs.map(a => a.toLowerCase())
+  const cfgKeys = new Set(Object.keys(cfg))
+  const tensors = input.tensors ?? []
+  const tensorNamesSample = tensors.slice(0, 200).map(t => t.name.toLowerCase())
+  const pipelineTag = normalizeModelTypeToken(input.pipelineTag)
+  const libName = normalizeModelTypeToken(input.libraryName || rawCfg.library_name || (input.modelIndex ? 'diffusers' : ''))
+  const lowId = modelId.toLowerCase()
+  const hasStructuralTensors = tensors.length > 0
+
+  // Helper to finalize DomainClassification cleanly
+  const buildResult = (opts: {
+    entry: SubfamilyCatalogEntry | null
+    family: DomainFamilyId
+    confidence: DomainClassification['confidence']
+    evidence: string[]
+    paradigms?: GenerativeParadigmId[]
+    objectives?: TrainingObjectiveId[]
+    forceStructural?: boolean
+  }): {
+    classification: DomainClassification
+    matchedEntry: SubfamilyCatalogEntry | null
+    perLayerSchedule: PerLayerSchedule
+  } => {
+    const famMeta = getDomainFamilyMeta(opts.entry?.domainFamily ?? opts.family)
+    const entry = opts.entry
+    const isStructural = Boolean(opts.forceStructural) || (!entry && hasStructuralTensors && !rawCfg?.hidden_size)
+    const inspectionMode: DomainClassification['inspectionMode'] =
+      isStructural
+        ? 'structural_checkpoint_tree'
+        : entry?.status === 'supported'
+          ? 'semantic_full'
+          : entry || Object.keys(cfg).length > 0
+            ? 'semantic_partial'
+            : 'metadata_only'
+
+    const supportStage: DomainClassification['supportStage'] =
+      isStructural
+        ? 'structural_only'
+        : entry?.status === 'supported'
+          ? 'semantic_full'
+          : entry
+            ? 'semantic_partial'
+            : 'planned'
+
+    const paradigms = Array.from(new Set([...(entry?.generativeParadigms ?? []), ...(opts.paradigms ?? [])]))
+    const objectives = Array.from(new Set([...(entry?.trainingObjectives ?? []), ...(opts.objectives ?? [])]))
+    const mergedHeads = Array.from(new Set([...taskHeads, ...(entry?.taskHeads ?? [])]))
+
+    return {
+      classification: {
+        domainFamily: famMeta.id,
+        domainLabel: famMeta.label,
+        subfamilyId: entry?.id ?? `${famMeta.id}.generic_domain`,
+        subfamilyLabel: entry?.title ?? `${famMeta.shortLabel} Architecture`,
+        archPluginId: mt || archs[0] || null,
+        inspectionMode,
+        supportStage,
+        confidence: opts.confidence,
+        evidence: opts.evidence,
+        generativeParadigms: paradigms,
+        trainingObjectives: objectives,
+        taskHeads: mergedHeads,
+        libraryName: libName || null,
+        quantization,
+        requiresTrustRemoteCode,
+        isCompositeWrapper: unwrapped.isCompositeWrapper,
+        collapsedSubConfigs: unwrapped.collapsedSubConfigs,
+        compatibilityAliases: entry?.compatibilityAliases,
+      },
+      matchedEntry: entry,
+      perLayerSchedule,
+    }
+  }
+
+  // Rung 1: Explicit Chronos / Wrapper overrides checked early before generic t5
+  const chronosEntry = CATALOG.subfamilies.find(s => s.id === 'time_series.encoder_forecaster') ?? null
+  if (cfg.chronos_config || archs.some(a => /Chronos2Model/i.test(a))) {
+    return buildResult({
+      entry: chronosEntry,
+      family: 'time_series',
+      confidence: 'explicit',
+      evidence: ['chronos_config / Chronos2Model matched time_series'],
+    })
+  }
+  if (archs.some(a => /ChronosBolt/i.test(a))) {
+    return buildResult({
+      entry: chronosEntry,
+      family: 'time_series',
+      confidence: 'explicit',
+      evidence: ['ChronosBoltModelForForecasting matched time_series'],
+    })
+  }
+
+  // Rung 2: Explicit catalog matching by model_type, collapsed sub-config, or exact architectures[0]
+  for (const entry of CATALOG.subfamilies) {
+    const mts = (entry.modelTypes ?? []).map(x => x.toLowerCase())
+    if (mt && (mts.includes(mt) || (collapsedMt && mts.includes(collapsedMt)))) {
+      return buildResult({
+        entry,
+        family: entry.domainFamily,
+        confidence: 'explicit',
+        evidence: [`model_type=${mt} matched ${entry.id}`],
+      })
+    }
+    const entryArchs = (entry.architectures ?? []).map(x => x.toLowerCase())
+    if (entryArchs.length > 0 && archLower.some(a => entryArchs.includes(a))) {
+      return buildResult({
+        entry,
+        family: entry.domainFamily,
+        confidence: 'explicit',
+        evidence: [`architectures=${archs[0]} matched ${entry.id}`],
+      })
+    }
+  }
+
+  // Rung 3: Library manifest routing (Diffusers model_index.json, sentence-transformers modules.json, peft, timm, classical)
+  if (input.modelIndex && typeof input.modelIndex === 'object') {
+    const clsName = String(input.modelIndex._class_name ?? 'DiffusionPipeline')
+    const diff = classifyDiffusersClass(clsName)
+    const fallback = CATALOG.subfamilies.find(s => s.domainFamily === diff.family && s.stages?.length) ?? null
+    return buildResult({
+      entry: fallback,
+      family: diff.family,
+      confidence: 'manifest',
+      evidence: [`diffusers model_index.json (_class_name=${clsName})`],
+      paradigms: diff.paradigms,
+      forceStructural: true,
+    })
+  }
+
+  if (Array.isArray(input.modulesJson) && input.modulesJson.length > 0) {
+    const stTypes = input.modulesJson.map(m => String(m.type ?? '')).join(', ')
+    const encEntry = CATALOG.subfamilies.find(s => s.id === 'text.encoder_only_postln') ?? null
+    return buildResult({
+      entry: encEntry,
+      family: 'text',
+      confidence: 'manifest',
+      evidence: [`sentence-transformers modules.json (${stTypes || 'Transformer+Pooling'})`],
+      objectives: ['objective.contrastive_alignment'],
+    })
+  }
+
+  if (input.adapterConfig && typeof input.adapterConfig === 'object') {
+    const peftType = String(input.adapterConfig.peft_type ?? 'LORA')
+    const baseName = String(input.adapterConfig.base_model_name_or_path ?? '')
+    const baseEntry = CATALOG.subfamilies.find(s => s.id === 'text.causal_dense_llm') ?? null
+    return buildResult({
+      entry: baseEntry,
+      family: 'text',
+      confidence: 'manifest',
+      evidence: [`peft adapter_config.json (peft_type=${peftType}${baseName ? `, base=${baseName}` : ''})`],
+      forceStructural: hasStructuralTensors && !rawCfg?.hidden_size,
+    })
+  }
+
+  if (libName) {
+    for (const entry of CATALOG.subfamilies) {
+      if ((entry.libraryNames ?? []).some(l => libName.includes(l))) {
+        return buildResult({
+          entry,
+          family: entry.domainFamily,
+          confidence: 'manifest',
+          evidence: [`library_name=${libName} matched ${entry.domainFamily}`],
+        })
+      }
+    }
+    if (libName.includes('timm') || libName.includes('ultralytics')) {
+      return buildResult({
+        entry: null,
+        family: 'vision',
+        confidence: 'manifest',
+        evidence: [`library_name=${libName} routed to vision`],
+        forceStructural: hasStructuralTensors,
+      })
+    }
+    if (libName.includes('open_clip')) {
+      return buildResult({
+        entry: CATALOG.subfamilies.find(s => s.id === 'vision.isotropic_vit') ?? null,
+        family: 'multimodal',
+        confidence: 'manifest',
+        evidence: ['library_name=open_clip routed to multimodal dual-encoder'],
+        objectives: ['objective.contrastive_alignment'],
+        forceStructural: hasStructuralTensors && !rawCfg?.hidden_size,
+      })
+    }
+  }
+
+  // Rung 4: Config signature keys across all 18 families
+  for (const entry of CATALOG.subfamilies) {
+    const keys = entry.configKeys ?? []
+    const hitKey = keys.find(k => cfgKeys.has(k))
+    if (hitKey) {
+      return buildResult({
+        entry,
+        family: entry.domainFamily,
+        confidence: 'config_signature',
+        evidence: [`config key '${hitKey}' matched ${entry.domainFamily}`],
+      })
+    }
+  }
+
+  // Standard Transformer keys check for text/vision/vlm when config is unknown vendor variant
+  if (cfg.vision_config && (cfg.text_config || cfg.llm_config || cfg.hidden_size)) {
+    const vlmEntry = CATALOG.subfamilies.find(s => s.id === 'multimodal.token_fusion_mlp') ?? null
+    return buildResult({
+      entry: vlmEntry,
+      family: 'multimodal',
+      confidence: 'config_signature',
+      evidence: ['vision_config + text config signature matched multimodal'],
+    })
+  }
+  if (cfg.is_encoder_decoder) {
+    const edEntry = CATALOG.subfamilies.find(s => s.id === 'text.encoder_decoder') ?? null
+    return buildResult({
+      entry: edEntry,
+      family: 'text',
+      confidence: 'config_signature',
+      evidence: ['is_encoder_decoder=true matched text'],
+    })
+  }
+  if ((cfg.hidden_size || cfg.d_model || cfg.n_embd) && (cfg.num_hidden_layers || cfg.n_layer || cfg.num_layers)) {
+    const denseEntry = CATALOG.subfamilies.find(s => s.id === 'text.causal_dense_llm') ?? null
+    return buildResult({
+      entry: denseEntry,
+      family: 'text',
+      confidence: 'config_signature',
+      evidence: ['hidden_size + num_hidden_layers matched text backbone'],
+    })
+  }
+
+  // Rung 5: SafeTensors tensor signature heuristic
+  if (tensorNamesSample.length > 0) {
+    for (const entry of CATALOG.subfamilies) {
+      const pats = entry.tensorPatterns ?? []
+      if (pats.length > 0 && pats.some(p => {
+        const re = new RegExp(p, 'i')
+        return tensorNamesSample.some(t => re.test(t))
+      })) {
+        return buildResult({
+          entry,
+          family: entry.domainFamily,
+          confidence: 'tensor_signature',
+          evidence: [`tensor pattern matched ${entry.domainFamily}`],
+          forceStructural: true,
+        })
+      }
+    }
+    if (tensorNamesSample.some(t => t.includes('unet.') || t.includes('down_blocks.') || t.includes('double_blocks.'))) {
+      return buildResult({
+        entry: null,
+        family: 'vision',
+        confidence: 'tensor_signature',
+        evidence: ['diffusion UNet/DiT tensor prefix matched vision'],
+        paradigms: ['generative.diffusion_score'],
+        forceStructural: true,
+      })
+    }
+    if (tensorNamesSample.some(t => t.includes('conv1') || t.includes('downsample.') || t.includes('layer1.'))) {
+      return buildResult({
+        entry: null,
+        family: 'vision',
+        confidence: 'tensor_signature',
+        evidence: ['conv / ResNet tensor prefix matched vision'],
+        forceStructural: true,
+      })
+    }
+  }
+
+  // Rung 6: Pipeline tag / repo keyword fallback across all 18 families
+  if (pipelineTag) {
+    for (const entry of CATALOG.subfamilies) {
+      if ((entry.pipelineTags ?? []).includes(pipelineTag)) {
+        return buildResult({
+          entry,
+          family: entry.domainFamily,
+          confidence: 'heuristic',
+          evidence: [`pipeline_tag=${pipelineTag} matched ${entry.domainFamily}`],
+          forceStructural: hasStructuralTensors,
+        })
+      }
+    }
+  }
+
+  for (const entry of CATALOG.subfamilies) {
+    const kw = (entry.repoKeywords ?? []).find(k => lowId.includes(k))
+    if (kw) {
+      return buildResult({
+        entry,
+        family: entry.domainFamily,
+        confidence: 'heuristic',
+        evidence: [`repo keyword '${kw}' matched ${entry.domainFamily}`],
+        forceStructural: hasStructuralTensors,
+      })
+    }
+  }
+
+  // Universal fallback: route safely to text generic domain
+  return buildResult({
+    entry: null,
+    family: 'text',
+    confidence: 'heuristic',
+    evidence: ['default domain router fallback'],
+    forceStructural: hasStructuralTensors,
+  })
+}
+
+function interpolateStageString(tmpl: string, cfg: Record<string, any>): string {
+  const numLayers = cfg.num_hidden_layers ?? cfg.num_layers ?? cfg.n_layer ?? cfg.encoder_layers ?? 12
+  const hidden = cfg.hidden_size ?? cfg.d_model ?? cfg.n_embd ?? 768
+  return tmpl
+    .replace(/\bD_enc\b/g, String(hidden))
+    .replace(/\bL_layers\b/g, String(numLayers))
+}
+
+export function buildSubfamilyEngineIR(opts: {
+  entry: SubfamilyCatalogEntry
+  cfg: Record<string, any>
+  tensors?: TensorInfo[]
+}): SubfamilyEngineIR | null {
+  const stages = opts.entry.stages
+  if (!stages || stages.length === 0) return null
+
+  const famMeta = getDomainFamilyMeta(opts.entry.domainFamily)
+  const tensors = opts.tensors ?? []
+  const nodes: ConcreteTopologyNode[] = []
+  const edges: ConcreteTopologyEdge[] = []
+
+  for (const st of stages) {
+    const repeatRaw = st.repeatCountKey ? opts.cfg?.[st.repeatCountKey] : null
+    const repeatCount =
+      typeof repeatRaw === 'number' && repeatRaw > 0
+        ? repeatRaw
+        : (st.defaultRepeatCount ?? 1)
+
+    const matchedTensors = st.tensorPatterns?.length
+      ? tensors.filter(t => st.tensorPatterns!.some(pat => new RegExp(pat, 'i').test(t.name)))
+      : []
+
+    let verifiedParams: number | null = null
+    if (matchedTensors.length > 0) {
+      let sum = 0
+      let hasShape = false
+      for (const t of matchedTensors) {
+        if (t.category !== 'quant_scale' && t.numel != null && t.is_verified_shape !== false) {
+          sum += t.numel
+          hasShape = true
+        }
+      }
+      if (hasShape) verifiedParams = sum
+    }
+
+    nodes.push({
+      id: st.id,
+      label: st.label,
+      badge: repeatCount > 1 ? `${repeatCount}x ${st.badge}` : st.badge,
+      opKind: st.opKind,
+      column: st.column ?? 'center',
+      repeatCount,
+      shapeStr: interpolateStageString(st.shapeExpr, opts.cfg),
+      dimSummary: st.dimExpr ? interpolateStageString(st.dimExpr, opts.cfg) : `${repeatCount}x stage`,
+      formula: st.formula,
+      summary: st.summary,
+      subModules: st.subModules,
+      tensorPatterns: st.tensorPatterns ?? [],
+      previewKind: st.previewKind ?? 'embed',
+      params: verifiedParams,
+      verifiedParams,
+      paramSource: verifiedParams != null ? 'safetensors' : 'unknown',
+    })
+
+    for (const srcId of st.edgesFrom ?? []) {
+      edges.push({
+        from: srcId,
+        to: st.id,
+        label: st.edgeLabel,
+        dashed: st.isDashedEdge,
+      })
+    }
+  }
+
+  return {
+    domainFamily: famMeta.id,
+    domainLabel: famMeta.label,
+    subfamilyId: opts.entry.id,
+    subfamilyTitle: opts.entry.title,
+    inputLabel: famMeta.defaultInput,
+    outputLabel: famMeta.defaultOutput,
+    nodes,
+    edges,
+  }
+}

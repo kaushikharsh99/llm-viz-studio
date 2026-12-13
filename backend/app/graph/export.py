@@ -30,7 +30,8 @@ def graph_to_svg(g: ArchGraph, max_nodes: int = 60) -> str:
         y += row_h
     for e in g.edges:
         if e.src in pos and e.dst in pos:
-            x1, y1 = pos[e.src]; x2, y2 = pos[e.dst]
+            x1, y1 = pos[e.src]
+            x2, y2 = pos[e.dst]
             parts.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#666" stroke-width="1.5" marker-end="url(#arr)"/>')
     parts.append('<defs><marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6 z" fill="#666"/></marker></defs>')
     parts.append("</svg>")

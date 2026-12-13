@@ -1,4 +1,5 @@
 import { isLayerMoe, type ArchSpec } from '../spec'
+import { buildComposableWalkthroughSteps } from '../domains/composableRenderer'
 import { resolveMaskMode, type MaskMode, type TensorRole } from './tensorScene'
 import type { DetailPreset, DiagramLayout, SemanticNode } from './types'
 
@@ -354,6 +355,10 @@ export function getWalkthroughSteps(
       previewMatrix: buildPreviewMatrix('embed', 'bidirectional', spec),
     })
     return steps
+  }
+
+  if (spec.subfamilyGraph) {
+    return buildComposableWalkthroughSteps(spec)
   }
 
   if (spec.modality === 'llm' || spec.modality === 'encoder_only' || spec.modality === 'encoder_decoder' || spec.modality === 'vlm') {

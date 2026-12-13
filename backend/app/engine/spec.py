@@ -10,6 +10,14 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from .domains import (
+    DomainClassification,
+    PerLayerSchedule,
+    QuantizationInfo,
+    classify_domain_architecture,
+    unwrap_composite_config,
+)
+
 QWEN_HYBRID_TYPES = (
     "qwen3_5", "qwen3_5_moe", "qwen4_moe",
     "qwen3_5_vision", "qwen3_5_moe_vision", "qwen4_moe_vision",
@@ -383,6 +391,10 @@ class ArchSpec(BaseModel):
     projector: ProjectorSpec | None = None
     fusion: FusionSpec | None = None
     encoder_decoder: EncoderDecoderSpec | None = None
+    domain_classification: DomainClassification | None = None
+    per_layer_schedule: PerLayerSchedule | None = None
+    quantization: QuantizationInfo | None = None
+    requires_trust_remote_code: bool = False
     metadata_note: str | None = None
 
     @property
@@ -1302,9 +1314,69 @@ def _parse_text_spec(
     return spec
 
 
+def _attach_domain_metadata(spec: ArchSpec, raw_cfg: dict, name: str) -> ArchSpec:
+    cls, _entry, sched = classify_domain_architecture(raw_cfg, name)
+    spec.domain_classification = cls
+    spec.per_layer_schedule = sched
+    spec.quantization = cls.quantization
+    spec.requires_trust_remote_code = cls.requiresTrustRemoteCode
+    return spec
+
+
+def _build_domain_arch_spec(raw_cfg: dict, name: str, entry: dict, cls: DomainClassification, sched: PerLayerSchedule) -> ArchSpec:
+    hidden = int(_get(raw_cfg, "hidden_size", "d_model", "n_embd", "embed_dim", "dim", "embedding_dim", "model_dim", default=768) or 768)
+    stages = entry.get("stages") or []
+    max_rep = 1
+    for st in stages:
+        rk = st.get("repeatCountKey")
+        rv = raw_cfg.get(rk) if rk else None
+        max_rep = max(max_rep, int(rv) if isinstance(rv, int) and rv > 0 else int(st.get("defaultRepeatCount") or 1))
+    layers = int(_get(raw_cfg, "num_hidden_layers", "num_layers", "n_layer", "encoder_layers", "depth", "n_estimators", default=max_rep) or max_rep)
+    heads = int(_get(raw_cfg, "num_attention_heads", "encoder_attention_heads", "num_heads", "n_head", default=max(1, round(hidden / 64))) or 8)
+    head_dim = max(1, round(hidden / max(1, heads)))
+    inter = int(_get(raw_cfg, "intermediate_size", "encoder_ffn_dim", "d_ff", "ffn_dim", default=hidden * 4) or (hidden * 4))
+    vocab_raw = _get(raw_cfg, "vocab_size", "num_classes", "num_labels")
+    vocab = int(vocab_raw) if isinstance(vocab_raw, int) and vocab_raw > 0 else None
+    est = max(1, layers * (4 * hidden * hidden + 2 * hidden * inter) + (vocab or 0) * hidden)
+    modality = "vlm" if entry["domainFamily"] == "multimodal" else ("vision" if entry["domainFamily"] == "vision" else "encoder_only")
+    return ArchSpec(
+        name=name,
+        model_type=str(raw_cfg.get("model_type") or entry["id"]),
+        architecture=str((raw_cfg.get("architectures") or [entry["title"]])[0]),
+        modality=modality,
+        param_source=ParamSource.CONFIG_ESTIMATE.value,
+        hidden_size=hidden,
+        num_layers=layers,
+        vocab_size=vocab,
+        context_length=int(_get(raw_cfg, "max_position_embeddings", "max_source_positions", "context_length", default=0) or 0),
+        intermediate_size=inter,
+        activation=str(_get(raw_cfg, "hidden_act", "activation_function", default="gelu") or "gelu"),
+        attention=Attention(
+            kind="MHA",
+            num_heads=heads,
+            num_kv_heads=int(_get(raw_cfg, "num_key_value_heads", default=heads) or heads),
+            head_dim=head_dim,
+            qk_norm=bool(raw_cfg.get("qk_norm")),
+            attention_bias=True,
+        ),
+        norm_type="layernorm",
+        norm_mode="pre",
+        positional="learned",
+        total_params=est,
+        active_params=est,
+        embed_params=(vocab * hidden) if vocab else 0,
+        kv_cache_per_token_bytes=0,
+        domain_classification=cls,
+        per_layer_schedule=sched,
+        quantization=cls.quantization,
+        requires_trust_remote_code=cls.requiresTrustRemoteCode,
+        metadata_note=f"{cls.domainLabel} · {cls.subfamilyLabel}",
+    )
+
+
 def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
-    outer_arch = (cfg.get("architectures") or ["?"])[0]
-    outer_mt = str(cfg.get("model_type") or "").lower()
+    _is_wrap, _col, effective_cfg, outer_mt, archs = unwrap_composite_config(cfg)
+    outer_arch = archs[0] if archs else "?"
     if (
         ("istftnet" in cfg and ("n_mels" in cfg or "plbert" in cfg))
         or outer_mt in ("omnivoice", "qwen3_tts")
@@ -1316,6 +1388,15 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
             f"Unsupported TTS / audio-codec architecture ({label!r}) for '{name}': "
             "speech synthesis and multi-codebook vocoders are not supported yet."
         )
+    domain_cls, domain_entry, domain_sched = classify_domain_architecture(cfg, name)
+    if (
+        domain_entry is not None
+        and not domain_entry.get("usesNativeTransformerRenderer")
+        and domain_entry.get("stages")
+        and not isinstance(cfg.get("vision_config"), dict)
+    ):
+        return _build_domain_arch_spec(effective_cfg, name, domain_entry, domain_cls, domain_sched)
+
     modality = _classify_modality(cfg, outer_arch, outer_mt)
 
     if modality == ModelModality.VISION.value:
@@ -1364,7 +1445,7 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
             vision=vision,
             metadata_note=" · ".join(note_parts) if note_parts else None,
         )
-        return spec
+        return _attach_domain_metadata(spec, cfg, name)
 
     if modality in (ModelModality.VLM.value, ModelModality.ENCODER_DECODER.value) and isinstance(cfg.get("vision_config"), dict):
         if isinstance(cfg.get("text_config"), dict):
@@ -1389,13 +1470,15 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
         text_spec.active_params += vision.estimated_params + projector.estimated_params + cross_params
         if vision_diff_note:
             text_spec.metadata_note = f"{text_spec.metadata_note} · {vision_diff_note}" if text_spec.metadata_note else vision_diff_note
-        return text_spec
+        return _attach_domain_metadata(text_spec, cfg, name)
 
     # Encoder-only or LLM (preserve text_config fallback if a wrapper has only text_config)
     text_raw = cfg
     if isinstance(cfg.get("text_config"), dict):
         text_raw = {**cfg["text_config"], "architectures": cfg.get("architectures")}
-    return _parse_text_spec(text_raw, cfg, name, outer_arch, outer_mt, modality)
+    elif _is_wrap:
+        text_raw = effective_cfg
+    return _attach_domain_metadata(_parse_text_spec(text_raw, cfg, name, outer_arch, outer_mt, modality), cfg, name)
 
 
 # --- parameter estimation ---

@@ -4,6 +4,7 @@
  * and collapses contiguous AND interleaved repeating numbered blocks by structural signature hash.
  */
 import type { MetadataCoverage, TensorInfo, TensorRef } from '../../graph/types'
+import { classifyDomainArchitecture } from '../domains/classifier'
 import type { ArchSpec, StructuralModuleNode, StructuralOpKind, StructuralSpec } from '../spec'
 
 const QUANT_SCALE_RE = /(?:^|\.)(?:weight_scale(?:_inv)?|scale_inv|input_scale|activation_scale|weight_amax|amax|qzeros|outer_scale_denominator)$/i
@@ -390,6 +391,8 @@ export function buildStructuralArchSpec(
   opts?: {
     rawConfig?: Record<string, any> | null
     modelIndex?: Record<string, any> | null
+    modulesJson?: Array<Record<string, any>> | null
+    adapterConfig?: Record<string, any> | null
     coverage?: MetadataCoverage | null
     isLocal?: boolean
   }
@@ -428,6 +431,19 @@ export function buildStructuralArchSpec(
   }
 
   const complete = opts?.coverage ? opts.coverage.shardsNotInspected === 0 : true
+  const domainInfo = classifyDomainArchitecture({
+    rawConfig: rawCfg,
+    modelIndex: modelIdx,
+    modulesJson: opts?.modulesJson,
+    adapterConfig: opts?.adapterConfig,
+    modelId: name,
+    tensors,
+  })
+  const classification = {
+    ...domainInfo.classification,
+    inspectionMode: 'structural_checkpoint_tree' as const,
+    supportStage: 'structural_only' as const,
+  }
 
   return {
     name,
@@ -474,6 +490,10 @@ export function buildStructuralArchSpec(
     projector: null,
     fusion: null,
     structural,
+    domainClassification: classification,
+    perLayerSchedule: domainInfo.perLayerSchedule,
+    quantization: classification.quantization ?? null,
+    requires_trust_remote_code: classification.requiresTrustRemoteCode ?? false,
     metadata_note: noteParts.join(' · '),
     verification: {
       status: totalVerifiedParams > 0 ? (complete ? 'verified' : 'partial') : 'unverified',

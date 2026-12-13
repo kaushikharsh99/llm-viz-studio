@@ -8,6 +8,7 @@ import { buildLayerStack } from './layer'
 import { resolveProjector, resolveVision } from './plugins'
 import { buildEncoderMemoryOutput, buildTextInput, buildTextOutput } from './sections'
 import { buildStructuralAtlas } from './structuralAtlas'
+import { buildComposableAtlas } from './composableAtlas'
 import './builtins'
 
 /* ------------------------------------------------------------------------------------------------
@@ -54,6 +55,9 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
   })
   if (ir.isStructural && spec.structural) {
     return buildStructuralAtlas(spec, opts)
+  }
+  if (spec.subfamilyGraph) {
+    return buildComposableAtlas(spec, opts)
   }
   const b = new AtlasBuilder()
   const tokens = opts.tokens.length > 0 ? opts.tokens : [{ text: '<s>', tokenId: 1 }]

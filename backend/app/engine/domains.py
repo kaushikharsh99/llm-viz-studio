@@ -1,0 +1,357 @@
+"""Canonical 18 Level-One Domain Families & P0 classification pipeline for Python parity."""
+
+from __future__ import annotations
+
+import json
+import re
+from pathlib import Path
+from typing import Any
+
+from pydantic import BaseModel, Field
+
+_REPO_CATALOG = (
+    Path(__file__).resolve().parents[3]
+    / "frontend"
+    / "src"
+    / "engine"
+    / "domains"
+    / "catalog.json"
+)
+
+_FALLBACK_FAMILIES: list[dict[str, Any]] = [
+    {"id": "text", "label": "Text & Sequence Language Models", "shortLabel": "Text / LLM"},
+    {"id": "vision", "label": "Computer Vision & Image Generation", "shortLabel": "Vision"},
+    {"id": "video", "label": "Video & Spatiotemporal Models", "shortLabel": "Video"},
+    {"id": "audio", "label": "Audio, Speech & Music", "shortLabel": "Audio / Speech"},
+    {"id": "multimodal", "label": "Multimodal & Vision-Language Systems", "shortLabel": "Multimodal / VLM"},
+    {"id": "spatial_3d", "label": "Spatial 3D, Geometry & Reconstruction", "shortLabel": "Spatial 3D"},
+    {"id": "time_series", "label": "Time Series & Temporal Forecasting", "shortLabel": "Time Series"},
+    {"id": "graph", "label": "Graph & Geometric Relational Learning", "shortLabel": "Graph / GNN"},
+    {"id": "tabular", "label": "Tabular & Structured Data", "shortLabel": "Tabular"},
+    {"id": "recommendation", "label": "Recommendation, Retrieval & Ranking", "shortLabel": "Recommendation"},
+    {"id": "science_physics", "label": "Scientific ML & Physics Operators", "shortLabel": "Science / Physics"},
+    {"id": "bio_omics", "label": "Biology, Proteins, Genomics & Omics", "shortLabel": "Bio / Omics"},
+    {"id": "robotics_control", "label": "Robotics, Control & Embodied Policies", "shortLabel": "Robotics / RL"},
+    {"id": "world_models", "label": "World Models & Latent Environment Simulators", "shortLabel": "World Models"},
+    {"id": "geospatial", "label": "Geospatial & Earth Observation", "shortLabel": "Geospatial / EO"},
+    {"id": "medical", "label": "Medical Imaging & Clinical Systems", "shortLabel": "Medical / Clinical"},
+    {"id": "biosignal", "label": "Physiological Biosignals (ECG / EEG / EMG)", "shortLabel": "Biosignal"},
+    {"id": "classical_ml", "label": "Classical & Non-Neural Statistical ML", "shortLabel": "Classical ML"},
+]
+
+_SUBCONFIG_SUFFIX_RE = re.compile(
+    r"(?:_text_model|_vision_model|_vision_tower|_text_encoder|_vision_encoder|_audio_encoder|_encoder|_decoder|_backbone)$"
+)
+
+_COMPOSITE_WRAPPER_TYPES = {
+    "encoder-decoder",
+    "encoder_decoder",
+    "vision-encoder-decoder",
+    "vision_encoder_decoder",
+    "speech-encoder-decoder",
+    "speech_encoder_decoder",
+    "vision-text-dual-encoder",
+    "vision_text_dual_encoder",
+    "rag",
+    "bert-generation",
+}
+
+
+def load_domain_catalog() -> dict[str, Any]:
+    if _REPO_CATALOG.exists():
+        return json.loads(_REPO_CATALOG.read_text(encoding="utf-8"))
+    return {"version": 1, "families": _FALLBACK_FAMILIES, "subfamilies": []}
+
+
+CATALOG = load_domain_catalog()
+DOMAIN_FAMILY_MAP: dict[str, dict[str, Any]] = {
+    f["id"]: f for f in CATALOG.get("families", _FALLBACK_FAMILIES)
+}
+
+
+class QuantizationInfo(BaseModel):
+    method: str
+    bits: int | None = None
+    groupSize: int | None = None
+
+
+class PerLayerSchedule(BaseModel):
+    layerTypes: list[str] | None = None
+    mlpLayerTypes: list[str] | None = None
+    headsPerLayer: list[int] | None = None
+    kvHeadsPerLayer: list[int] | None = None
+    mtpLayerTypes: list[str] | None = None
+    hasHeterogeneousSchedule: bool = False
+
+
+class DomainClassification(BaseModel):
+    domainFamily: str
+    domainLabel: str
+    subfamilyId: str
+    subfamilyLabel: str
+    archPluginId: str | None = None
+    inspectionMode: str = "semantic_full"
+    supportStage: str = "semantic_full"
+    confidence: str = "explicit"
+    evidence: list[str] = Field(default_factory=list)
+    generativeParadigms: list[str] = Field(default_factory=list)
+    trainingObjectives: list[str] = Field(default_factory=list)
+    taskHeads: list[str] = Field(default_factory=list)
+    libraryName: str | None = None
+    quantization: QuantizationInfo | None = None
+    requiresTrustRemoteCode: bool = False
+    isCompositeWrapper: bool = False
+    collapsedSubConfigs: list[str] = Field(default_factory=list)
+    compatibilityAliases: list[str] | None = None
+
+
+def collapse_subconfig_model_type(mt: str | None) -> str:
+    clean = str(mt or "").strip().lower()
+    if not clean:
+        return ""
+    return _SUBCONFIG_SUFFIX_RE.sub("", clean)
+
+
+def unwrap_composite_config(raw_cfg: dict[str, Any]) -> tuple[bool, list[str], dict[str, Any], str, list[str]]:
+    outer_mt = str(raw_cfg.get("model_type") or "").strip().lower()
+    outer_archs = [str(a) for a in (raw_cfg.get("architectures") or [])]
+    collapsed: list[str] = []
+    is_wrapper = outer_mt in _COMPOSITE_WRAPPER_TYPES or bool(raw_cfg.get("encoder") and raw_cfg.get("decoder"))
+    effective = dict(raw_cfg)
+
+    for key in ("encoder", "decoder", "question_encoder", "generator", "text_config", "llm_config", "vision_config", "audio_config"):
+        sub = raw_cfg.get(key)
+        if isinstance(sub, dict):
+            sub_mt = str(sub.get("model_type") or "").strip().lower()
+            if sub_mt:
+                collapsed.append(sub_mt)
+
+    if is_wrapper:
+        dec = raw_cfg.get("decoder") if isinstance(raw_cfg.get("decoder"), dict) else None
+        enc = raw_cfg.get("encoder") if isinstance(raw_cfg.get("encoder"), dict) else None
+        gen = raw_cfg.get("generator") if isinstance(raw_cfg.get("generator"), dict) else None
+        src = dec or gen or enc
+        if src:
+            effective = {**src, **raw_cfg}
+            for fld in ("hidden_size", "num_hidden_layers", "num_attention_heads", "intermediate_size", "vocab_size"):
+                if effective.get(fld) is None:
+                    effective[fld] = src.get(fld) if src.get(fld) is not None else (enc.get(fld) if enc else None)
+
+    return is_wrapper, collapsed, effective, outer_mt, outer_archs
+
+
+def extract_per_layer_schedule(cfg: dict[str, Any]) -> PerLayerSchedule:
+    lt = [str(x) for x in cfg["layer_types"]] if isinstance(cfg.get("layer_types"), list) else None
+    mlt = [str(x) for x in cfg["mlp_layer_types"]] if isinstance(cfg.get("mlp_layer_types"), list) else None
+    hpl = [int(x) for x in cfg["num_attention_heads_per_layer"]] if isinstance(cfg.get("num_attention_heads_per_layer"), list) else None
+    khpl = [int(x) for x in cfg["num_key_value_heads_per_layer"]] if isinstance(cfg.get("num_key_value_heads_per_layer"), list) else None
+    mtp = [str(x) for x in cfg["mtp_layer_types"]] if isinstance(cfg.get("mtp_layer_types"), list) else None
+    has_plc = isinstance(cfg.get("per_layer_config"), dict)
+    hetero = has_plc or any(arr is not None and len(set(arr)) > 1 for arr in (lt, mlt, hpl, khpl)) or bool(mtp)
+    return PerLayerSchedule(
+        layerTypes=lt,
+        mlpLayerTypes=mlt,
+        headsPerLayer=hpl,
+        kvHeadsPerLayer=khpl,
+        mtpLayerTypes=mtp,
+        hasHeterogeneousSchedule=hetero,
+    )
+
+
+def infer_quantization(cfg: dict[str, Any]) -> QuantizationInfo | None:
+    qc = cfg.get("quantization_config")
+    if not isinstance(qc, dict):
+        return None
+    raw_method = str(qc.get("quant_method") or qc.get("quantization_method") or qc.get("format") or "").lower()
+    method = raw_method or "quantized"
+    if qc.get("load_in_4bit") or qc.get("bnb_4bit_quant_type"):
+        method = "bitsandbytes_4bit"
+    elif qc.get("load_in_8bit"):
+        method = "bitsandbytes_8bit"
+    elif "mxfp4" in raw_method:
+        method = "mxfp4"
+    elif "fp8" in raw_method or qc.get("fmt") == "e4m3":
+        method = "fp8"
+    elif "awq" in raw_method:
+        method = "awq"
+    elif "gptq" in raw_method:
+        method = "gptq"
+    elif "compressed-tensors" in raw_method or "compressed_tensors" in raw_method:
+        method = "compressed_tensors"
+    bits = qc.get("bits") if isinstance(qc.get("bits"), int) else (4 if qc.get("load_in_4bit") or "4" in raw_method else (8 if qc.get("load_in_8bit") or "8" in raw_method else None))
+    group_size = qc.get("group_size") if isinstance(qc.get("group_size"), int) else None
+    return QuantizationInfo(method=method, bits=bits, groupSize=group_size)
+
+
+def infer_task_heads(cfg: dict[str, Any], model_id: str = "") -> list[str]:
+    archs = [str(a) for a in (cfg.get("architectures") or [])]
+    arch_str = " ".join(archs)
+    low_id = model_id.lower()
+    heads: list[str] = []
+    if re.search(r"ForSequenceClassification", arch_str, re.I):
+        heads.append("head.cross_encoder_score" if re.search(r"rerank|cross[-_]?encoder", low_id) else "head.sequence_classification")
+    if re.search(r"ForTokenClassification|ForQuestionAnswering", arch_str, re.I):
+        heads.append("head.token_classification")
+    if re.search(r"ForCTC", arch_str, re.I):
+        heads.append("head.asr_ctc")
+    if re.search(r"ForXVector|ForAudioFrameClassification|Embedding|SentenceTransformer", arch_str, re.I):
+        heads.append("head.embedding_pooling")
+    if re.search(r"ForObjectDetection", arch_str, re.I):
+        heads.append("head.object_detection")
+    if re.search(r"ForInstanceSegmentation|ForMaskGeneration|Sam.*Model", arch_str, re.I):
+        heads.append("head.instance_segmentation")
+    if re.search(r"ForSemanticSegmentation|ForUniversalSegmentation", arch_str, re.I):
+        heads.append("head.semantic_segmentation")
+    if re.search(r"ForDepthEstimation", arch_str, re.I):
+        heads.append("head.depth_normal")
+    if re.search(r"ForProteinFolding|ESMFold", arch_str, re.I):
+        heads.append("head.molecular_coordinates")
+    if re.search(r"ForForecasting|Chronos", arch_str, re.I):
+        heads.append("head.forecast_distribution")
+    return list(dict.fromkeys(heads))
+
+
+def classify_domain_architecture(
+    raw_cfg: dict[str, Any] | None = None,
+    model_id: str = "",
+    *,
+    model_index: dict[str, Any] | None = None,
+    modules_json: list[dict[str, Any]] | None = None,
+    adapter_config: dict[str, Any] | None = None,
+    pipeline_tag: str | None = None,
+    library_name: str | None = None,
+    tensor_names: list[str] | None = None,
+) -> tuple[DomainClassification, dict[str, Any] | None, PerLayerSchedule]:
+    cfg_in = raw_cfg or {}
+    is_wrapper, collapsed, cfg, outer_mt, archs = unwrap_composite_config(cfg_in)
+    schedule = extract_per_layer_schedule(cfg)
+    quant = infer_quantization(cfg)
+    trust_remote = isinstance(cfg_in.get("auto_map"), dict)
+    heads = infer_task_heads(cfg, model_id)
+    mt = str(cfg.get("model_type") or outer_mt or "").strip().lower()
+    collapsed_mt = collapse_subconfig_model_type(mt)
+    arch_lower = [a.lower() for a in archs]
+    cfg_keys = set(cfg.keys())
+    lib = str(library_name or cfg_in.get("library_name") or ("diffusers" if model_index else "")).strip().lower()
+    subfamilies: list[dict[str, Any]] = CATALOG.get("subfamilies", [])
+    low_id = model_id.lower()
+    ptag = str(pipeline_tag or "").strip().lower()
+    tnames = [t.lower() for t in (tensor_names or [])[:200]]
+
+    def finalize(
+        entry: dict[str, Any] | None,
+        family: str,
+        confidence: str,
+        evidence: list[str],
+        *,
+        paradigms: list[str] | None = None,
+        objectives: list[str] | None = None,
+        force_structural: bool = False,
+    ) -> tuple[DomainClassification, dict[str, Any] | None, PerLayerSchedule]:
+        fam_id = entry["domainFamily"] if entry else family
+        fam_meta = DOMAIN_FAMILY_MAP.get(fam_id, DOMAIN_FAMILY_MAP["text"])
+        is_struct = force_structural or (entry is None and bool(tnames) and not cfg_in.get("hidden_size"))
+        mode = (
+            "structural_checkpoint_tree"
+            if is_struct
+            else ("semantic_full" if entry and entry.get("status") == "supported" else ("semantic_partial" if entry or cfg else "metadata_only"))
+        )
+        stage = (
+            "structural_only"
+            if is_struct
+            else ("semantic_full" if entry and entry.get("status") == "supported" else ("semantic_partial" if entry else "planned"))
+        )
+        merged_paradigms = list(dict.fromkeys([*((entry.get("generativeParadigms") or []) if entry else []), *(paradigms or [])]))
+        merged_objectives = list(dict.fromkeys([*((entry.get("trainingObjectives") or []) if entry else []), *(objectives or [])]))
+        merged_heads = list(dict.fromkeys([*heads, *((entry.get("taskHeads") or []) if entry else [])]))
+        cls = DomainClassification(
+            domainFamily=fam_meta["id"],
+            domainLabel=fam_meta["label"],
+            subfamilyId=entry["id"] if entry else f"{fam_meta['id']}.generic_domain",
+            subfamilyLabel=entry["title"] if entry else f"{fam_meta['shortLabel']} Architecture",
+            archPluginId=mt or (archs[0] if archs else None),
+            inspectionMode=mode,
+            supportStage=stage,
+            confidence=confidence,
+            evidence=evidence,
+            generativeParadigms=merged_paradigms,
+            trainingObjectives=merged_objectives,
+            taskHeads=merged_heads,
+            libraryName=lib or None,
+            quantization=quant,
+            requiresTrustRemoteCode=trust_remote,
+            isCompositeWrapper=is_wrapper,
+            collapsedSubConfigs=collapsed,
+            compatibilityAliases=entry.get("compatibilityAliases") if entry else None,
+        )
+        return cls, entry, schedule
+
+    chronos_entry = next((s for s in subfamilies if s["id"] == "time_series.encoder_forecaster"), None)
+    if "chronos_config" in cfg or any("chronos2model" in a or "chronosbolt" in a for a in arch_lower):
+        return finalize(chronos_entry, "time_series", "explicit", ["chronos matched time_series"])
+
+    for entry in subfamilies:
+        mts = [x.lower() for x in entry.get("modelTypes") or []]
+        if mt and (mt in mts or (collapsed_mt and collapsed_mt in mts)):
+            return finalize(entry, entry["domainFamily"], "explicit", [f"model_type={mt} matched {entry['id']}"])
+        entry_archs = [x.lower() for x in entry.get("architectures") or []]
+        if entry_archs and any(a in entry_archs for a in arch_lower):
+            return finalize(entry, entry["domainFamily"], "explicit", [f"architectures={archs[0]} matched {entry['id']}"])
+
+    if isinstance(model_index, dict):
+        cls_name = str(model_index.get("_class_name") or "DiffusionPipeline").lower()
+        fam = "audio" if any(k in cls_name for k in ("audio", "music")) else (
+            "video" if any(k in cls_name for k in ("wan", "ltx", "cogvideo", "hunyuanvideo", "mochi", "svd", "animatediff", "cosmos", "video")) else (
+                "spatial_3d" if any(k in cls_name for k in ("shap", "trellis", "zero123", "3d")) else (
+                    "bio_omics" if any(k in cls_name for k in ("proteina", "protein")) else "vision"
+                )
+            )
+        )
+        fallback = next((s for s in subfamilies if s["domainFamily"] == fam and s.get("stages")), None)
+        return finalize(fallback, fam, "manifest", [f"diffusers model_index.json ({cls_name})"], paradigms=["generative.diffusion_score"], force_structural=True)
+
+    if isinstance(modules_json, list) and modules_json:
+        enc_entry = next((s for s in subfamilies if s["id"] == "text.encoder_only_postln"), None)
+        return finalize(enc_entry, "text", "manifest", ["sentence-transformers modules.json"], objectives=["objective.contrastive_alignment"])
+
+    if isinstance(adapter_config, dict):
+        base_entry = next((s for s in subfamilies if s["id"] == "text.causal_dense_llm"), None)
+        return finalize(base_entry, "text", "manifest", ["peft adapter_config.json"], force_structural=bool(tnames) and not cfg_in.get("hidden_size"))
+
+    if lib:
+        for entry in subfamilies:
+            if any(lib_tok in lib for lib_tok in (entry.get("libraryNames") or [])):
+                return finalize(entry, entry["domainFamily"], "manifest", [f"library_name={lib} matched {entry['domainFamily']}"])
+        if "timm" in lib or "ultralytics" in lib:
+            return finalize(None, "vision", "manifest", [f"library_name={lib}"], force_structural=bool(tnames))
+
+    for entry in subfamilies:
+        keys = entry.get("configKeys") or []
+        hit = next((k for k in keys if k in cfg_keys), None)
+        if hit:
+            return finalize(entry, entry["domainFamily"], "config_signature", [f"config key '{hit}' matched {entry['domainFamily']}"])
+
+    if cfg.get("vision_config") and (cfg.get("text_config") or cfg.get("llm_config") or cfg.get("hidden_size")):
+        return finalize(next((s for s in subfamilies if s["id"] == "multimodal.token_fusion_mlp"), None), "multimodal", "config_signature", ["vision+text config matched multimodal"])
+    if cfg.get("is_encoder_decoder"):
+        return finalize(next((s for s in subfamilies if s["id"] == "text.encoder_decoder"), None), "text", "config_signature", ["is_encoder_decoder matched text"])
+    if (cfg.get("hidden_size") or cfg.get("d_model") or cfg.get("n_embd")) and (cfg.get("num_hidden_layers") or cfg.get("n_layer") or cfg.get("num_layers")):
+        return finalize(next((s for s in subfamilies if s["id"] == "text.causal_dense_llm"), None), "text", "config_signature", ["hidden_size + num_layers matched text"])
+
+    if tnames:
+        for entry in subfamilies:
+            pats = entry.get("tensorPatterns") or []
+            if pats and any(re.search(p, t, re.I) for p in pats for t in tnames):
+                return finalize(entry, entry["domainFamily"], "tensor_signature", [f"tensor pattern matched {entry['domainFamily']}"], force_structural=True)
+
+    if ptag:
+        for entry in subfamilies:
+            if ptag in (entry.get("pipelineTags") or []):
+                return finalize(entry, entry["domainFamily"], "heuristic", [f"pipeline_tag={ptag}"], force_structural=bool(tnames))
+
+    for entry in subfamilies:
+        kw = next((k for k in (entry.get("repoKeywords") or []) if k in low_id), None)
+        if kw:
+            return finalize(entry, entry["domainFamily"], "heuristic", [f"repo keyword '{kw}' matched {entry['domainFamily']}"], force_structural=bool(tnames))
+
+    return finalize(None, "text", "heuristic", ["default domain router fallback"], force_structural=bool(tnames))

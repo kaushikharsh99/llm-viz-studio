@@ -21,6 +21,9 @@ export interface DiscoveredWeightSource {
 export interface RepoDiscoveryPlan {
   hasRootConfig: boolean
   modelIndexPath: string | null
+  modulesJsonPath: string | null
+  adapterConfigPath: string | null
+  openClipConfigPath: string | null
   componentConfigPaths: Record<string, string>
   weightSources: DiscoveredWeightSource[]
 }
@@ -94,6 +97,9 @@ export function buildRepoDiscoveryPlan(
   const filePaths = new Set(entries.filter(e => !e.type || e.type === 'file' || e.type === 'blob').map(e => e.path))
   const hasRootConfig = filePaths.has('config.json')
   const modelIndexPath = filePaths.has('model_index.json') ? 'model_index.json' : null
+  const modulesJsonPath = filePaths.has('modules.json') ? 'modules.json' : null
+  const adapterConfigPath = filePaths.has('adapter_config.json') ? 'adapter_config.json' : null
+  const openClipConfigPath = filePaths.has('open_clip_config.json') ? 'open_clip_config.json' : null
 
   const declaredDiffusersComps = new Set<string>()
   if (modelIndexJson && typeof modelIndexJson === 'object') {
@@ -150,6 +156,9 @@ export function buildRepoDiscoveryPlan(
   return {
     hasRootConfig,
     modelIndexPath,
+    modulesJsonPath,
+    adapterConfigPath,
+    openClipConfigPath,
     componentConfigPaths,
     weightSources,
   }

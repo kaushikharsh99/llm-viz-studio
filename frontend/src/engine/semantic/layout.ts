@@ -13,6 +13,7 @@ import type {
 } from './types'
 import { fmtCount } from '../render/svg'
 import { computeStructuralDiagramLayout } from '../structural/structuralSemantic'
+import { computeComposableDiagramLayout } from '../domains/composableRenderer'
 
 const TCX = 470
 const OUTER_W = 640
@@ -2066,6 +2067,11 @@ export function computeDiagramLayout(
   state: WorkspaceState
 ): DiagramLayout {
   const { preset, expandedIds, focusedNodeId, activeStage } = state
+
+  // 0b. Composable Domain-Subfamily Topology IR (handles Focus Mode internally too)
+  if (spec.subfamilyGraph) {
+    return computeComposableDiagramLayout(root, spec, state)
+  }
 
   // 1. Focus Mode
   if (focusedNodeId) {

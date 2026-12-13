@@ -6,6 +6,7 @@ import { buildArchitectureIR, type IRTower } from '../ir/architectureIR'
 import type { ModelComponent, TensorInfo, TensorRef } from '../../graph/types'
 import { annotate } from '../../graph/mapping'
 import { buildStructuralSemanticTree } from '../structural/structuralSemantic'
+import { buildComposableSemanticTree } from '../domains/composableRenderer'
 import { indexTensors, type TensorIndex } from '../../graph/tensors'
 import type { SemanticNode } from './types'
 
@@ -3233,6 +3234,11 @@ export function buildSemanticTree(
   // 0. Universal Structural SafeTensors Graph
   if (ir.isStructural && spec.structural) {
     return buildStructuralSemanticTree(spec)
+  }
+
+  // 0b. Composable Domain-Subfamily Topology IR
+  if (spec.subfamilyGraph) {
+    return buildComposableSemanticTree(spec, tensors)
   }
 
   // 1. Pure Vision Encoder
