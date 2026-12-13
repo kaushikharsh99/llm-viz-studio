@@ -138,6 +138,16 @@ describe('Module Mapping Precedence and Recognition (Phase 2.2)', () => {
     expect(mapTensorDetailed('language_model.model.layers.1.post_feedforward_layernorm.weight')).toMatchObject({ component: 'text', layer: 1, module: 'post_feedforward_layernorm' })
     expect(mapTensorDetailed('language_model.model.embed_tokens.weight')).toMatchObject({ component: 'text', module: 'embedding' })
     expect(mapTensorDetailed('language_model.lm_head.weight')).toMatchObject({ component: 'head', module: 'lm_head' })
+
+    // BLOOM
+    expect(mapTensorDetailed('word_embeddings.weight')).toMatchObject({ component: 'text', module: 'embedding' })
+    expect(mapTensorDetailed('word_embeddings_layernorm.weight')).toMatchObject({ component: 'text', module: 'embed_norm' })
+    expect(mapTensorDetailed('h.0.input_layernorm.weight')).toMatchObject({ component: 'text', layer: 0, module: 'input_layernorm' })
+    expect(mapTensorDetailed('h.0.self_attention.query_key_value.weight')).toMatchObject({ component: 'text', layer: 0, module: 'attention_qkv_fused' })
+    expect(mapTensorDetailed('h.0.self_attention.dense.bias')).toMatchObject({ component: 'text', layer: 0, module: 'o_proj' })
+    expect(mapTensorDetailed('h.0.mlp.dense_h_to_4h.weight')).toMatchObject({ component: 'text', layer: 0, module: 'fc1' })
+    expect(mapTensorDetailed('h.0.mlp.dense_4h_to_h.weight')).toMatchObject({ component: 'text', layer: 0, module: 'fc2' })
+    expect(mapTensorDetailed('ln_f.weight')).toMatchObject({ component: 'text', module: 'final_norm' })
   })
 
   it('maps Vision, Projector/Merger, and Mllama Cross-Attention tensors accurately', () => {

@@ -374,27 +374,51 @@ function TokensVisual({ tokens, ids, embed }: { tokens: string[]; ids: number[];
   )
 }
 
-function BarsVisual({ items, title, color }: { items: Array<{ label: string; value: number }>; title: string; color: string }) {
+function BarsVisual({
+  items,
+  title,
+  color,
+  subtitle,
+}: {
+  items: Array<{ label: string; value: number }>
+  title: string
+  color: string
+  subtitle?: string
+}) {
   const t = useTick(60, 40)
   const grow = Math.min(1, t / 20)
-  const maxV = Math.max(1e-6, ...items.map(i => i.value))
+  const shown = items.slice(0, 10)
+  const maxV = Math.max(1e-6, ...shown.map(i => i.value))
+  const rowStep = shown.length > 6 ? Math.floor((subtitle ? 206 : 224) / shown.length) : 36
+  const barH = Math.min(22, Math.max(14, rowStep - 7))
+  const yStart = subtitle ? 52 : 56
+  const fontSz = shown.length > 6 ? 11.5 : 13
   return (
     <svg viewBox="0 0 640 300" className="tsv-svg" role="img" aria-label={title}>
-      <text x={320} y={34} textAnchor="middle" fontSize={13} fontWeight={800} fill={C.ink}>
+      <text x={320} y={28} textAnchor="middle" fontSize={13} fontWeight={800} fill={C.ink}>
         {title}
       </text>
-      {items.slice(0, 6).map((it, i) => (
-        <g key={`${it.label}-${i}`}>
-          <text x={170} y={74 + i * 36} textAnchor="end" fontSize={13} fontWeight={700} fill={C.ink}>
-            {it.label.slice(0, 14)}
-          </text>
-          <rect x={184} y={58 + i * 36} width={360} height={22} rx={6} fill="var(--bg-surface-subtle, #f1f5f9)" />
-          <rect x={184} y={58 + i * 36} width={360 * (it.value / maxV) * grow} height={22} rx={6} fill={i === 0 ? color : '#94a3b8'} />
-          <text x={554} y={74 + i * 36} fontSize={12} fontWeight={700} fill={C.muted} fontFamily="ui-monospace, Menlo, monospace">
-            {(it.value * 100).toFixed(1)}%
-          </text>
-        </g>
-      ))}
+      {subtitle && (
+        <text x={320} y={44} textAnchor="middle" fontSize={11} fontWeight={700} fill={C.actDark}>
+          {subtitle}
+        </text>
+      )}
+      {shown.map((it, i) => {
+        const yTop = yStart + i * rowStep
+        const yText = yTop + barH * 0.72
+        return (
+          <g key={`${it.label}-${i}`}>
+            <text x={170} y={yText} textAnchor="end" fontSize={fontSz} fontWeight={700} fill={C.ink}>
+              {it.label.slice(0, 14)}
+            </text>
+            <rect x={184} y={yTop} width={360} height={barH} rx={Math.min(6, barH / 3)} fill="var(--bg-surface-subtle, #f1f5f9)" />
+            <rect x={184} y={yTop} width={360 * (it.value / maxV) * grow} height={barH} rx={Math.min(6, barH / 3)} fill={i === 0 ? color : '#94a3b8'} />
+            <text x={554} y={yText} fontSize={11.5} fontWeight={700} fill={C.muted} fontFamily="ui-monospace, Menlo, monospace">
+              {(it.value * 100).toFixed(1)}%
+            </text>
+          </g>
+        )
+      })}
     </svg>
   )
 }
@@ -518,6 +542,7 @@ export default function TourStepVisual({ stage, tokens: tokenObjs, dims, playing
     return (
       <BarsVisual
         title={`Router: top ${r.expertsPerTok} of ${r.numExperts} experts for the last token (illustrative)`}
+        subtitle={r.sharedExperts && r.sharedExperts > 0 ? `+ ${r.sharedExperts} always-on Shared Expert${r.sharedExperts > 1 ? 's' : ''}` : undefined}
         color={C.weight}
         items={r.activeExperts.map((e, i) => ({ label: `Expert ${e}`, value: r.gateWeights[i] ?? 0 }))}
       />

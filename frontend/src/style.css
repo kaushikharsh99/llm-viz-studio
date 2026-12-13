@@ -1284,6 +1284,16 @@ code {
   font-family: var(--font-mono);
 }
 
+.tensors-table-scroll td:first-child {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  max-width: 195px;
+}
+
+.tensors-table-scroll td:not(:first-child) {
+  white-space: nowrap;
+}
+
 .inspector-model-overview table {
   width: 100%;
   border-collapse: collapse;
@@ -2302,6 +2312,7 @@ code {
 
 .layer-picker select {
   height: var(--ctl-h);
+  line-height: calc(var(--ctl-h) - 2px);
   padding: 0 28px 0 10px;
   border-radius: var(--ctl-r);
   border-color: var(--border-strong);

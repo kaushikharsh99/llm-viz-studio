@@ -372,14 +372,33 @@ def _classify_modality(cfg: dict, outer_arch: str, outer_mt: str) -> str:
     return ModelModality.LLM.value
 
 
-def _compute_num_patches(image_size: int | list[int] | None, patch_size: int | None) -> int | None:
+def _resolve_scalar_or_last_int(val: Any) -> int | None:
+    if isinstance(val, list):
+        nums = [int(v) for v in val if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0]
+        return nums[-1] if nums else None
+    if isinstance(val, (int, float)) and not isinstance(val, bool):
+        return int(val)
+    return None
+
+
+def _compute_num_patches(
+    image_size: int | list[int] | None, patch_size: int | list[int] | None
+) -> int | None:
     if image_size is None or not patch_size:
         return None
+    if isinstance(patch_size, list):
+        ph = int(patch_size[0]) if len(patch_size) >= 1 and patch_size[0] else 0
+        pw = int(patch_size[1]) if len(patch_size) >= 2 and patch_size[1] else ph
+    elif isinstance(patch_size, (int, float)):
+        ph = pw = int(patch_size)
+    else:
+        return None
+    if ph <= 0 or pw <= 0:
+        return None
     if isinstance(image_size, list) and len(image_size) >= 2:
-        return (int(image_size[0]) // patch_size) * (int(image_size[1]) // patch_size)
+        return (int(image_size[0]) // ph) * (int(image_size[1]) // pw)
     if isinstance(image_size, (int, float)):
-        side = int(image_size) // patch_size
-        return side * side
+        return (int(image_size) // ph) * (int(image_size) // pw)
     return None
 
 
@@ -436,36 +455,75 @@ def _estimate_vision_params(v: VisionSpec) -> int:
     return patch_embed + special + pos_embed + blocks + pre + post + head
 
 
-def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bool, name: str) -> VisionSpec:
+def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bool, name: str) -> tuple[VisionSpec, str | None]:
     vcfg = raw_cfg.get("vision_config") if isinstance(raw_cfg.get("vision_config"), dict) else raw_cfg
     v_mt = str(vcfg.get("model_type") or outer_mt or "vit").lower()
+    is_siglip_diff = v_mt in ("siglip_vision_model", "siglip2_vision_model", "siglip", "siglip2")
+    diff_defaults_applied = False
 
     hidden = _get(vcfg, "hidden_size", "embed_dim", "d_model", "dim")
     layers = _get(vcfg, "num_hidden_layers", "depth", "num_layers", "n_layer")
+    if is_siglip_diff:
+        # HF PretrainedConfig.to_diff_dict() omits fields matching SiglipVisionConfig/Siglip2VisionConfig defaults
+        if hidden is None:
+            hidden = 768
+            diff_defaults_applied = True
+        if layers is None:
+            layers = 12
+            diff_defaults_applied = True
     if hidden is None or layers is None:
         raise SystemExit(
             f"vision config for '{name}' has no recognizable hidden_size/num_hidden_layers "
             f"(model_type={v_mt!r})."
         )
     global_layers = int(_get(vcfg, "num_global_layers", default=0) or 0)
-    heads = _get(vcfg, "num_attention_heads", "num_heads", "n_head")
+    heads = _resolve_scalar_or_last_int(_get(vcfg, "num_attention_heads", "num_heads", "n_head"))
+    if heads is None and is_siglip_diff:
+        heads = 12
+        diff_defaults_applied = True
     if heads is None:
         heads = max(hidden // 64, 1)
-    kv_heads = _get(vcfg, "num_key_value_heads", "num_kv_heads", default=heads)
+    kv_heads = _resolve_scalar_or_last_int(_get(vcfg, "num_key_value_heads", "num_kv_heads")) or heads
     head_dim = _get(vcfg, "head_dim", default=hidden // heads)
 
     inter = _get(vcfg, "intermediate_size", "ffn_dim")
     if inter is None:
         mlp_ratio = vcfg.get("mlp_ratio")
-        inter = round(hidden * float(mlp_ratio)) if mlp_ratio else 4 * hidden
+        if mlp_ratio:
+            inter = round(hidden * float(mlp_ratio))
+    if inter is None and is_siglip_diff:
+        inter = 3072
+        diff_defaults_applied = True
+    if inter is None:
+        inter = 4 * hidden
 
-    patch_size = vcfg.get("patch_size")
+    raw_patch_size = vcfg.get("patch_size")
+    patch_size = raw_patch_size[0] if isinstance(raw_patch_size, list) and raw_patch_size else raw_patch_size
+    if patch_size is None and is_siglip_diff:
+        patch_size = 16
+        diff_defaults_applied = True
+    if not isinstance(patch_size, int):
+        patch_size = int(patch_size) if isinstance(patch_size, float) else None
     temporal_patch_size = vcfg.get("temporal_patch_size")
     patch_embed_kind = "conv3d" if temporal_patch_size is not None else "conv2d"
 
-    image_size = vcfg.get("image_size")
+    raw_image_size = vcfg.get("image_size")
+    explicit_null_image_size = "image_size" in vcfg and raw_image_size is None
+    raw_num_patches = vcfg.get("num_patches")
+    has_explicit_num_patches = isinstance(raw_num_patches, int) and not isinstance(raw_num_patches, bool) and raw_num_patches > 0
+    image_size = (
+        raw_image_size
+        if isinstance(raw_image_size, (int, list)) and not isinstance(raw_image_size, bool)
+        else None
+    )
+    if image_size is None and is_siglip_diff and not explicit_null_image_size and not has_explicit_num_patches:
+        image_size = 224
+        diff_defaults_applied = True
+
     num_channels = int(_get(vcfg, "num_channels", "in_chans", "in_channels", default=3))
-    num_patches = _compute_num_patches(image_size, patch_size)
+    num_patches = _compute_num_patches(image_size, raw_patch_size if isinstance(raw_patch_size, list) else patch_size)
+    if num_patches is None and has_explicit_num_patches:
+        num_patches = int(raw_num_patches)
 
     if vcfg.get("class_token") is not None:
         has_cls = bool(vcfg["class_token"])
@@ -510,7 +568,7 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
             "hidden_act",
             "hidden_activation",
             "activation_function",
-            default="silu" if mlp_type == "swiglu" else "gelu",
+            default="silu" if mlp_type == "swiglu" else ("gelu_pytorch_tanh" if is_siglip_diff else "gelu"),
         )
     )
 
@@ -623,7 +681,8 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
         projection_dim=proj_dim,
     )
     v_spec.estimated_params = _estimate_vision_params(v_spec)
-    return v_spec
+    diff_note = "Base SiglipVisionConfig defaults applied for omitted HF diff_dict fields" if diff_defaults_applied else None
+    return v_spec, diff_note
 
 
 def _parse_projector_spec(raw_cfg: dict, vision: VisionSpec, text_hidden: int, outer_mt: str) -> ProjectorSpec:
@@ -807,7 +866,7 @@ def _parse_text_spec(
     modality: str,
 ) -> ArchSpec:
     model_type = str(cfg.get("model_type") or outer_mt or "unknown").lower()
-    hidden = _get(cfg, "hidden_size", "n_embd", "d_model", "dim", "hidden_dim")
+    hidden = _get(cfg, "hidden_size", "n_embd", "n_embed", "d_model", "dim", "hidden_dim")
     layers = _get(cfg, "num_hidden_layers", "n_layer", "num_layers", "n_layers")
     heads = _get(cfg, "num_attention_heads", "n_head", "num_heads", "n_heads")
     if hidden is None or layers is None:
@@ -897,9 +956,9 @@ def _parse_text_spec(
         o_proj_bias = False
         att_bias = qkv_bias
     else:
-        att_bias = bool(cfg.get("attention_bias", model_type == "gpt2"))
+        att_bias = bool(cfg.get("attention_bias", cfg.get("qkv_bias", model_type in ("gpt2", "bloom"))))
         qkv_bias = att_bias
-        o_proj_bias = att_bias
+        o_proj_bias = bool(cfg.get("o_proj_bias", att_bias))
 
     attention = Attention(
         kind=kind,
@@ -947,7 +1006,7 @@ def _parse_text_spec(
     theta = _get(cfg, "rope_theta", "rotary_emb_base", "rope_embedding_base")
     if theta is None and isinstance(cfg.get("rope_parameters"), dict):
         theta = cfg["rope_parameters"].get("rope_theta")
-    if cfg.get("alibi"):
+    if cfg.get("alibi") or model_type == "bloom":
         positional = "alibi"
     elif theta is not None:
         positional = "rope"
@@ -1017,14 +1076,30 @@ def _parse_text_spec(
 def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
     outer_arch = (cfg.get("architectures") or ["?"])[0]
     outer_mt = str(cfg.get("model_type") or "").lower()
+    if (
+        ("istftnet" in cfg and ("n_mels" in cfg or "plbert" in cfg))
+        or outer_mt in ("omnivoice", "qwen3_tts")
+        or outer_arch in ("OmniVoice", "Qwen3TTSForConditionalGeneration")
+        or ("audio_codebook_weights" in cfg and "audio_vocab_size" in cfg)
+    ):
+        label = outer_mt or (outer_arch if outer_arch != "?" else "audio/tts")
+        raise SystemExit(
+            f"Unsupported TTS / audio-codec architecture ({label!r}) for '{name}': "
+            "speech synthesis and multi-codebook vocoders are not supported yet."
+        )
     modality = _classify_modality(cfg, outer_arch, outer_mt)
 
     if modality == ModelModality.VISION.value:
         is_contrastive = _is_dual_encoder_contrastive(cfg, outer_arch, outer_mt)
-        vision = _parse_vision_spec(cfg, outer_mt, outer_arch, is_vlm=False, name=name)
+        vision, vision_diff_note = _parse_vision_spec(cfg, outer_mt, outer_arch, is_vlm=False, name=name)
         patch_embed_est = (
             vision.hidden_size * vision.num_channels * (vision.temporal_patch_size or 1) * ((vision.patch_size or 0) ** 2)
         )
+        notes = [
+            "Dual-encoder contrastive model; showing Vision Encoder" if is_contrastive else None,
+            vision_diff_note,
+        ]
+        note_parts = [n for n in notes if n]
         spec = ArchSpec(
             name=name,
             model_type=vision.model_type if not outer_mt else outer_mt,
@@ -1058,7 +1133,7 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
             embed_params=patch_embed_est,
             kv_cache_per_token_bytes=0,
             vision=vision,
-            metadata_note="Dual-encoder contrastive model; showing Vision Encoder" if is_contrastive else None,
+            metadata_note=" · ".join(note_parts) if note_parts else None,
         )
         return spec
 
@@ -1073,7 +1148,7 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
             text_raw["architectures"] = cfg["architectures"]
 
         text_spec = _parse_text_spec(text_raw, cfg, name, outer_arch, outer_mt, ModelModality.VLM.value)
-        vision = _parse_vision_spec(cfg, outer_mt, outer_arch, is_vlm=True, name=name)
+        vision, vision_diff_note = _parse_vision_spec(cfg, outer_mt, outer_arch, is_vlm=True, name=name)
         projector = _parse_projector_spec(cfg, vision, text_spec.hidden_size, outer_mt)
         fusion = _parse_fusion_spec(cfg, text_raw, outer_mt)
 

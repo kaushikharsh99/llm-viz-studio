@@ -436,3 +436,98 @@ def test_mla_topology_no_double_count_and_exact_dims():
     assert nodes["block:0:attn_kvb"].out_dim == 128 * (128 + 128)
     assert nodes["block:0:attn_o"].in_dim == 128 * 128
     assert nodes["block:0:attn_o"].params == 7168 * 16384
+
+
+def test_batch_a_bloom_siglip_swinv2_and_tts_guard():
+    import pytest
+
+    # 1. BLOOM (`n_embed`, ALiBi, fused QKV, biases, SafeTensors mapping)
+    bloom = parse_config(
+        {
+            "architectures": ["BloomForCausalLM"],
+            "model_type": "bloom",
+            "n_embed": 14336,
+            "n_layer": 70,
+            "num_attention_heads": 112,
+            "layer_norm_epsilon": 1e-5,
+            "vocab_size": 250880,
+        },
+        name="bigscience/bloom",
+    )
+    assert bloom.modality == "llm"
+    assert bloom.hidden_size == 14336
+    assert bloom.num_layers == 70
+    assert bloom.attention.num_heads == 112
+    assert bloom.attention.attention_bias is True
+    assert bloom.positional == "alibi"
+    assert bloom.norm_type == "layernorm"
+
+    assert map_tensor_full("word_embeddings.weight")[:4] == ("text", None, "embedding", "embedding")
+    assert map_tensor_full("word_embeddings_layernorm.bias")[:4] == ("text", None, "embed_norm", "norm")
+    assert map_tensor_full("h.0.input_layernorm.weight")[:4] == ("text", 0, "input_norm", "norm")
+    assert map_tensor_full("h.0.self_attention.query_key_value.weight")[:4] == (
+        "text", 0, "attention_qkv_fused", "attention"
+    )
+    assert map_tensor_full("h.0.self_attention.dense.weight")[:4] == ("text", 0, "attention_o", "attention")
+    assert map_tensor_full("h.0.mlp.dense_h_to_4h.weight")[:4] == ("text", 0, "mlp", "mlp")
+    assert map_tensor_full("ln_f.weight")[:4] == ("text", None, "final_norm", "norm")
+
+    # 2. SigLIP / SigLIP2 to_diff_dict() + NaFlex parity
+    siglip2_diff = parse_config(
+        {
+            "architectures": ["Siglip2Model"],
+            "model_type": "siglip2",
+            "vision_config": {"model_type": "siglip2_vision_model"},
+        },
+        name="google/siglip2-base-patch16-224",
+    )
+    assert siglip2_diff.modality == "vision"
+    assert siglip2_diff.vision is not None
+    assert siglip2_diff.vision.hidden_size == 768
+    assert siglip2_diff.vision.num_layers == 12
+    assert siglip2_diff.vision.num_patches == 196
+    assert siglip2_diff.metadata_note and "SiglipVisionConfig defaults" in siglip2_diff.metadata_note
+
+    siglip2_naflex = parse_config(
+        {
+            "architectures": ["Siglip2Model"],
+            "model_type": "siglip2",
+            "vision_config": {"model_type": "siglip2_vision_model", "image_size": None, "num_patches": 256},
+        },
+        name="google/siglip2-base-patch16-naflex",
+    )
+    assert siglip2_naflex.vision is not None
+    assert siglip2_naflex.vision.image_size is None
+    assert siglip2_naflex.vision.num_patches == 256
+
+    # 3. SwinV2 list num_heads + patch_size safety
+    swinv2 = parse_config(
+        {
+            "architectures": ["Swinv2ForImageClassification"],
+            "model_type": "swinv2",
+            "hidden_size": 768,
+            "num_layers": 4,
+            "num_heads": [3, 6, 12, 24],
+            "image_size": 256,
+            "patch_size": 4,
+            "window_size": 16,
+            "mlp_ratio": 4.0,
+        },
+        name="microsoft/swinv2-tiny-patch4-window16-256",
+    )
+    assert swinv2.modality == "vision"
+    assert swinv2.vision is not None
+    assert swinv2.vision.attention.num_heads == 24
+    assert swinv2.vision.attention.head_dim == 32
+
+    # 4. Non-LLM TTS / audio-codec rejection
+    with pytest.raises(SystemExit, match="Unsupported TTS"):
+        parse_config(
+            {"istftnet": {}, "plbert": {}, "n_mels": 80, "hidden_dim": 512, "n_layer": 3},
+            name="hexgrad/Kokoro-82M",
+        )
+    with pytest.raises(SystemExit, match="Unsupported TTS"):
+        parse_config(
+            {"architectures": ["OmniVoice"], "model_type": "omnivoice", "llm_config": {"hidden_size": 1024, "num_hidden_layers": 28}},
+            name="k2-fsa/OmniVoice",
+        )

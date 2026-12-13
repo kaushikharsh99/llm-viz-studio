@@ -377,12 +377,114 @@ function layoutFfnInternals(
     const routerNode = children.find(c => c.kind === 'moe_router')
     const expNode = children.find(c => c.kind === 'moe_expert_group')
     const sharedNode = children.find(c => c.kind === 'moe_shared')
+    const gateUpNode = children.find(c => c.id.endsWith('_moe_expert_gate_up'))
+    const actNode = children.find(c => c.id.endsWith('_moe_expert_act'))
+    const downNode = children.find(c => c.id.endsWith('_moe_expert_down'))
+    const combineNode = children.find(c => c.id.endsWith('_moe_combine'))
+    const hasDeepOps = Boolean(isDeep && gateUpNode && downNode && combineNode)
+
+    if (hasDeepOps) {
+      const hasShared = Boolean(sharedNode)
+      const leftCx = hasShared ? cx - 165 : cx
+      const rightCx = cx + 165
+      const colW = hasShared ? 310 : 630
+
+      let curY = topY + 14
+      const combineLn = combineNode ? addNode(combineNode, cx, curY, 630, 44) : undefined
+      if (combineLn) curY += 44 + 22
+
+      const downLn = downNode ? addNode(downNode, leftCx, curY, colW, 46) : undefined
+      if (downLn) curY += 46 + 18
+
+      const actLn = actNode ? addNode(actNode, leftCx, curY, hasShared ? 290 : 440, 38) : undefined
+      if (actLn) curY += 38 + 18
+
+      const gateUpLn = gateUpNode ? addNode(gateUpNode, leftCx, curY, colW, 46) : undefined
+      if (gateUpLn) curY += 46 + 22
+
+      const routerLn = routerNode ? addNode(routerNode, leftCx, curY, colW, 44) : undefined
+      if (routerLn) curY += 44 + 14
+
+      let sharedLn: LayoutedNode | undefined
+      if (sharedNode && downLn && gateUpLn) {
+        const sharedY = Math.round((downLn.y + gateUpLn.bottomY) / 2 - 27)
+        sharedLn = addNode(sharedNode, rightCx, sharedY, colW, 54)
+      }
+
+      if (routerLn && gateUpLn) {
+        edges.push({
+          fromId: routerLn.id,
+          toId: gateUpLn.id,
+          fromX: leftCx,
+          fromY: routerLn.topY,
+          toX: leftCx,
+          toY: gateUpLn.bottomY,
+          label: 'Top-K Weights',
+        })
+      }
+      if (gateUpLn && actLn) {
+        edges.push({ fromId: gateUpLn.id, toId: actLn.id, fromX: leftCx, fromY: gateUpLn.topY, toX: leftCx, toY: actLn.bottomY })
+      }
+      if (actLn && downLn) {
+        edges.push({ fromId: actLn.id, toId: downLn.id, fromX: leftCx, fromY: actLn.topY, toX: leftCx, toY: downLn.bottomY })
+      }
+      if (downLn && combineLn) {
+        edges.push({
+          fromId: downLn.id,
+          toId: combineLn.id,
+          fromX: leftCx,
+          fromY: downLn.topY,
+          toX: hasShared ? leftCx : cx,
+          toY: combineLn.bottomY,
+        })
+      }
+      if (sharedLn && combineLn) {
+        edges.push({
+          fromId: sharedLn.id,
+          toId: combineLn.id,
+          fromX: rightCx,
+          fromY: sharedLn.topY,
+          toX: rightCx,
+          toY: combineLn.bottomY,
+          label: 'Always Active',
+        })
+      }
+
+      const height = curY - topY + 12
+      return { height, width, children: layoutedChildren, edges }
+    }
+
+    if (sharedNode) {
+      const leftCx = cx - 165
+      const rightCx = cx + 165
+      const colW = 310
+
+      let curY = topY + 14
+      const expLn = expNode ? addNode(expNode, leftCx, curY, colW, 54) : undefined
+      const sharedLn = addNode(sharedNode, rightCx, curY, colW, 54)
+      if (expLn || sharedLn) curY += 54 + 26
+      const routerLn = routerNode ? addNode(routerNode, leftCx, curY, colW, 46) : undefined
+      if (routerLn) curY += 46 + 16
+      const height = curY - topY + 12
+
+      if (routerLn && expLn) {
+        edges.push({
+          fromId: routerLn.id,
+          toId: expLn.id,
+          fromX: leftCx,
+          fromY: routerLn.topY,
+          toX: leftCx,
+          toY: expLn.bottomY,
+          label: 'Routing Probabilities',
+        })
+      }
+
+      return { height, width, children: layoutedChildren, edges }
+    }
 
     let curY = topY + 14
     const expLn = expNode ? addNode(expNode, cx, curY, 630, 50) : undefined
-    if (expLn) curY += 50 + 22
-    const sharedLn = sharedNode ? addNode(sharedNode, cx, curY, 630, 44) : undefined
-    if (sharedLn) curY += 44 + 22
+    if (expLn) curY += 50 + 24
     const routerLn = routerNode ? addNode(routerNode, cx, curY, 630, 44) : undefined
     if (routerLn) curY += 44 + 16
     const height = curY - topY + 14

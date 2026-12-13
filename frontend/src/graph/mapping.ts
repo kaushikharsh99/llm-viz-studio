@@ -21,8 +21,8 @@ interface PatternRule {
 
 const TXT_PRE = '(?:(?:model\\.)?language_model\\.(?:model\\.)?|model\\.)?'
 const TXT_LAYER_PRE = '(?:(?:model\\.)?language_model\\.(?:model\\.)?|model\\.)layers\\.(?<layer>\\d+)\\.'
-const GPT2_LAYER_PRE = 'transformer\\.h\\.(?<layer>\\d+)\\.'
-const ANY_TEXT_LAYER_PRE = '(?:(?:(?:model\\.)?language_model\\.(?:model\\.)?|model\\.)layers|transformer\\.h)\\.(?<layer>\\d+)\\.'
+const GPT2_LAYER_PRE = '(?:transformer\\.)?h\\.(?<layer>\\d+)\\.'
+const ANY_TEXT_LAYER_PRE = '(?:(?:(?:model\\.)?language_model\\.(?:model\\.)?|model\\.)layers|(?:transformer\\.)?h)\\.(?<layer>\\d+)\\.'
 const VISION_BLOCK_LOCAL_PRE =
   '(?:(?:model\\.)?(?:vision_tower\\.(?:vision_model\\.)?|vision_model\\.|vit\\.|dinov2\\.)(?:encoder|transformer)\\.(?:layers|layer)|(?:encoder|transformer)\\.(?:layers|layer)|(?:model\\.)?visual\\.blocks)\\.(?<layer>\\d+)\\.'
 const VISION_BLOCK_GLOBAL_PRE =
@@ -420,18 +420,25 @@ const RULES: PatternRule[] = [
   // =========================================================================
   // 1. Embeddings & Model-Level Heads / Norms
   {
-    re: new RegExp(`^${TXT_PRE}(?:embed_tokens|wte)\\.weight$`),
+    re: new RegExp(`^${TXT_PRE}(?:embed_tokens|word_embeddings|wte)\\.weight$`),
     component: 'text',
     module: 'embedding',
     category: 'embedding',
     submodule: 'Token Embeddings',
   },
   {
-    re: /^transformer\.wte\.weight$/,
+    re: /^(?:transformer\.)?(?:wte|word_embeddings)\.weight$/,
     component: 'text',
     module: 'embedding',
     category: 'embedding',
     submodule: 'Token Embeddings',
+  },
+  {
+    re: /^(?:transformer\.)?word_embeddings_layernorm\.(?:weight|bias)$/,
+    component: 'text',
+    module: 'embed_norm',
+    category: 'norm',
+    submodule: 'Embedding LayerNorm',
   },
   {
     re: /^transformer\.wpe\.weight$/,
@@ -455,7 +462,7 @@ const RULES: PatternRule[] = [
     submodule: 'Final Normalization',
   },
   {
-    re: /^transformer\.ln_f\.(?:weight|bias)$/,
+    re: /^(?:transformer\.)?ln_f\.(?:weight|bias)$/,
     component: 'text',
     module: 'final_norm',
     category: 'norm',
@@ -596,7 +603,7 @@ const RULES: PatternRule[] = [
     submodule: 'Output Projection',
   },
   {
-    re: new RegExp(`^${GPT2_LAYER_PRE}attn\\.c_proj\\.(?:weight|bias)$`),
+    re: new RegExp(`^${GPT2_LAYER_PRE}(?:attn\\.c_proj|self_attention\\.dense)\\.(?:weight|bias)$`),
     component: 'text',
     module: 'o_proj',
     category: 'attention',
@@ -633,9 +640,9 @@ const RULES: PatternRule[] = [
     submodule: 'KV Latent Up-Projection (kv_b)',
   },
 
-  // 7. Fused Attention Projections (Phi-3/4, GPT-2 c_attn)
+  // 7. Fused Attention Projections (Phi-3/4, GPT-2 c_attn, BLOOM query_key_value)
   {
-    re: new RegExp(`^${ANY_TEXT_LAYER_PRE}(?:self_attn\\.(?:qkv_proj|W_pack)|attn\\.c_attn)\\.(?:weight|bias)$`),
+    re: new RegExp(`^${ANY_TEXT_LAYER_PRE}(?:self_attn\\.(?:qkv_proj|W_pack)|attn\\.c_attn|self_attention\\.query_key_value)\\.(?:weight|bias)$`),
     component: 'text',
     module: 'attention_qkv_fused',
     category: 'attention',

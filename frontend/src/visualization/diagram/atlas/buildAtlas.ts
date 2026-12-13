@@ -88,7 +88,19 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
     if (spec.modality === 'vision') heroIds.push(...stack.openedIds.slice(0, 18))
     const voutStart = b.blocks.length
     const vout = visionPlugin.buildOutput(st, spec, Tv, stack.bottom - 1, stack.residOut, opts.visionPredictions ?? [])
-    b.section('vision_output', 'Vision output', spec.modality === 'vision' ? 'post-norm + classifier' : 'post-norm features', b.blocks.slice(voutStart).map(x => x.id), '#6337b3')
+    const voutSub =
+      spec.modality !== 'vision'
+        ? 'post-norm features'
+        : spec.vision.head_type === 'map_head'
+          ? 'post-norm + MAP attention pool'
+          : spec.vision.head_type === 'projection'
+            ? 'post-norm + projection'
+            : spec.vision.head_type === 'pooler'
+              ? 'post-norm + [CLS] pooler'
+              : spec.vision.head_type === 'classifier'
+                ? 'post-norm + classifier'
+                : 'post-norm features'
+    b.section('vision_output', 'Vision output', voutSub, b.blocks.slice(voutStart).map(x => x.id), '#6337b3')
     if (spec.modality === 'vlm' && spec.projector && spec.fusion?.strategy !== 'cross_attention') {
       imageTokens = Math.max(1, grid.mergedTokens || 1)
     }

@@ -77,8 +77,9 @@ _PATTERNS: list[tuple[re.Pattern, str, str, str, str | None]] = [
     (re.compile(r"^mlp1\.3\.(?:weight|bias)$"), "projector", "projector_linear2", "projector", None),
 
     # --- E. LLM Text Decoder + Cross-Attention + New Families ---
-    (re.compile(r"^" + _TXT_PRE + r"(?:embed_tokens|wte)\.weight$"), "text", "embedding", "embedding", None),
-    (re.compile(r"^(?:transformer\.)?wte\.weight$"), "text", "embedding", "embedding", None),
+    (re.compile(r"^" + _TXT_PRE + r"(?:embed_tokens|word_embeddings|wte)\.weight$"), "text", "embedding", "embedding", None),
+    (re.compile(r"^(?:transformer\.)?(?:wte|word_embeddings)\.weight$"), "text", "embedding", "embedding", None),
+    (re.compile(r"^(?:transformer\.)?word_embeddings_layernorm\.(?:weight|bias)$"), "text", "embed_norm", "norm", None),
     (re.compile(r"^(?:transformer\.)?wpe\.weight$"), "text", "pos_embedding", "embedding", None),
     (re.compile(r"^(?:(?:model\.)?language_model\.|model\.)?lm_head\.weight$"), "head", "lm_head", "lm_head", None),
     (re.compile(r"^(?:(?:model\.)?language_model\.(?:model\.)?|model\.)norm\.weight$"), "text", "final_norm", "norm", None),
@@ -131,12 +132,12 @@ _PATTERNS: list[tuple[re.Pattern, str, str, str, str | None]] = [
     (re.compile(r"^" + _TXT_PRE + r"layers\.(?P<layer>\d+)\.block_sparse_moe\.gate\.(?:weight|bias)$"), "text", "router", "moe_router", None),
     (re.compile(r"^" + _TXT_PRE + r"layers\.(?P<layer>\d+)\.block_sparse_moe\.experts\.(?P<expert>\d+)\.(?:w1|w2|w3)\.weight$"), "text", "expert", "moe_expert", None),
 
-    # GPT-2 (transformer.h.<layer>.*)
-    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.ln_1\.(?:weight|bias)$"), "text", "input_norm", "norm", None),
-    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.ln_2\.(?:weight|bias)$"), "text", "post_attn_norm", "norm", None),
-    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.attn\.c_attn\.(?:weight|bias)$"), "text", "attention_qkv_fused", "attention", None),
-    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.attn\.c_proj\.(?:weight|bias)$"), "text", "attention_o", "attention", None),
-    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.mlp\.(?:c_fc|c_proj)\.(?:weight|bias)$"), "text", "mlp", "mlp", None),
+    # GPT-2 / BLOOM ((transformer.)?h.<layer>.*)
+    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.(?:ln_1|input_layernorm)\.(?:weight|bias)$"), "text", "input_norm", "norm", None),
+    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.(?:ln_2|post_attention_layernorm)\.(?:weight|bias)$"), "text", "post_attn_norm", "norm", None),
+    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.(?:attn\.c_attn|self_attention\.query_key_value)\.(?:weight|bias)$"), "text", "attention_qkv_fused", "attention", None),
+    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.(?:attn\.c_proj|self_attention\.dense)\.(?:weight|bias)$"), "text", "attention_o", "attention", None),
+    (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.mlp\.(?:c_fc|c_proj|dense_h_to_4h|dense_4h_to_h)\.(?:weight|bias)$"), "text", "mlp", "mlp", None),
 ]
 
 _VISION_GLOBAL_LAYER_RE = re.compile(_V_GLOBAL_PRE)

@@ -130,6 +130,7 @@ function buildTextAttentionNode(
   const headDim = spec.attention?.head_dim || Math.floor(h / qHeads)
   const kvHeads = spec.attention?.num_kv_heads || qHeads
   const isGpt2 = spec.model_type.toLowerCase() === 'gpt2'
+  const isBloom = spec.model_type.toLowerCase() === 'bloom'
   const isMLA = spec.attention?.kind === 'MLA' && spec.attention.mla !== null
   const isCrossLayer =
     spec.modality === 'vlm' &&
@@ -586,7 +587,11 @@ function buildTextAttentionNode(
       attnChildren.push({
         id: `layer_${L}_qkv_proj`,
         kind: 'qkv_fused',
-        label: isGpt2 ? 'Fused QKV (c_attn)' : 'Fused QKV Projection (qkv_proj)',
+        label: isGpt2
+          ? 'Fused QKV (c_attn)'
+          : isBloom
+            ? 'Fused QKV (query_key_value)'
+            : 'Fused QKV Projection (qkv_proj)',
         sublabel: `${h} → ${fusedOut} (Q:${qDim} + K:${kvDim} + V:${kvDim})`,
         badge: 'FUSED QKV',
         layerIndex: L,
@@ -600,7 +605,13 @@ function buildTextAttentionNode(
         is_expandable: false,
         default_detail_level: 2,
         description: 'Computes Q, K, and V projections in a single fused linear transformation.',
-        evidence: qkvFusedTs[0]?.name || (isGpt2 ? `transformer.h.${L}.attn.c_attn.weight` : `model.layers.${L}.self_attn.qkv_proj.weight`),
+        evidence:
+          qkvFusedTs[0]?.name ||
+          (isGpt2
+            ? `transformer.h.${L}.attn.c_attn.weight`
+            : isBloom
+              ? `h.${L}.self_attention.query_key_value.weight`
+              : `model.layers.${L}.self_attn.qkv_proj.weight`),
       })
       attnAllTs = [...qkvFusedTs, ...qNormTs, ...kNormTs, ...oTs]
     } else {
@@ -747,9 +758,9 @@ function buildTextAttentionNode(
         kind: 'attn_scores',
         label: 'Scaled Dot-Product (Q · Kᵀ / √d)',
         sublabel:
-          kvHeads < qHeads
+          (kvHeads < qHeads
             ? `÷√${headDim}, K shared ×${Math.round(qHeads / kvHeads)}`
-            : `scaled by 1/√${headDim}`,
+            : `scaled by 1/√${headDim}`) + (spec.positional === 'alibi' ? ' + ALiBi bias' : ''),
         badge: 'MATMUL',
         layerIndex: L,
         component: 'text',
@@ -791,7 +802,7 @@ function buildTextAttentionNode(
     attnChildren.push({
       id: `layer_${L}_o_proj`,
       kind: 'o_proj',
-      label: isGpt2 ? 'Output Projection (c_proj)' : 'Output Projection (o_proj)',
+      label: isGpt2 ? 'Output Projection (c_proj)' : isBloom ? 'Output Projection (dense)' : 'Output Projection (o_proj)',
       sublabel: `${qDim} → ${h}`,
       badge: 'LINEAR',
       layerIndex: L,
@@ -805,7 +816,13 @@ function buildTextAttentionNode(
       is_expandable: true,
       default_detail_level: 2,
       description: 'Combines multi-head attention outputs back into the residual stream dimension.',
-      evidence: oTs[0]?.name || (isGpt2 ? `transformer.h.${L}.attn.c_proj.weight` : `model.layers.${L}.self_attn.o_proj.weight`),
+      evidence:
+        oTs[0]?.name ||
+        (isGpt2
+          ? `transformer.h.${L}.attn.c_proj.weight`
+          : isBloom
+            ? `h.${L}.self_attention.dense.weight`
+            : `model.layers.${L}.self_attn.o_proj.weight`),
     })
 
     attnEstParams =
@@ -864,6 +881,7 @@ function buildTextFfnNode(
   const h = spec.hidden_size
   const intermediate = spec.intermediate_size
   const isGpt2 = spec.model_type.toLowerCase() === 'gpt2'
+  const isBloom = spec.model_type.toLowerCase() === 'bloom'
 
   if (isLayerMoe(spec, L)) {
     const m = spec.moe!
@@ -883,12 +901,18 @@ function buildTextFfnNode(
         : 0
     const sharedEst = sharedInter > 0 ? (isGated ? 3 * h * sharedInter : 2 * h * sharedInter) : 0
 
+    const actRaw = (spec.activation || 'silu').toLowerCase()
+    const actName = actRaw.includes('gelu') ? 'GELU' : 'SiLU'
+    const actBadge = actName.toUpperCase()
+    const expertGateTs = expertTs.filter(t => t.module === 'moe_expert_gate' || t.module === 'moe_expert_gate_up_fused')
+    const expertDownTs = expertTs.filter(t => t.module === 'moe_expert_down')
+
     const moeChildren: SemanticNode[] = [
       {
         id: `layer_${L}_router`,
         kind: 'moe_router',
         label: `Gating Router (Top-${topK} of ${numExperts})`,
-        sublabel: `${h} → ${numExperts} Softmax routing`,
+        sublabel: `${h} → ${numExperts} routing`,
         badge: 'ROUTER',
         layerIndex: L,
         component: 'text',
@@ -920,6 +944,66 @@ function buildTextFfnNode(
         default_detail_level: 2,
         description: 'Sparse pool of routed experts; only top-k execute per token.',
       },
+      {
+        id: `layer_${L}_moe_expert_gate_up`,
+        kind: 'gate_proj',
+        label: isGated ? `Active Gate & Up (${topK}× experts)` : `Active Up Proj (${topK}× experts)`,
+        sublabel: `${topK}× [${h} → ${moeI}]`,
+        badge: 'LINEAR',
+        layerIndex: L,
+        component: 'text',
+        tensors: expertGateTs.map(tref),
+        ...resolveParamInfo(expertGateTs, topK * (isGated ? 2 : 1) * h * moeI),
+        in_dim: h,
+        out_dim: moeI,
+        shape_str: `[${topK}, ${h} → ${moeI}]`,
+        is_expandable: false,
+        default_detail_level: 3,
+        description: `Only the ${topK} router-selected experts execute input projections per token.`,
+      },
+      {
+        id: `layer_${L}_moe_expert_act`,
+        kind: 'act_op',
+        label: isGated ? `${actName} Gate ⊙ Up` : `${actName} Activation`,
+        sublabel: `[${topK}, S, ${moeI}] elementwise`,
+        badge: actBadge,
+        layerIndex: L,
+        component: 'text',
+        is_expandable: false,
+        default_detail_level: 3,
+        description: isGated
+          ? `Applies ${actName} to the gate slice and multiplies element-wise with the up branch inside each active expert.`
+          : `Applies ${actName} nonlinearity inside each active expert.`,
+      },
+      {
+        id: `layer_${L}_moe_expert_down`,
+        kind: 'down_proj',
+        label: `Active Expert Down (${topK}× experts)`,
+        sublabel: `${topK}× [${moeI} → ${h}]`,
+        badge: 'LINEAR',
+        layerIndex: L,
+        component: 'text',
+        tensors: expertDownTs.map(tref),
+        ...resolveParamInfo(expertDownTs, topK * moeI * h),
+        in_dim: moeI,
+        out_dim: h,
+        shape_str: `[${topK}, ${moeI} → ${h}]`,
+        is_expandable: false,
+        default_detail_level: 3,
+        description: `Projects each active expert hidden state back down to hidden dimension ${h}.`,
+      },
+      {
+        id: `layer_${L}_moe_combine`,
+        kind: 'moe_expert',
+        label: `Gate-Weighted Combine`,
+        sublabel: m.shared_experts > 0 ? `Σ Top-${topK} g_e·E_e(x) + Shared(x)` : `Σ Top-${topK} g_e·E_e(x)`,
+        badge: 'SUM',
+        layerIndex: L,
+        component: 'text',
+        is_expandable: false,
+        default_detail_level: 3,
+        description: 'Combines the top-k expert outputs using softmax router weights.',
+      },
     ]
 
     if (m.shared_experts > 0 || sharedTs.length > 0) {
@@ -927,7 +1011,7 @@ function buildTextFfnNode(
         id: `layer_${L}_shared_experts`,
         kind: 'moe_shared',
         label: 'Shared Experts (Always Active)',
-        sublabel: sharedInter > 0 ? `Dense pathway [I=${sharedInter}]` : 'Processes all tokens in parallel',
+        sublabel: sharedInter > 0 ? `Dense pathway [I=${sharedInter}]` : 'Always-on dense pathway',
         badge: 'SHARED',
         layerIndex: L,
         component: 'text',
@@ -980,7 +1064,7 @@ function buildTextFfnNode(
       {
         id: `layer_${L}_fc1`,
         kind: 'fc1',
-        label: isGpt2 ? 'MLP Up Projection (c_fc)' : 'MLP FC1 Projection',
+        label: isGpt2 ? 'MLP Up Projection (c_fc)' : isBloom ? 'MLP FC1 (dense_h_to_4h)' : 'MLP FC1 Projection',
         sublabel: `${h} → ${intermediate}`,
         badge: 'LINEAR',
         layerIndex: L,
@@ -994,7 +1078,13 @@ function buildTextFfnNode(
         is_expandable: false,
         default_detail_level: 2,
         description: 'Expands hidden states to intermediate MLP width.',
-        evidence: fc1Ts[0]?.name || (isGpt2 ? `transformer.h.${L}.mlp.c_fc.weight` : `model.layers.${L}.mlp.fc1.weight`),
+        evidence:
+          fc1Ts[0]?.name ||
+          (isGpt2
+            ? `transformer.h.${L}.mlp.c_fc.weight`
+            : isBloom
+              ? `h.${L}.mlp.dense_h_to_4h.weight`
+              : `model.layers.${L}.mlp.fc1.weight`),
       },
       {
         id: `layer_${L}_act`,
@@ -1012,7 +1102,7 @@ function buildTextFfnNode(
       {
         id: `layer_${L}_fc2`,
         kind: 'fc2',
-        label: isGpt2 ? 'MLP Down Projection (c_proj)' : 'MLP FC2 Projection',
+        label: isGpt2 ? 'MLP Down Projection (c_proj)' : isBloom ? 'MLP FC2 (dense_4h_to_h)' : 'MLP FC2 Projection',
         sublabel: `${intermediate} → ${h}`,
         badge: 'LINEAR',
         layerIndex: L,
@@ -1026,7 +1116,13 @@ function buildTextFfnNode(
         is_expandable: false,
         default_detail_level: 2,
         description: 'Projects intermediate MLP activations back to hidden dimension.',
-        evidence: fc2Ts[0]?.name || (isGpt2 ? `transformer.h.${L}.mlp.c_proj.weight` : `model.layers.${L}.mlp.fc2.weight`),
+        evidence:
+          fc2Ts[0]?.name ||
+          (isGpt2
+            ? `transformer.h.${L}.mlp.c_proj.weight`
+            : isBloom
+              ? `h.${L}.mlp.dense_4h_to_h.weight`
+              : `model.layers.${L}.mlp.fc2.weight`),
       },
     ]
 
@@ -1245,6 +1341,7 @@ function buildTextDecoderNodes(
   const h = spec.hidden_size
   const v = spec.vocab_size
   const isGpt2 = spec.model_type.toLowerCase() === 'gpt2'
+  const isBloom = spec.model_type.toLowerCase() === 'bloom'
 
   // 1. Token Embeddings
   const embTs = findAny(idx, null, 'embedding', 'text')
@@ -1265,7 +1362,7 @@ function buildTextDecoderNodes(
     is_expandable: true,
     default_detail_level: 1,
     description: 'Maps discrete input token IDs to dense hidden vectors.',
-    evidence: embTs[0]?.name || (isGpt2 ? 'transformer.wte.weight' : 'model.embed_tokens.weight'),
+    evidence: embTs[0]?.name || (isGpt2 ? 'transformer.wte.weight' : isBloom ? 'word_embeddings.weight' : 'model.embed_tokens.weight'),
   }
 
   let posEmbNode: SemanticNode | undefined
@@ -1449,7 +1546,11 @@ function buildTextDecoderNodes(
       layerIndex: L,
       component: 'text',
       ts: norm1Ts,
-      fallbackEvidence: isGpt2 ? `transformer.h.${L}.ln_1.weight` : `model.layers.${L}.input_layernorm.weight`,
+      fallbackEvidence: isGpt2
+        ? `transformer.h.${L}.ln_1.weight`
+        : isBloom
+          ? `h.${L}.input_layernorm.weight`
+          : `model.layers.${L}.input_layernorm.weight`,
       description: 'Normalizes input activation variance before the attention block (Pre-LN).',
     })
     const norm2 = buildNormNode({
@@ -1462,7 +1563,11 @@ function buildTextDecoderNodes(
       layerIndex: L,
       component: 'text',
       ts: norm2Ts,
-      fallbackEvidence: isGpt2 ? `transformer.h.${L}.ln_2.weight` : `model.layers.${L}.post_attention_layernorm.weight`,
+      fallbackEvidence: isGpt2
+        ? `transformer.h.${L}.ln_2.weight`
+        : isBloom
+          ? `h.${L}.post_attention_layernorm.weight`
+          : `model.layers.${L}.post_attention_layernorm.weight`,
       description: 'Normalizes activations before the feed-forward or Mixture-of-Experts block.',
     })
     if (spec.delta?.streams) {
@@ -1534,7 +1639,7 @@ function buildTextDecoderNodes(
     normType: spec.norm_type,
     component: 'text',
     ts: finTs,
-    fallbackEvidence: isGpt2 ? 'transformer.ln_f.weight' : 'model.norm.weight',
+    fallbackEvidence: isGpt2 ? 'transformer.ln_f.weight' : isBloom ? 'ln_f.weight' : 'model.norm.weight',
     description: 'Final normalization applied before the language model unembedding head.',
   })
 
@@ -1637,18 +1742,30 @@ function buildVisionNodes(
     P != null
       ? vision.patch_embed_kind === 'conv3d'
         ? `[${Dv} × ${C} × ${vision.temporal_patch_size ?? 2} × ${P} × ${P}]`
-        : `[${Dv} × ${C} × ${P} × ${P}]`
+        : vision.patch_embed_kind === 'linear'
+          ? `[${Dv} × ${C * P * P}]`
+          : `[${Dv} × ${C} × ${P} × ${P}]`
       : null
   const npStr = vision.num_patches != null ? String(vision.num_patches) : 'N_p'
 
   const patchEmbedNode: SemanticNode = {
     id: 'vision_patch_embed',
     kind: 'patch_embed',
-    label: vision.patch_embed_kind === 'conv3d' ? 'Patchify (Conv3d)' : 'Patchify (Conv2d)',
+    label:
+      vision.patch_embed_kind === 'conv3d'
+        ? 'Patchify (Conv3d)'
+        : vision.patch_embed_kind === 'linear'
+          ? 'Patchify (Linear)'
+          : 'Patchify (Conv2d)',
     sublabel: P != null
       ? `Patch ${P}×${P}${vision.temporal_patch_size ? `×${vision.temporal_patch_size}` : ''} → [B, ${npStr}, ${Dv}]`
       : `Patchify → [B, ${npStr}, ${Dv}]`,
-    badge: vision.patch_embed_kind === 'conv3d' ? 'CONV3D' : 'CONV2D',
+    badge:
+      vision.patch_embed_kind === 'conv3d'
+        ? 'CONV3D'
+        : vision.patch_embed_kind === 'linear'
+          ? 'LINEAR'
+          : 'CONV2D',
     component: 'vision',
     tensors: patchTs.map(tref),
     ...resolveParamInfo(patchTs, patchEst),

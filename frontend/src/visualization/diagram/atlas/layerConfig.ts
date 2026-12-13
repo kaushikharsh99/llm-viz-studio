@@ -22,7 +22,7 @@ export interface LayerCfg {
   actName: string
   normName: string
   isRms: boolean
-  moe: { E: number; k: number; shared: number; I: number; routing?: FlowMoeRouting } | null
+  moe: { E: number; k: number; shared: number; I: number; sharedI: number; routing?: FlowMoeRouting } | null
   mask: number
   maskParam: number
   qkNorm: boolean
@@ -119,6 +119,9 @@ export function textLayerCfg(spec: ArchSpec, T: number, layer: number, opts: Atl
             k: spec.moe.experts_per_tok,
             shared: spec.moe.shared_experts,
             I: spec.moe.moe_intermediate_size || spec.intermediate_size,
+            sharedI:
+              spec.moe.shared_expert_intermediate_size ||
+              (spec.moe.moe_intermediate_size || spec.intermediate_size) * Math.max(1, spec.moe.shared_experts),
             routing: opts.routing,
           }
         : null,

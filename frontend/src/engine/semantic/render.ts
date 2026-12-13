@@ -580,21 +580,24 @@ function renderChildPill(
 
     const summary = ch.shape_str || ch.sublabel || ''
     const combined = ch.shape_str && ch.sublabel ? `${ch.shape_str} · ${ch.sublabel}` : summary
-    const availSubW = textRight - textLeft
+    const availSubW = Math.max(40, textRight - textLeft - 8)
     const fitCombined = textWidth(combined, subFontSize, false) <= availSubW
-    const visibleSub = fitCombined
+    const baseSub = fitCombined
       ? combined
       : textWidth(summary, subFontSize, false) <= availSubW
         ? summary
         : `${summary.slice(0, Math.max(8, Math.floor(availSubW / (subFontSize * 0.54))) - 1)}…`
+    const visibleSub = baseSub
+    const maxSubSize = availSubW / Math.max(0.1, textWidth(visibleSub, 1, false))
+    const finalSubSize = Math.max(8.5, Math.min(subFontSize, maxSubSize))
     g.raw(`<title>${escapeHtml(`${ch.label} — ${combined}`)}</title>`)
 
     if (ch.width < 220) {
       g.text(textLeft, labelY, displayLabel, Math.min(labelFontSize, maxLabelSize), '', 'start', 600)
-      g.text(textLeft, subY, visibleSub, subFontSize, 'mono', 'start', 400)
+      g.text(textLeft, subY, visibleSub, finalSubSize, 'mono', 'start', 400)
     } else {
       g.text(textCenterX, labelY, displayLabel, Math.min(labelFontSize, maxLabelSize), '', 'middle', 600)
-      g.text(textCenterX, subY, visibleSub, subFontSize, 'mono', 'middle', 400)
+      g.text(textCenterX, subY, visibleSub, finalSubSize, 'mono', 'middle', 400)
     }
   } else {
     const labelY = ch.y + ch.height / 2 + 5
@@ -634,10 +637,10 @@ function drawMoeInset(g: SVG, s: ArchSpec, startX: number, startY: number): void
   g.arrow(sumCx, sumY - 15, sumCx, iy + 46, 'flow', 10)
   g.plusNode(sumCx, sumY, 15)
 
-  const expY = iy + 126
+  const expY = iy + 124
   const expW = 104
-  const expH = 38
-  const rY = iy + 226
+  const expH = 40
+  const rY = iy + 228
   const rW = 220
   const rH = 42
 
@@ -656,14 +659,14 @@ function drawMoeInset(g: SVG, s: ArchSpec, startX: number, startY: number): void
     }
     const ex = sx - expW / 2
     g.rect(ex, expY, expW, expH, 8, 'moepill')
-    g.text(sx, expY + 24, `Expert ${expIdx + 1}`, 13.5, '', 'middle', 600)
+    g.text(sx, expY + 21, `Expert ${expIdx + 1}`, 13.5, '', 'middle', 600)
     // Numbered expert index tag (1 .. N)
     const tagW = String(expIdx + 1).length > 2 ? 32 : 24
-    g.rect(sx - tagW / 2, expY + expH - 7, tagW, 17, 4, idx === 0 ? 'tagdark' : 'tagaccent')
-    g.text(sx, expY + expH + 5, `${expIdx + 1}`, 10.5, 'white', 'middle', 700)
+    g.rect(sx - tagW / 2, expY + expH - 4, tagW, 17, 4, idx === 0 ? 'tagdark' : 'tagaccent')
+    g.text(sx, expY + expH + 8, `${expIdx + 1}`, 10.5, 'white', 'middle', 700)
 
     g.arrow(sx, expY, sumCx + (sx < sumCx ? -12 : sx > sumCx ? 12 : 0), sumY + 13, 'flow', 9)
-    g.arrow(sumCx + (sx < sumCx ? -44 : sx > sumCx ? 44 : 0), rY, sx, expY + expH + 13, 'flow', 9)
+    g.arrow(sumCx + (sx < sumCx ? -44 : sx > sumCx ? 44 : 0), rY, sx, expY + expH + 15, 'flow', 9)
   }
 
   g.rect(sumCx - rW / 2, rY, rW, rH, 12, 'router')

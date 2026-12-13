@@ -802,5 +802,50 @@ describe('Interactive Token & Vision Flow Simulation Engine', () => {
       expect(vTimeline[findFlowStageIndexForNode(vTimeline, 'vision_patch_embed')].animationKind).toBe('patchify')
       expect(vTimeline[findFlowStageIndexForNode(vTimeline, 'vision_projector')].animationKind).toBe('merger')
     })
+
+    it('accurately differentiates routed-only MoE vs routed+shared MoE titles and shared expert metadata', () => {
+      const routedOnlyMoe = parseConfig({
+        architectures: ['Qwen3MoeForCausalLM'],
+        model_type: 'qwen3_moe',
+        hidden_size: 2048,
+        num_hidden_layers: 48,
+        num_attention_heads: 32,
+        num_key_value_heads: 4,
+        intermediate_size: 6144,
+        moe_intermediate_size: 768,
+        num_experts: 128,
+        num_experts_per_tok: 8,
+        decoder_sparse_step: 1,
+        vocab_size: 151936,
+      }, 'Qwen/Qwen3-30B-A3B')
+
+      const tOnly = buildSemanticTree(routedOnlyMoe, [], 0, 0)
+      const lOnly = computeDiagramLayout(tOnly, routedOnlyMoe, makeState(3, 0, 0))
+      const tlOnly = buildFlowTimeline(routedOnlyMoe, tOnly, lOnly, {
+        prompt: DEFAULT_FLOW_PROMPT,
+        preset: 3,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      const expOnly = tlOnly.find(s => s.id === 'moe_experts')!
+      expect(expOnly.title).toBe('Active Routed Experts')
+      expect(expOnly.moeRouting?.activeExperts).toHaveLength(8)
+      expect(expOnly.moeRouting?.sharedExperts).toBeUndefined()
+      expect(expOnly.formula).toContain(', ...')
+      expect(expOnly.formula).not.toContain('Shared(x)')
+
+      const mTree = buildSemanticTree(deepseekMoeSpec, [], 4, 0)
+      const mLayout = computeDiagramLayout(mTree, deepseekMoeSpec, makeState(3, 4, 0))
+      const mTimeline = buildFlowTimeline(deepseekMoeSpec, mTree, mLayout, {
+        prompt: DEFAULT_FLOW_PROMPT,
+        preset: 3,
+        selectedLayer: 4,
+        selectedVisionLayer: 0,
+      })
+      const expShared = mTimeline.find(s => s.id === 'moe_experts')!
+      expect(expShared.title).toBe('Active Routed & Shared Experts')
+      expect(expShared.moeRouting?.sharedExperts).toBeGreaterThan(0)
+      expect(expShared.formula).toContain('+ Shared(x)')
+    })
   })
 })

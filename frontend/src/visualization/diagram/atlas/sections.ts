@@ -265,7 +265,7 @@ export function buildVisionInput(st: ColumnState, spec: ArchSpec, grid: VisionPa
   const wp = b.mk({
     id: 'w_patch',
     name: 'Patch embedding W_P',
-    desc: `A learned ${v.patch_embed_kind === 'conv3d' ? '3D ' : ''}convolution: each flattened patch of ${fmtNum(patchIn)} pixel values is projected to ${fmtNum(Hv)} features.`,
+    desc: `A learned ${v.patch_embed_kind === 'conv3d' ? '3D convolution' : v.patch_embed_kind === 'linear' ? 'linear projection' : 'convolution'}: each flattened patch of ${fmtNum(patchIn)} pixel values is projected to ${fmtNum(Hv)} features.`,
     role: 'weight',
     right: -WT / 2 - GAP_X,
     w: featLen(patchIn),

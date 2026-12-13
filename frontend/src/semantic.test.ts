@@ -919,3 +919,57 @@ it('keeps token lookup separate from the incoming Qwen 4 residual stream', () =>
   const inputs = layout.spineEdges?.filter(e => e.toId === 'layer_1_ple_update').map(e => e.fromId)
   expect(inputs).toEqual(expect.arrayContaining(['layer_1_ngram_table', 'mm_fusion']))
 })
+
+it('lays out Shared Experts parallel to Routed Experts in Preset 2 and expands MoE internals in Preset 3 without overlaps', () => {
+  const qwen3MoeSpec = parseConfig({
+    architectures: ['Qwen3MoeForCausalLM'],
+    model_type: 'qwen3_moe',
+    hidden_size: 2048,
+    num_hidden_layers: 48,
+    num_attention_heads: 32,
+    num_key_value_heads: 4,
+    intermediate_size: 6144,
+    moe_intermediate_size: 768,
+    num_experts: 128,
+    num_experts_per_tok: 8,
+    decoder_sparse_step: 1,
+    vocab_size: 151936,
+  }, 'Qwen/Qwen3-30B-A3B')
+
+  const tree3 = buildSemanticTree(qwen3MoeSpec, [], 0, 0)
+  const layout3 = computeDiagramLayout(tree3, qwen3MoeSpec, baseState({ preset: 3, selectedLayer: 0 }))
+  const moeInset3 = layout3.magnifiedInsets?.find(i => i.kind === 'moe')!
+  expect(moeInset3).toBeDefined()
+  expect(layout3.allNodes.get('layer_0_moe_expert_gate_up')).toBeDefined()
+  expect(layout3.allNodes.get('layer_0_moe_expert_act')).toBeDefined()
+  expect(layout3.allNodes.get('layer_0_moe_expert_down')).toBeDefined()
+  expect(layout3.allNodes.get('layer_0_moe_combine')).toBeDefined()
+
+  const qwen36Spec = parseConfig({
+    architectures: ['Qwen3_5MoeForConditionalGeneration'],
+    model_type: 'qwen3_5_moe',
+    text_config: {
+      model_type: 'qwen3_5_moe_text',
+      hidden_size: 2048,
+      num_hidden_layers: 40,
+      num_attention_heads: 16,
+      num_key_value_heads: 2,
+      moe_intermediate_size: 512,
+      shared_expert_intermediate_size: 512,
+      num_experts: 256,
+      num_experts_per_tok: 8,
+      vocab_size: 248320,
+    },
+    vision_config: { model_type: 'qwen3_5_moe', hidden_size: 1152, depth: 27, num_heads: 16, intermediate_size: 4304, patch_size: 16 },
+  }, 'Qwen/Qwen3.6-35B-A3B')
+
+  const vlmTree = buildSemanticTree(qwen36Spec, [], 0, 0)
+  const vlmLayout2 = computeDiagramLayout(vlmTree, qwen36Spec, baseState({ preset: 2, selectedLayer: 0 }))
+  const routed2 = vlmLayout2.allNodes.get('layer_0_routed_experts')!
+  const shared2 = vlmLayout2.allNodes.get('layer_0_shared_experts')!
+  const router2 = vlmLayout2.allNodes.get('layer_0_router')!
+  // Shared experts sit parallel to the right of routed experts so router->experts edge never intersects shared box
+  expect(shared2.leftX).toBeGreaterThan(routed2.rightX)
+  expect(Math.abs(router2.cx - routed2.cx)).toBeLessThan(1)
+  expect(shared2.leftX).toBeGreaterThan(router2.cx)
+})

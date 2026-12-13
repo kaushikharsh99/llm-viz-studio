@@ -1274,11 +1274,13 @@ export function getWalkthroughSteps(
       title: 'Patchify & Vision Embeddings',
       nodeId: findNodeId(['patch_embed', 'image_input']),
       component: 'vision',
-      summary: `${vis?.patch_embed_kind === 'conv3d' ? 'Conv3d spatio-temporal patch projection' : 'Conv2d patch projection'} converts input pixels into ${Np ?? 'N_p'} patches of width D_v=${Dv}${vis?.has_cls_token ? ' plus [CLS]' : ''}${vis?.num_register_tokens ? ` + ${vis.num_register_tokens} register tokens` : ''}.`,
+      summary: `${vis?.patch_embed_kind === 'conv3d' ? 'Conv3d spatio-temporal patch projection' : vis?.patch_embed_kind === 'linear' ? 'Linear flattened patch projection' : 'Conv2d patch projection'} converts input pixels into ${Np ?? 'N_p'} patches of width D_v=${Dv}${vis?.has_cls_token ? ' plus [CLS]' : ''}${vis?.num_register_tokens ? ` + ${vis.num_register_tokens} register tokens` : ''}.`,
       formula:
         vis?.patch_embed_kind === 'conv3d'
           ? `Conv3d(C=${C}, D_v=${Dv}, k=[${vis.temporal_patch_size ?? 2}, ${P}, ${P}]) → [B, ${Np ?? 'N_p'}, ${Dv}]`
-          : `Conv2d(C=${C}, D_v=${Dv}, k=${P}, s=${P}) → Flatten → [B, ${Np ?? 'N_p'}, ${Dv}]${hasSpecialToks ? ` (+special → ${Nv ?? 'N_v'})` : ''}`,
+          : vis?.patch_embed_kind === 'linear'
+            ? `Linear(${C}×${P}×${P} → ${Dv}) → [B, ${Np ?? 'N_p'}, ${Dv}]${hasSpecialToks ? ` (+special → ${Nv ?? 'N_v'})` : ''}`
+            : `Conv2d(C=${C}, D_v=${Dv}, k=${P}, s=${P}) → Flatten → [B, ${Np ?? 'N_p'}, ${Dv}]${hasSpecialToks ? ` (+special → ${Nv ?? 'N_v'})` : ''}`,
       inputShape:
         vis?.patch_embed_kind === 'conv3d'
           ? `[B, ${C}, T, ${imgH}, ${imgW}]`

@@ -75,6 +75,8 @@ export interface FlowMoeRouting {
   expertsPerTok: number
   activeExperts: number[]
   gateWeights: number[]
+  sharedExperts?: number
+  sharedIntermediateSize?: number
 }
 
 export interface FlowPrediction {
@@ -422,11 +424,19 @@ function buildMoeRouting(spec: ArchSpec, layerIdx: number, prompt: string): Flow
   const exps = top.map(t => Math.exp(t.score - maxScore))
   const sum = exps.reduce((a, b) => a + b, 0) || 1
 
+  const sharedExperts = spec.moe.shared_experts || undefined
+  const sharedIntermediateSize =
+    sharedExperts && sharedExperts > 0
+      ? spec.moe.shared_expert_intermediate_size || spec.moe.moe_intermediate_size || spec.intermediate_size
+      : undefined
+
   return {
     numExperts,
     expertsPerTok,
     activeExperts: top.map(t => t.idx),
     gateWeights: exps.map(e => e / sum),
+    sharedExperts,
+    sharedIntermediateSize,
   }
 }
 
@@ -655,12 +665,19 @@ function buildVisionStages(opts: {
   )
   stages.push({
     id: 'patch_embed',
-    title: vision.patch_embed_kind === 'conv3d' ? 'Conv3d Patchify Sweep' : 'Conv2d Patchify Sweep',
+    title:
+      vision.patch_embed_kind === 'conv3d'
+        ? 'Conv3d Patchify Sweep'
+        : vision.patch_embed_kind === 'linear'
+          ? 'Linear Patch Projection'
+          : 'Conv2d Patchify Sweep',
     subtitle: `${grid.rows}x${grid.cols} = ${Np} patches (${patchSize}x${patchSize}px -> D_v=${Dv})`,
     formula:
       vision.patch_embed_kind === 'conv3d'
         ? `Conv3d(I, k=(${grid.temporalPatchSize ?? 2},${patchSize},${patchSize}), s=(${grid.temporalPatchSize ?? 2},${patchSize},${patchSize}))`
-        : `Conv2d(I, k=${patchSize}x${patchSize}, s=${patchSize})`,
+        : vision.patch_embed_kind === 'linear'
+          ? `Linear(Flatten(patches ${patchSize}x${patchSize}), ${grid.channels * patchSize * patchSize} -> ${Dv})`
+          : `Conv2d(I, k=${patchSize}x${patchSize}, s=${patchSize})`,
     role: 'vision',
     targetNodeIds: resolver.pick(['vision_patch_embed']),
     edgeFlowFromIds: resolver.pick(['image_input']),
@@ -1578,6 +1595,14 @@ function buildDecoderLayerAndHeadStages(opts: {
 
   const ffnDetailStages: RawFlowStage[] = []
   if (isMoe && moeRouting) {
+    const sharedCount = spec.moe?.shared_experts ?? 0
+    const hasShared = sharedCount > 0
+    const moeI = spec.moe!.moe_intermediate_size
+    const sharedI = moeRouting.sharedIntermediateSize ?? moeI
+    const activePreview =
+      moeRouting.activeExperts.slice(0, 4).join(', ') +
+      (moeRouting.activeExperts.length > 4 ? ', ...' : '')
+
     ffnDetailStages.push(
       {
         id: 'moe_router',
@@ -1587,21 +1612,24 @@ function buildDecoderLayerAndHeadStages(opts: {
         role: 'aggregate',
         targetNodeIds: resolver.pick([`layer_${L}_router`], [ffnId]),
         edgeFlowFromIds: resolver.pick([norm2Id]),
-        edgeFlowToIds: resolver.pick([`layer_${L}_routed_experts`, `layer_${L}_shared_experts`], [ffnId]),
+        edgeFlowToIds: resolver.pick([`layer_${L}_routed_experts`, `layer_${L}_moe_expert_gate_up`, `layer_${L}_shared_experts`], [ffnId]),
         tensorShape: `[1, ${S}, ${moeRouting.numExperts}]`,
         moeRouting,
         minPreset: 2,
       },
       {
         id: 'moe_experts',
-        title: 'Active Routed & Shared Experts',
-        subtitle: `${moeRouting.expertsPerTok} active expert FFNs [I=${spec.moe!.moe_intermediate_size}]`,
-        formula: `sum_{e in [${moeRouting.activeExperts.slice(0, 4).join(',')}]} g_e · FFN_e(x)`,
+        title: hasShared ? 'Active Routed & Shared Experts' : 'Active Routed Experts',
+        subtitle: `${moeRouting.expertsPerTok} active expert FFNs [I=${moeI}]${hasShared ? ` + ${sharedCount} shared [I=${sharedI}]` : ''}`,
+        formula: `sum_{e in [${activePreview}]} g_e · FFN_e(x)${hasShared ? ' + Shared(x)' : ''}`,
         role: 'weights',
-        targetNodeIds: resolver.pick([`layer_${L}_routed_experts`, `layer_${L}_shared_experts`], [ffnId]),
+        targetNodeIds: resolver.pick(
+          [`layer_${L}_routed_experts`, `layer_${L}_moe_expert_gate_up`, `layer_${L}_moe_expert_down`, `layer_${L}_moe_combine`, `layer_${L}_shared_experts`],
+          [ffnId]
+        ),
         edgeFlowFromIds: resolver.pick([`layer_${L}_router`], [ffnId]),
         edgeFlowToIds: resolver.pick([res2Id]),
-        tensorShape: `[1, ${S}, ${moeRouting.expertsPerTok}, ${spec.moe!.moe_intermediate_size}] -> [1, ${S}, ${H}]`,
+        tensorShape: `[1, ${S}, ${H}] -> ${moeRouting.expertsPerTok}x[1, ${S}, ${moeI}]${hasShared ? ` (+[1, ${S}, ${sharedI}])` : ''} -> [1, ${S}, ${H}]`,
         moeRouting,
         minPreset: 2,
       }

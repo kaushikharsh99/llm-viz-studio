@@ -28,14 +28,14 @@ See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level p
 - [x] **Phi-3 / Phi-4** (`phi3`, `phi4` — fused `qkv_proj` + fused `gate_up_proj`)
 - [x] **Parallel Block Family** (`falcon`, `gpt_neox`, `gptj`, `codegen`, `phi`, `cohere` — parallel attn+MLP residual)
 - [x] **Classic Non-Gated Decoders** (`gpt2`, `opt` — Conv1D/2-layer MLP, learned pos embed)
-- [ ] **BLOOM (`bloom`)** — *Regression discovered in live audit:* `bigscience/bloom` uses `n_embed` + `n_layer` instead of `hidden_size`/`n_embd` and currently throws a parse error in both TS and Python (`[ ]` fix queued in Batch A).
+- [x] **BLOOM (`bloom`)** — Full TS & Python parity (`n_embed` alias, ALiBi, fused `query_key_value`, `dense`, `dense_h_to_4h`/`dense_4h_to_h`, `h.*` & `word_embeddings` mapping; visually verified on `bigscience/bloom-560m`).
 
 ### Pure Vision Encoders (`modality: 'vision'`)
 - [x] **ViT** (`vit` / `ViTModel`, `ViTForImageClassification`)
 - [x] **CLIP Vision** (`clip`, `clip_vision_model` / `CLIPModel`, `CLIPVisionModel*`)
 - [x] **DINOv2 (+ Registers)** (`dinov2`, `dinov2_with_registers` — `[CLS]` + registers + LayerScale)
 - [x] **Pixtral Standalone Vision & InternViT** (`pixtral`, `intern_vit_6b`, `internvl_vision`)
-- [~] **SigLIP / SigLIP2** (`siglip`, `siglip2`, `siglip_vision_model`, `siglip2_vision_model` — passes in TS `spec.ts` with `to_diff_dict()` + NaFlex support, **but fails in Python `spec.py`** for standalone checkpoints like `google/siglip-base-patch16-224` and `google/siglip2-base-patch16-naflex`)
+- [x] **SigLIP / SigLIP2** (`siglip`, `siglip2`, `siglip_vision_model`, `siglip2_vision_model` — full TS & Python `spec.py` parity for `to_diff_dict()` defaults, NaFlex linear `patch_embedding` `[D_v, C*P*P]`, and `position_embedding` token-count sync; visually verified on `google/siglip2-base-patch16-naflex`)
 
 ### Vision-Language Models (`modality: 'vlm'`)
 - [x] **Qwen2-VL / Qwen2.5-VL** (`qwen2_vl`, `qwen2_5_vl` — Conv3d, 2x2 `qwen_spatial_merger`, 3D M-RoPE)
@@ -53,15 +53,15 @@ See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level p
 
 Out of the **100 most downloaded & top Hugging Face models** audited below:
 - **`[x]` Fully Supported:** 27 models
-- **`[~]` Partial / Misclassified / Heuristic Fallback:** 42 models
-- **`[ ]` Unsupported / Diffusers / Gated:** 31 models
+- **`[~]` Partial / Misclassified / Heuristic Fallback:** 40 models
+- **`[ ]` Unsupported / Diffusers / Gated:** 33 models
 
 Recommended execution order to unlock the highest real-world Hugging Face coverage first:
 
-1. **Batch A — Parser Bugs & TS/Python Parity Fixes**
-   - [ ] Fix `bloom` (`n_embed` alias in `spec.ts` & `spec.py`) for `bigscience/bloom`.
-   - [ ] Fix `siglip` / `siglip2` (`siglip_vision_model`) in `backend/app/engine/spec.py` (`SiglipModel` / `SiglipVisionConfig` wrapper + `to_diff_dict()` defaults).
-   - [ ] Fix `swinv2` in `backend/app/engine/spec.py` (`patch_size` / list division) and prevent non-LLM TTS/custom configs (`Kokoro-82M`, `OmniVoice`) from silently matching fallback `n_layer`.
+1. **Batch A — Parser Bugs & TS/Python Parity Fixes** *(Completed)*
+   - [x] Fix `bloom` (`n_embed` alias, ALiBi, fused `query_key_value`, `h.*` & `word_embeddings` SafeTensors map in `spec.ts`/`spec.py`/`mapping.ts`/`mapping.py`).
+   - [x] Fix `siglip` / `siglip2` (`siglip_vision_model`) in `backend/app/engine/spec.py` (`SiglipModel` / `SiglipVisionConfig` `to_diff_dict()` defaults) + linear `patch_embedding` verification (`siglip2-base-patch16-naflex`).
+   - [x] Fix `swinv2` list-valued `num_heads` / `patch_size` handling in `spec.ts` & `spec.py`, and prevent non-LLM TTS/custom configs (`Kokoro-82M`, `OmniVoice`, `Qwen3-TTS`) from silently matching fallback `n_layer`.
 2. **Batch B — Bidirectional Text Encoders (`encoder_only` Modality — 20+ of Top 100 Models)**
    - [ ] Introduce `modality: 'encoder_only'` (`is_causal: false`, `kv_cache_per_token_bytes: 0`, post-LN vs pre-LN, masked-LM / pooling / cross-encoder heads) for `bert`, `xlm-roberta`, `roberta`, `mpnet`, `modernbert`, `nomic_bert`, `gte`, `deberta-v2`, `distilbert`, `camembert`.
 3. **Batch C — Encoder-Decoder & Vision-Seq2Seq (`encoder_decoder` Modality)**
@@ -109,7 +109,7 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 15 | `[~]` | [google-t5/t5-small](https://huggingface.co/google-t5/t5-small) | 15.57M | 634 | `translation` | `t5` / `T5ForConditionalGeneration` | Partial — `t5` parses as flat decoder `llm`; needs `encoder_decoder` + cross-attention |
 | 16 | `[ ]` | [microsoft/Florence-2-base](https://huggingface.co/microsoft/Florence-2-base) | 15.37M | 427 | `image-text-to-text` | `florence2` / `Florence2ForConditionalGeneration` | Unsupported — DaViT vision encoder + BART encoder-decoder |
 | 17 | `[~]` | [deepseek-ai/DeepSeek-V3.2](https://huggingface.co/deepseek-ai/DeepSeek-V3.2) | 15.01M | 1,539 | `text-generation` | `deepseek_v32` / `DeepseekV32ForCausalLM` | Partial (Heuristic) — `llm` (`deepseek_v32` uses generic fallback; add dedicated sublayer/mapping) |
-| 18 | `[~]` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | 14.03M | 7,503 | `text-to-speech` | `-` / `-` | Partial (False Positive) — StyleTTS2 (`istftnet`/`plbert`) fallback-parsed via `n_layer` as `llm` |
+| 18 | `[ ]` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | 14.03M | 7,503 | `text-to-speech` | `-` / `-` | Unsupported — StyleTTS2 (`istftnet`/`plbert`) explicitly rejected rather than false-positive parsed as `llm` |
 | 19 | `[~]` | [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) | 13.09M | 1,249 | `text-classification` | `xlm-roberta` / `XLMRobertaForSequenceClassification` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
 | 20 | `[x]` | [Qwen/Qwen3-14B](https://huggingface.co/Qwen/Qwen3-14B) | 12.84M | 573 | `text-generation` | `qwen3` / `Qwen3ForCausalLM` | Supported — `llm` (`qwen3`) |
 | 21 | `[ ]` | [ai-coustics/quail-voice-focus](https://huggingface.co/ai-coustics/quail-voice-focus) | 12.65M | 33 | `audio-to-audio` | `-` / `-` | Unsupported — Custom audio-enhancement config without HF Transformer layer keys |
@@ -137,7 +137,7 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 43 | `[ ]` | [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1) | 5.63M | 5,977 | `automatic-speech-recognition` | `-` / `-` | Gated (gated repo; unauthenticated HF fetch blocked) |
 | 44 | `[ ]` | [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) | 5.54M | 7,202 | `image-text-to-video` | `-` / `-` | Unsupported — Diffusers pipeline (`model_index.json`) |
 | 45 | `[x]` | [facebook/opt-125m](https://huggingface.co/facebook/opt-125m) | 5.53M | 261 | `text-generation` | `opt` / `OPTForCausalLM` | Supported — `llm` (`opt`) |
-| 46 | `[x]` | [openai/gpt-oss-20b](https://huggingface.co/openai/gpt-oss-20b) | 5.51M | 5,319 | `text-generation` | `gpt_oss` / `GptOssForCausalLM` | Supported — `llm` (`gpt_oss`) |
+| 46 | `[x]` | [openai/gpt-oss-20b](https://huggingface.co/openai/gpt-oss-20b) | 5.51M | 5,319 | `text-generation` | `gpt_oss` / `GptOssForCausalLM` | Supported — `llm` (`gpt_oss`); verified 2D Deep MoE, 3D Tour, & Step Cards layout |
 | 47 | `[x]` | [Qwen/Qwen3-8B](https://huggingface.co/Qwen/Qwen3-8B) | 5.30M | 1,568 | `text-generation` | `qwen3` / `Qwen3ForCausalLM` | Supported — `llm` (`qwen3`) |
 | 48 | `[~]` | [google/gemma-4-31B-it](https://huggingface.co/google/gemma-4-31B-it) | 5.19M | 4,477 | `image-text-to-text` | `gemma4` / `Gemma4ForConditionalGeneration` | Partial (Heuristic) — `vlm` (`gemma4` uses generic fallback; add dedicated sublayer/mapping) |
 | 49 | `[~]` | [openai/whisper-small](https://huggingface.co/openai/whisper-small) | 5.08M | 647 | `automatic-speech-recognition` | `whisper` / `WhisperForConditionalGeneration` | Partial — `whisper` audio/speech model parsed generically as causal text `llm` |
@@ -162,7 +162,7 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 68 | `[ ]` | [baidu/Unlimited-OCR](https://huggingface.co/baidu/Unlimited-OCR) | 4.08M | 4,963 | `image-text-to-text` | `unlimited_ocr` / `UnlimitedOCRForCausalLM` | Unsupported — Dual CLIP-L + SAM-ViT-B vision tower (`deepseek_vl_v2`-style) parse failed |
 | 69 | `[ ]` | [pyannote/segmentation-3.0](https://huggingface.co/pyannote/segmentation-3.0) | 3.99M | 3,092 | `voice-activity-detection` | `-` / `-` | Gated (gated repo; unauthenticated HF fetch blocked) |
 | 70 | `[ ]` | [ResembleAI/chatterbox](https://huggingface.co/ResembleAI/chatterbox) | 3.97M | 1,964 | `text-to-speech` | `-` / `-` | Unsupported — No HF `config.json` (`chatterbox`) |
-| 71 | `[~]` | [k2-fsa/OmniVoice](https://huggingface.co/k2-fsa/OmniVoice) | 3.93M | 1,803 | `text-to-speech` | `omnivoice` / `OmniVoice` | Partial (False Positive) — TTS/custom config (`omnivoice`) fallback-parsed as `llm` (`py` rejects `omnivoice`) |
+| 71 | `[ ]` | [k2-fsa/OmniVoice](https://huggingface.co/k2-fsa/OmniVoice) | 3.93M | 1,803 | `text-to-speech` | `omnivoice` / `OmniVoice` | Unsupported — `omnivoice` audio-codec explicitly rejected across TS & Py (queued in Batch E) |
 | 72 | `[~]` | [microsoft/wavlm-large](https://huggingface.co/microsoft/wavlm-large) | 3.83M | 124 | `feature-extraction` | `wavlm` / `WavLMModel` | Partial — `wavlm` audio/speech model parsed generically as causal text `llm` |
 | 73 | `[~]` | [FacebookAI/xlm-roberta-large](https://huggingface.co/FacebookAI/xlm-roberta-large) | 3.71M | 540 | `fill-mask` | `xlm-roberta` / `XLMRobertaForMaskedLM` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
 | 74 | `[~]` | [google/gemma-4-E4B-it](https://huggingface.co/google/gemma-4-E4B-it) | 3.62M | 2,084 | `any-to-any` | `gemma4` / `Gemma4ForConditionalGeneration` | Partial (Heuristic) — `vlm` (`gemma4` uses generic fallback; add dedicated sublayer/mapping) |
@@ -180,7 +180,7 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 86 | `[x]` | [Qwen/Qwen3.5-2B](https://huggingface.co/Qwen/Qwen3.5-2B) | 3.25M | 520 | `image-text-to-text` | `qwen3_5` / `Qwen3_5ForConditionalGeneration` | Supported — `vlm` (`qwen3_5`) |
 | 87 | `[x]` | [Qwen/Qwen3-VL-8B-Instruct](https://huggingface.co/Qwen/Qwen3-VL-8B-Instruct) | 3.25M | 1,240 | `image-text-to-text` | `qwen3_vl` / `Qwen3VLForConditionalGeneration` | Supported — `vlm` (`qwen3_vl`) |
 | 88 | `[ ]` | [Lightricks/LTX-2.5](https://huggingface.co/Lightricks/LTX-2.5) | 3.19M | 15,384 | `image-to-video` | `-` / `-` | Gated (gated repo; unauthenticated HF fetch blocked) |
-| 89 | `[x]` | [Qwen/Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) | 3.17M | 3,243 | `image-text-to-text` | `qwen3_5_moe` / `Qwen3_5MoeForConditionalGeneration` | Supported — `vlm` (`qwen3_5_moe`) |
+| 89 | `[x]` | [Qwen/Qwen3.6-35B-A3B](https://huggingface.co/Qwen/Qwen3.6-35B-A3B) | 3.17M | 3,243 | `image-text-to-text` | `qwen3_5_moe` / `Qwen3_5MoeForConditionalGeneration` | Supported — `vlm` (`qwen3_5_moe`); verified 2D/3D/Tour MoE parallel shared branch & gating |
 | 90 | `[x]` | [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) | 3.15M | 769 | `text-generation` | `qwen3` / `Qwen3ForCausalLM` | Supported — `llm` (`qwen3`) |
 | 91 | `[x]` | [deepseek-ai/DeepSeek-R1](https://huggingface.co/deepseek-ai/DeepSeek-R1) | 2.08M | 13,724 | `text-generation` | `deepseek_v3` / `DeepseekV3ForCausalLM` | Supported — `llm` (`deepseek_v3`) |
 | 92 | `[ ]` | [facebook/sam3](https://huggingface.co/facebook/sam3) | 1.21M | 8,514 | `mask-generation` | `sam3_video` / `Sam3VideoModel` | Gated (gated `sam3_video`; unauthenticated HF fetch blocked) |

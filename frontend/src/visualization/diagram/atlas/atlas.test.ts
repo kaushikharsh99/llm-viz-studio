@@ -299,4 +299,48 @@ describe('plugin registry', () => {
     expect(listPlugins().vision).toContain('test-vis-override')
     expect(listPlugins().projector).toContain('test-proj-override')
   })
+
+  it('computes accurate Router matmul contraction dimension without concat(0 heads) and renders Shared Expert size in 3D MoE', () => {
+    const q4 = spec('Qwen/Qwen4-35B-A3B')
+    const { atlas } = build(q4, 3, 1)
+    const sh = atlas.blockById.get('tL1_shared_expert')!
+    expect(sh).toBeDefined()
+    expect(sh.dimX).toContain('I_sh =')
+    expect(atlas.texts.some(t => t.id === 'tL1_shared_lbl')).toBe(true)
+
+    const routerFlow = atlas.flows.get('moe_router')!
+    const pair = routerFlow.pairs[0]!
+    const dstBlk = atlas.blockById.get(pair.dst)!
+    const aBlk = atlas.blockById.get(pair.a!)!
+    const bBlk = atlas.blockById.get(pair.b!)!
+    const noop = () => {}
+    const res = resolveFlowAnimator(routerFlow).animate({
+      flow: routerFlow,
+      progress: 0.5,
+      subProgress: 0.5,
+      activeIndex: 0,
+      completedPairs: [],
+      activePairs: [pair],
+      columnTokenIds: [1, 2, 3, 4, 5],
+      tmpA: [0, 0, 0] as any,
+      tmpB: [0, 0, 0] as any,
+      tmpC: [0, 0, 0] as any,
+      block: id => {
+        const blk = id === dstBlk.id ? dstBlk : id === aBlk.id ? aBlk : id === bBlk.id ? bBlk : undefined
+        if (!blk) return undefined
+        return {
+          blk,
+          setFill: noop,
+          setBand: noop,
+          setFocusCell: noop,
+          frontPoint: (_u: number, _v: number, out: any) => out,
+        }
+      },
+      tokenLabel: (_blk, tokIdx) => `"t${tokIdx}"`,
+      addThread: noop,
+    })
+    expect(res?.readout).toBeDefined()
+    expect(res?.readout).not.toContain('concat(0 heads)')
+    expect(res?.readout).toContain(`sum over ${q4.hidden_size.toLocaleString('en-US')}`)
+  })
 })

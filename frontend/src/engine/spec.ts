@@ -694,13 +694,20 @@ function parseVisionConfig(
   }
 
   const numGlobalLayers = getVal<number>(vcfg, 'num_global_layers') ?? 0
-  let heads = getVal<number>(vcfg, 'num_attention_heads', 'num_heads', 'n_head')
+  let heads = getVal<number | number[]>(vcfg, 'num_attention_heads', 'num_heads', 'n_head')
+  if (Array.isArray(heads)) {
+    const nums = heads.filter((n): n is number => typeof n === 'number' && n > 0)
+    heads = nums.length > 0 ? nums[nums.length - 1] : null
+  }
   if (heads === null && isSiglipDiff) {
     heads = 12
     diffDefaultsApplied = true
   }
   heads = heads ?? Math.max(Math.floor(hidden / 64), 1)
-  const kvHeads = getVal<number>(vcfg, 'num_key_value_heads', 'num_kv_heads') ?? heads
+  const rawKvHeads = getVal<number | number[]>(vcfg, 'num_key_value_heads', 'num_kv_heads')
+  const kvHeads = Array.isArray(rawKvHeads)
+    ? (rawKvHeads.filter((n): n is number => typeof n === 'number' && n > 0).slice(-1)[0] ?? heads)
+    : (rawKvHeads ?? heads)
   const headDim = getVal<number>(vcfg, 'head_dim') ?? Math.floor(hidden / heads)
 
   let inter = getVal<number>(vcfg, 'intermediate_size', 'ffn_dim')
@@ -713,7 +720,10 @@ function parseVisionConfig(
   }
   inter = inter ?? 4 * hidden
 
-  let patchSize = getVal<number>(vcfg, 'patch_size')
+  const rawPatchSize = getVal<number | number[]>(vcfg, 'patch_size')
+  let patchSize = Array.isArray(rawPatchSize)
+    ? (typeof rawPatchSize[0] === 'number' ? rawPatchSize[0] : null)
+    : rawPatchSize
   if (patchSize === null && isSiglipDiff) {
     patchSize = 16
     diffDefaultsApplied = true
@@ -1095,7 +1105,7 @@ function parseTextSpec(
   const mtLower = modelType.toLowerCase()
   const outerMtLower = (outerModelType || mtLower).toLowerCase()
 
-  let hidden = getVal<number>(cfg, 'hidden_size', 'n_embd', 'd_model', 'dim', 'hidden_dim')
+  let hidden = getVal<number>(cfg, 'hidden_size', 'n_embd', 'n_embed', 'd_model', 'dim', 'hidden_dim')
   let layers = getVal<number>(cfg, 'num_hidden_layers', 'n_layer', 'num_layers', 'n_layers')
   let heads = getVal<number>(cfg, 'num_attention_heads', 'n_head', 'num_heads', 'n_heads')
   let interOverride: number | null = null
@@ -1192,13 +1202,14 @@ function parseTextSpec(
     mtLower === 'qwen2_5_vl' ||
     outerMtLower === 'qwen2_vl' ||
     outerMtLower === 'qwen2_5_vl'
-  const attentionBias = Boolean(cfg.attention_bias ?? cfg.qkv_bias ?? (mtLower === 'gpt2' || qwenAttnBiasDefault))
+  const attentionBias = Boolean(cfg.attention_bias ?? cfg.qkv_bias ?? (mtLower === 'gpt2' || mtLower === 'bloom' || qwenAttnBiasDefault))
   const oProjBias = Boolean(
     cfg.o_proj_bias ?? (qwenAttnBiasDefault ? false : attentionBias)
   )
   const qkvFused = Boolean(
     cfg.qkv_fused ||
       mtLower === 'gpt2' ||
+      mtLower === 'bloom' ||
       mtLower === 'phi3' ||
       mtLower === 'phi4' ||
       outerArch.includes('Phi3') ||
@@ -1252,7 +1263,7 @@ function parseTextSpec(
   const rawTheta = getVal<number>(cfg, 'rope_theta', 'rotary_emb_base', 'rope_embedding_base')
   const theta = rawTheta ?? cfg.rope_parameters?.rope_theta ?? (mtLower === 'llama' && !cfg.alibi ? 10000 : null)
   let positional: 'rope' | 'learned' | 'alibi' | 'nope' = 'nope'
-  if (cfg.alibi) {
+  if (cfg.alibi || mtLower === 'bloom') {
     positional = 'alibi'
   } else if (theta !== null) {
     positional = 'rope'
@@ -1263,7 +1274,7 @@ function parseTextSpec(
   }
 
   const normType =
-    'layer_norm_epsilon' in cfg || 'layer_norm_eps' in cfg || String(cfg.norm_type || '').toLowerCase() === 'layernorm'
+    'layer_norm_epsilon' in cfg || 'layer_norm_eps' in cfg || String(cfg.norm_type || '').toLowerCase() === 'layernorm' || mtLower === 'bloom'
       ? 'layernorm'
       : 'rmsnorm'
   // Attention and MLP read the same normalized input and are summed into the stream in one step.
@@ -1285,7 +1296,7 @@ function parseTextSpec(
         : 'pre'
 
   const gatedMlp = isGatedActivation(act, cfg)
-  const defaultMlpBias = !gatedMlp && (mtLower === 'gpt2' || mtLower === 'opt' || mtLower === 'phi')
+  const defaultMlpBias = !gatedMlp && (mtLower === 'gpt2' || mtLower === 'opt' || mtLower === 'phi' || mtLower === 'bloom')
   const mlpBias = Boolean(cfg.mlp_bias ?? defaultMlpBias)
   const tiedEmbeddings = cfg.tie_word_embeddings !== undefined && cfg.tie_word_embeddings !== null
     ? Boolean(cfg.tie_word_embeddings)
@@ -1361,6 +1372,20 @@ function parseTextSpec(
 export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSpec {
   const outerArch = String((rawCfg.architectures && rawCfg.architectures[0]) || '?')
   const outerMt = String(rawCfg.model_type || 'unknown').toLowerCase()
+
+  const isAudioTtsCustom =
+    ('istftnet' in rawCfg && ('n_mels' in rawCfg || 'plbert' in rawCfg)) ||
+    outerMt === 'omnivoice' ||
+    outerMt === 'qwen3_tts' ||
+    outerArch === 'OmniVoice' ||
+    outerArch === 'Qwen3TTSForConditionalGeneration' ||
+    ('audio_codebook_weights' in rawCfg && 'audio_vocab_size' in rawCfg)
+  if (isAudioTtsCustom) {
+    const label = outerMt !== 'unknown' ? outerMt : outerArch !== '?' ? outerArch : 'audio/tts'
+    throw new Error(
+      `Unsupported TTS / audio-codec architecture ('${label}') for '${name}': speech synthesis and multi-codebook vocoders are not supported yet.`
+    )
+  }
 
   const hasVisionCfg = Boolean(rawCfg.vision_config && typeof rawCfg.vision_config === 'object')
   const hasTextSubCfg = Boolean(
@@ -1587,18 +1612,28 @@ export function verifySpecAgainstTensors(
     )
     if (patchEmbed && patchEmbed.shape) {
       const s = patchEmbed.shape
-      if (v.patch_embed_kind === 'conv2d') {
-        const ok =
-          s.length === 4 &&
+      if (v.patch_embed_kind === 'conv2d' || v.patch_embed_kind === 'linear') {
+        const flatDim = v.patch_size !== null ? v.num_channels * v.patch_size * v.patch_size : null
+        const isLinearMatch =
+          s.length === 2 &&
           s[0] === v.hidden_size &&
-          (v.patch_size === null || (s[2] === v.patch_size && s[3] === v.patch_size))
-        if (!ok) {
-          issues.push({
-            code: 'patch_embed_shape',
-            severity: 'mismatch',
-            tensorName: patchEmbed.name,
-            message: `Vision patch_embed shape [${s.join(', ')}] does not match config [D_v=${v.hidden_size}, C=${v.num_channels}, P=${v.patch_size}]`,
-          })
+          (flatDim === null || s[1] === flatDim)
+        if (isLinearMatch) {
+          v.patch_embed_kind = 'linear'
+        } else {
+          const ok =
+            v.patch_embed_kind === 'conv2d' &&
+            s.length === 4 &&
+            s[0] === v.hidden_size &&
+            (v.patch_size === null || (s[2] === v.patch_size && s[3] === v.patch_size))
+          if (!ok) {
+            issues.push({
+              code: 'patch_embed_shape',
+              severity: 'mismatch',
+              tensorName: patchEmbed.name,
+              message: `Vision patch_embed shape [${s.join(', ')}] does not match config [D_v=${v.hidden_size}, C=${v.num_channels}, P=${v.patch_size}]`,
+            })
+          }
         }
       } else if (v.patch_embed_kind === 'conv3d') {
         const ok =
@@ -1623,6 +1658,23 @@ export function verifySpecAgainstTensors(
       v.has_cls_token = true
     } else if (completeCheckpoint && hasVisionTensors) {
       v.has_cls_token = false
+    }
+    const posEmbed = tensors.find(t => t.module === 'vision_pos_embed' && Array.isArray(t.shape) && t.shape.length === 2)
+    if (
+      posEmbed?.shape &&
+      posEmbed.shape[1] === v.hidden_size &&
+      v.positional === 'learned_abs' &&
+      spec.metadata_note?.includes('SiglipVisionConfig defaults')
+    ) {
+      const nPos = posEmbed.shape[0]
+      const extra = (v.has_cls_token ? 1 : 0) + v.num_register_tokens
+      if (nPos > extra) {
+        v.num_patches = nPos - extra
+        v.num_vision_tokens = nPos
+        if (v.image_size === 224 && v.num_patches !== 196) {
+          v.image_size = null
+        }
+      }
     }
     if (v.num_patches !== null) {
       v.num_vision_tokens = (v.has_cls_token ? 1 : 0) + v.num_register_tokens + v.num_patches

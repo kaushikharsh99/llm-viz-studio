@@ -981,4 +981,65 @@ describe('TypeScript engine validation', () => {
     expect(svgVisionL7).toContain('Vision MLP FC1')
     expect(svgVisionL7).not.toContain('Gate Projection')
   })
+
+  it('Batch A: parses BLOOM (n_embed, ALiBi, fused QKV, biases), SwinV2 list heads, and rejects custom TTS configs', () => {
+    const bloom = parseConfig({
+      architectures: ['BloomForCausalLM'],
+      model_type: 'bloom',
+      n_embed: 14336,
+      n_layer: 70,
+      num_attention_heads: 112,
+      layer_norm_epsilon: 1e-5,
+      vocab_size: 250880,
+    }, 'bigscience/bloom')
+    expect(bloom.modality).toBe('llm')
+    expect(bloom.hidden_size).toBe(14336)
+    expect(bloom.num_layers).toBe(70)
+    expect(bloom.attention.num_heads).toBe(112)
+    expect(bloom.attention.kind).toBe('MHA')
+    expect(bloom.attention.qkv_fused).toBe(true)
+    expect(bloom.attention.attention_bias).toBe(true)
+    expect(bloom.positional).toBe('alibi')
+    expect(bloom.norm_type).toBe('layernorm')
+    expect(bloom.mlp_bias).toBe(true)
+
+    const swinv2 = parseConfig({
+      architectures: ['Swinv2ForImageClassification'],
+      model_type: 'swinv2',
+      hidden_size: 768,
+      num_layers: 4,
+      num_heads: [3, 6, 12, 24],
+      image_size: 256,
+      patch_size: 4,
+      window_size: 16,
+      mlp_ratio: 4.0,
+    }, 'microsoft/swinv2-tiny-patch4-window16-256')
+    expect(swinv2.modality).toBe('vision')
+    expect(swinv2.vision?.attention.num_heads).toBe(24)
+    expect(swinv2.vision?.attention.head_dim).toBe(32)
+    expect(Number.isFinite(swinv2.total_params)).toBe(true)
+
+    expect(() =>
+      parseConfig({ istftnet: {}, plbert: {}, n_mels: 80, hidden_dim: 512, n_layer: 3 }, 'hexgrad/Kokoro-82M')
+    ).toThrow(/Unsupported TTS/)
+    expect(() =>
+      parseConfig({ architectures: ['OmniVoice'], model_type: 'omnivoice', llm_config: { hidden_size: 1024, num_hidden_layers: 28 } }, 'k2-fsa/OmniVoice')
+    ).toThrow(/Unsupported TTS/)
+
+    // Verify 2D linear patch_embedding + 256 pos_embed from SafeTensors (SigLIP2-NaFlex) without false mismatch
+    const naflexSpec = parseConfig({
+      architectures: ['Siglip2Model'],
+      model_type: 'siglip2',
+      vision_config: { model_type: 'siglip2_vision_model' },
+    }, 'google/siglip2-base-patch16-naflex')
+    const naflexCheck = verifySpecAgainstTensors(naflexSpec, [
+      { name: 'vision_model.embeddings.patch_embedding.weight', shape: [768, 768], dtype: 'F32', numel: 768 * 768, bytes: 768 * 768 * 4, shard: 'model.safetensors', component: 'vision', layer: null, module: 'vision_patch_embed', category: 'vision_embed', expert: null, is_verified_shape: true },
+      { name: 'vision_model.embeddings.position_embedding.weight', shape: [256, 768], dtype: 'F32', numel: 256 * 768, bytes: 256 * 768 * 4, shard: 'model.safetensors', component: 'vision', layer: null, module: 'vision_pos_embed', category: 'vision_embed', expert: null, is_verified_shape: true },
+    ])
+    expect(naflexCheck.status).toBe('verified')
+    expect(naflexCheck.issues).toHaveLength(0)
+    expect(naflexSpec.vision?.patch_embed_kind).toBe('linear')
+    expect(naflexSpec.vision?.num_patches).toBe(256)
+    expect(naflexSpec.vision?.image_size).toBeNull()
+  })
 })

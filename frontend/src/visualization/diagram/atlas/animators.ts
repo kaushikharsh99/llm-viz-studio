@@ -217,7 +217,7 @@ const matmulAnimator: FlowAnimatorPlugin = {
       if (!firstPair) return undefined
       const tl = ctx.tokenLabel(d.blk, t)
       const kA = A ? (A.blk.tokenAxis === 'y' ? A.blk.cx : A.blk.cy) : 0
-      const kB = B ? (d.blk.tokenAxis === 'y' ? d.blk.cy : d.blk.cx) : 0
+      const kB = B ? (d.blk.tokenAxis === 'y' ? B.blk.cy : B.blk.cx) : 0
       const K = kB || kA
       const aName = kB && kA && kB !== kA ? `concat(${Math.round(kB / kA)} heads)` : (A?.blk.name ?? 'x')
       return `${d.blk.name}[${tl}, ${feat}] = sum over ${K.toLocaleString('en-US')} of ${aName} x ${B?.blk.name ?? 'W'}`
