@@ -107,3 +107,20 @@ def test_python_batch3_sequence_diffusion_timeseries_parity() -> None:
         spec = parse_config(cfg, f"test/{expected_id}")
         assert spec.domain_classification is not None
         assert spec.domain_classification.subfamilyId == expected_id
+
+
+def test_python_batch4_graph_tabular_recsys_parity() -> None:
+    cases = [
+        ("graph.graph_attention", {"model_type": "gatv2", "hidden_size": 256}),
+        ("graph.geometric_equivariant_gnn", {"model_type": "egnn", "hidden_size": 256}),
+        ("graph.graph_generation", {"model_type": "digress", "hidden_size": 256}),
+        ("tabular.feature_token_transformer", {"model_type": "ft_transformer", "hidden_size": 192}),
+        ("tabular.sparse_attentive_decision", {"model_type": "tabnet", "hidden_size": 128}),
+        ("recommendation.deep_cross_network", {"model_type": "dcn_v2", "num_cross_layers": 4}),
+        ("recommendation.graph_recommender", {"model_type": "lightgcn", "hidden_size": 64}),
+        ("recommendation.generative_recommendation", {"model_type": "tiger", "hidden_size": 256}),
+    ]
+    for expected_id, cfg in cases:
+        spec = parse_config(cfg, f"test/{expected_id}")
+        assert spec.domain_classification is not None
+        assert spec.domain_classification.subfamilyId == expected_id

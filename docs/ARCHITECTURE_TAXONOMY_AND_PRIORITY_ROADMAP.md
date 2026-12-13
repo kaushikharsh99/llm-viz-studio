@@ -178,37 +178,37 @@ High-impact structured-data families (`time_series`, `graph`, `tabular`, `recomm
 | `[x]` | `time_series.anomaly_detection` | `time_series` | Association-discrepancy / reconstruction residual scoring across windows | `Anomaly Transformer`, `TranAD`, `USAD` | Batch 3 complete |
 | `[x]` | `time_series.event_point_process` | `time_series` | Irregular continuous-time intensity / hazard modeling over marked events | `Neural Hawkes Process`, `Transformer Hawkes` | Batch 3 complete |
 | `[x]` | `time_series.spatiotemporal_graph` | `time_series` | Spatial graph convolutions + temporal CNN/GRU/attention blocks | `DCRNN`, `STGCN`, `Graph WaveNet`, `GMAN` | Batch 3 complete |
-| `[ ]` | `graph.message_passing_gnn` | `graph` | Generic edge-message -> neighborhood aggregation -> node update blocks | `MPNN` | Base graph primitive |
-| `[ ]` | `graph.graph_convolution` | `graph` | Spectral/normalized adjacency neighborhood propagation | `GCN`, `ChebNet` | Normalized adjacency operators |
-| `[ ]` | `graph.graph_attention` | `graph` | Edge-masked multi-head self-attention over neighbor sets | `GAT`, `GATv2` | Masked sparse graph attention |
-| `[ ]` | `graph.inductive_neighborhood` | `graph` | Fixed-size neighbor sampling + mean/LSTM/pooling aggregator | `GraphSAGE` | Inductive sampling diagram |
-| `[ ]` | `graph.graph_isomorphism` | `graph` | Sum-aggregation + injective MLP layers (`(1 + eps)h + sum`) | `GIN`, `GINE` | WL-test expressive GNN |
-| `[ ]` | `graph.graph_transformer` | `graph` | Dense/sparse self-attention with shortest-path, centrality, and Laplacian encodings | `graphormer`, `GraphGPS`, `TokenGT` | Re-homed from `science.graph_transformer` |
-| `[ ]` | `graph.heterogeneous_gnn` | `graph` | Relation/node-type projection matrices, meta-path attention, and relational weights | `HAN`, `HGT`, `R-GCN` | Multi-relation schemas |
-| `[ ]` | `graph.temporal_dynamic_gnn` | `graph` | Continuous-time interaction memory + graph attention over dynamic events | `TGN`, `TGAT`, `DyRep` | Edge event timeline |
-| `[ ]` | `graph.geometric_equivariant_gnn` | `graph` | SE(3)/E(3)-equivariant coordinate/vector/spherical-harmonic message passing | `EGNN`, `SE(3)-Transformer`, `TFN` | Shared geometric core for physics/bio |
-| `[ ]` | `graph.knowledge_graph_embedding` | `graph` | Head/relation/tail scoring transformations in vector/complex space | `TransE`, `RotatE`, `ComplEx` | Geometric KG scoring |
-| `[ ]` | `graph.graph_autoencoder` | `graph` | GNN encoder -> latent edge inner-product adjacency decoder | `GAE`, `VGAE` | Link reconstruction |
-| `[ ]` | `graph.graph_generation` | `graph` | Autoregressive/VAE/diffusion node+edge generation | `GraphRNN`, `GraphVAE`, graph diffusion | Combined with `generative.*` |
-| `[ ]` | `graph.hierarchical_graph_pooling` | `graph` | Learned soft cluster assignment / top-k coarsening across graph scales | `DiffPool`, `TopKPool`, `MinCutPool` | Coarsening operator |
-| `[ ]` | `graph.hypergraph_network` | `graph` | Incidence matrix hyperedge->node->hyperedge message passing | `HyperGCN`, `HGNN` | Generalized hyperedges |
-| `[ ]` | `tabular.feature_token_transformer` | `tabular` | Numerical/categorical column tokenizers + self-attention over features | `FT-Transformer`, `TabTransformer`, `SAINT` | Core deep tabular Transformer |
-| `[ ]` | `tabular.row_column_pfn` | `tabular` | Alternating row-wise & column-wise in-context attention trained on synthetic priors | `TabPFN`, `TabPFN-v2`, `TabICL` | Re-homed from `science.tabular_icl_pfn` |
-| `[ ]` | `tabular.residual_mlp` | `tabular` | Feature embeddings/Periodic encodings + ResNet-like dense blocks | `Tabular ResNet`, `MLP-PLR` | Strong baseline tabular template |
-| `[ ]` | `tabular.sparse_attentive_decision` | `tabular` | Sequential sparsemax feature masks + gated split/decision steps | `TabNet` | Step-by-step mask interpretability |
-| `[ ]` | `tabular.deep_factorization` | `tabular` | Second/higher-order factorization machines + parallel deep MLP | `DeepFM`, `xDeepFM`, `AutoInt` | Shared with recommendation |
-| `[ ]` | `tabular.differentiable_tree` | `tabular` | Soft/entmax oblivious routing trees stacked across layers | `NODE` | Neural differentiable trees |
-| `[ ]` | `tabular.self_supervised_pretraining` | `tabular` | Masked feature corruption & reconstruction / contrastive tabular pretraining | `VIME`, `SCARF` | Objective + tabular encoder |
-| `[ ]` | `tabular.generative_synthesis` | `tabular` | Mixed discrete-continuous conditional tabular generation (GAN/VAE/Diffusion) | `CTGAN`, `TVAE`, `TabDDPM` | Synthesizes rows respecting column modes |
-| `[ ]` | `recommendation.two_tower_retrieval` | `recommendation` | Independent User/Query tower + Item tower -> dot-product ANN retrieval | `YouTube DNN`, dual-encoder recommenders | Distinct retrieval architecture |
-| `[ ]` | `recommendation.deep_cross_network` | `recommendation` | Explicit bounded-degree polynomial feature-cross layers + parallel/stacked MLP | `DCN`, `DCN-V2` | High-frequency industry ranker |
-| `[ ]` | `recommendation.sequential_transformer` | `recommendation` | Interaction-sequence causal/masked Transformer for next-item prediction | `SASRec`, `BERT4Rec`, `S3-Rec` | Reuses sequence Transformer IR |
-| `[ ]` | `recommendation.cross_encoder_ranker` | `recommendation` | Joint user-context + item feature encoding -> relevance logit | Cross-encoder rerankers (`ForSequenceClassification`) | Shared with text/LLM rerankers |
-| `[ ]` | `recommendation.multi_task_ranking` | `recommendation` | Multi-gate Mixture-of-Experts (`MMoE` / `PLE`) + per-target task towers | `MMoE`, `PLE` | CTR + CVR + engagement multi-tasking |
-| `[ ]` | `recommendation.neural_interaction` | `recommendation` | Generalized matrix factorization + MLP feature interaction fusion | `NCF`, `NeuMF` | Classic neural CF |
-| `[ ]` | `recommendation.session_rnn` | `recommendation` | Session click/item stream encoded via GRU with ranking loss | `GRU4Rec` | Session-based recurrent ranker |
-| `[ ]` | `recommendation.graph_recommender` | `recommendation` | Light bipartite user-item graph propagation without heavy nonlinearity | `LightGCN`, `PinSage`, `NGCF` | Links to `graph` family |
-| `[ ]` | `recommendation.generative_recommendation` | `recommendation` | Hierarchical semantic ID tokenization (RQ-VAE) + autoregressive item generation | `TIGER` | Generative retrieval over item codes |
+| `[x]` | `graph.message_passing_gnn` | `graph` | Generic edge-message -> neighborhood aggregation -> node update blocks | `MPNN` | Batch 4 complete |
+| `[x]` | `graph.graph_convolution` | `graph` | Spectral/normalized adjacency neighborhood propagation | `GCN`, `ChebNet` | Batch 4 complete |
+| `[x]` | `graph.graph_attention` | `graph` | Edge-masked multi-head self-attention over neighbor sets | `GAT`, `GATv2` | Batch 4 complete |
+| `[x]` | `graph.inductive_neighborhood` | `graph` | Fixed-size neighbor sampling + mean/LSTM/pooling aggregator | `GraphSAGE` | Batch 4 complete |
+| `[x]` | `graph.graph_isomorphism` | `graph` | Sum-aggregation + injective MLP layers (`(1 + eps)h + sum`) | `GIN`, `GINE` | Batch 4 complete |
+| `[x]` | `graph.graph_transformer` | `graph` | Dense/sparse self-attention with shortest-path, centrality, and Laplacian encodings | `graphormer`, `GraphGPS`, `TokenGT` | Batch 4 complete |
+| `[x]` | `graph.heterogeneous_gnn` | `graph` | Relation/node-type projection matrices, meta-path attention, and relational weights | `HAN`, `HGT`, `R-GCN` | Batch 4 complete |
+| `[x]` | `graph.temporal_dynamic_gnn` | `graph` | Continuous-time interaction memory + graph attention over dynamic events | `TGN`, `TGAT`, `DyRep` | Batch 4 complete |
+| `[x]` | `graph.geometric_equivariant_gnn` | `graph` | SE(3)/E(3)-equivariant coordinate/vector/spherical-harmonic message passing | `EGNN`, `SE(3)-Transformer`, `TFN` | Batch 4 complete |
+| `[x]` | `graph.knowledge_graph_embedding` | `graph` | Head/relation/tail scoring transformations in vector/complex space | `TransE`, `RotatE`, `ComplEx` | Batch 4 complete |
+| `[x]` | `graph.graph_autoencoder` | `graph` | GNN encoder -> latent edge inner-product adjacency decoder | `GAE`, `VGAE` | Batch 4 complete |
+| `[x]` | `graph.graph_generation` | `graph` | Autoregressive/VAE/diffusion node+edge generation | `GraphRNN`, `GraphVAE`, graph diffusion | Batch 4 complete |
+| `[x]` | `graph.hierarchical_graph_pooling` | `graph` | Learned soft cluster assignment / top-k coarsening across graph scales | `DiffPool`, `TopKPool`, `MinCutPool` | Batch 4 complete |
+| `[x]` | `graph.hypergraph_network` | `graph` | Incidence matrix hyperedge->node->hyperedge message passing | `HyperGCN`, `HGNN` | Batch 4 complete |
+| `[x]` | `tabular.feature_token_transformer` | `tabular` | Numerical/categorical column tokenizers + self-attention over features | `FT-Transformer`, `TabTransformer`, `SAINT` | Batch 4 complete |
+| `[x]` | `tabular.row_column_pfn` | `tabular` | Alternating row-wise & column-wise in-context attention trained on synthetic priors | `TabPFN`, `TabPFN-v2`, `TabICL` | Batch 4 complete |
+| `[x]` | `tabular.residual_mlp` | `tabular` | Feature embeddings/Periodic encodings + ResNet-like dense blocks | `Tabular ResNet`, `MLP-PLR` | Batch 4 complete |
+| `[x]` | `tabular.sparse_attentive_decision` | `tabular` | Sequential sparsemax feature masks + gated split/decision steps | `TabNet` | Batch 4 complete |
+| `[x]` | `tabular.deep_factorization` | `tabular` | Second/higher-order factorization machines + parallel deep MLP | `DeepFM`, `xDeepFM`, `AutoInt` | Batch 4 complete |
+| `[x]` | `tabular.differentiable_tree` | `tabular` | Soft/entmax oblivious routing trees stacked across layers | `NODE` | Batch 4 complete |
+| `[x]` | `tabular.self_supervised_pretraining` | `tabular` | Masked feature corruption & reconstruction / contrastive tabular pretraining | `VIME`, `SCARF` | Batch 4 complete |
+| `[x]` | `tabular.generative_synthesis` | `tabular` | Mixed discrete-continuous conditional tabular generation (GAN/VAE/Diffusion) | `CTGAN`, `TVAE`, `TabDDPM` | Batch 4 complete |
+| `[x]` | `recommendation.two_tower_retrieval` | `recommendation` | Independent User/Query tower + Item tower -> dot-product ANN retrieval | `YouTube DNN`, dual-encoder recommenders | Batch 4 complete |
+| `[x]` | `recommendation.deep_cross_network` | `recommendation` | Explicit bounded-degree polynomial feature-cross layers + parallel/stacked MLP | `DCN`, `DCN-V2` | Batch 4 complete |
+| `[x]` | `recommendation.sequential_transformer` | `recommendation` | Interaction-sequence causal/masked Transformer for next-item prediction | `SASRec`, `BERT4Rec`, `S3-Rec` | Batch 4 complete |
+| `[x]` | `recommendation.cross_encoder_ranker` | `recommendation` | Joint user-context + item feature encoding -> relevance logit | Cross-encoder rerankers (`ForSequenceClassification`) | Batch 4 complete |
+| `[x]` | `recommendation.multi_task_ranking` | `recommendation` | Multi-gate Mixture-of-Experts (`MMoE` / `PLE`) + per-target task towers | `MMoE`, `PLE` | Batch 4 complete |
+| `[x]` | `recommendation.neural_interaction` | `recommendation` | Generalized matrix factorization + MLP feature interaction fusion | `NCF`, `NeuMF` | Batch 4 complete |
+| `[x]` | `recommendation.session_rnn` | `recommendation` | Session click/item stream encoded via GRU with ranking loss | `GRU4Rec` | Batch 4 complete |
+| `[x]` | `recommendation.graph_recommender` | `recommendation` | Light bipartite user-item graph propagation without heavy nonlinearity | `LightGCN`, `PinSage`, `NGCF` | Batch 4 complete |
+| `[x]` | `recommendation.generative_recommendation` | `recommendation` | Hierarchical semantic ID tokenization (RQ-VAE) + autoregressive item generation | `TIGER` | Batch 4 complete |
 | `[x]` | `audio.diffusion_latent_and_dit` | `audio` | `generative.diffusion_score` / `flow`: Text/Lyric cond -> Latent U-Net or 1D Audio DiT -> Oobleck VAE / Vocoder | `StableAudioDiTModel`, `StableAudio3DiT`, `AceStepTransformer1DModel`, `MiniMaxMusic3Transformer1DModel`, `LongCatAudioDiTTransformer`, `AudioLDMPipeline` | Batch 3 complete |
 | `[x]` | `vision.diffusion_prior_cascade_unclip` | `vision` | Text-to-image embedding `PriorTransformer` feeding unCLIP / T5-conditioned decoder UNet | `PriorTransformer`, `Kandinsky3UNet`, `T5FilmDecoder` | Batch 3 complete |
 | `[x]` | `vision.diffusion_masked_token_generator` | `vision` | Masked discrete token iterative decoding / unified text-image diffusion over VQ tokens | `UVit2DModel` (`aMUSEd`), `UniDiffuserModel` | Batch 3 complete |
@@ -399,7 +399,7 @@ Domain-specific extensions (`geospatial`, `medical`, `biosignal`), niche experim
 - **Domain Families (`Level 1`):** **17** neural architecture families + **1** optional `classical_ml` non-neural family (**18 total**; with `diffusion` modeled cleanly via cross-cutting `generative.*` paradigms + Diffusers pipeline blueprints, and `structural` modeled as `inspection_mode.structural_checkpoint_tree` rather than a model family).
 - **Distinct Architectural Subfamilies (`Level 2`):** **268 subfamilies total** (`260` neural across `17` families + `8` optional non-neural across `classical_ml`), verified cleanly with zero duplicate Subfamily IDs:
   - **By Priority Tier:** `P1` = **22** · `P2` = **26** · `P3` = **29** · `P4` = **50** · `P5` = **46** · `P6` = **95** (sum = **268**).
-  - **By Current Status:** `[x]` Supported = **96** *(Batches 1–3: all `P1`–`P3` + `time_series` + Audio/Diffusion refinements complete)* · `[~]` Partial / Alias / Header-Only = **1** · `[ ]` Planned Neural = **163** · `[OPT]` Optional Non-Neural = **8**.
+  - **By Current Status:** `[x]` Supported = **127** *(Batches 1–4: all `P1`–`P4` complete)* · `[~]` Partial / Alias / Header-Only = **1** · `[ ]` Planned Neural = **132** · `[OPT]` Optional Non-Neural = **8**.
   - **By Domain Family:** `text` (**39**), `vision` (**37**), `audio` (**25**), `multimodal` (**23**), `spatial_3d` (**15**), `time_series` (**15**), `graph` (**14**), `robotics_control` (**13**), `video` (**13**), `bio_omics` (**12**), `science_physics` (**10**), `recommendation` (**9**), `classical_ml` (**8**), `medical` (**8**), `tabular` (**8**), `world_models` (**7**), `biosignal` (**6**), `geospatial` (**6**).
 - **Execution Order (Highest ROI First):**
   1. **P1 Existing Alias Batches (`causal_dense_llm`, `causal_moe`, `causal_mla`, `encoder_only_rope`, `encoder_decoder`, VLM `token_fusion_mlp`/`spatial_merger_vlm`, Vision CNN/ViT aliases):** Unlocks ~150+ Hugging Face `model_type`s with config aliases + regex rules only.

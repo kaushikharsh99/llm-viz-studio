@@ -493,4 +493,86 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
       expect(tour[0].formula.length).toBeGreaterThan(0)
     }
   })
+
+  it('Batch 4: renders all 31 P4 Graph, Tabular & Recommendation subfamilies across 2D, 3D Atlas, and Watch Live Explanation', () => {
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    const batch4Cases: Array<[string, Record<string, any>]> = [
+      // P4 Graph (14)
+      ['graph.message_passing_gnn', { model_type: 'mpnn', hidden_size: 128, num_layers: 6 }],
+      ['graph.graph_convolution', { model_type: 'gcn', hidden_size: 128, num_layers: 4 }],
+      ['graph.graph_attention', { model_type: 'gatv2', hidden_size: 256, num_layers: 4 }],
+      ['graph.inductive_neighborhood', { model_type: 'graphsage', hidden_size: 256, num_layers: 3 }],
+      ['graph.graph_isomorphism', { model_type: 'gin', hidden_size: 256, num_layers: 5 }],
+      ['graph.graph_transformer', { model_type: 'graphgps', hidden_size: 512, num_layers: 10 }],
+      ['graph.heterogeneous_gnn', { model_type: 'hgt', hidden_size: 256, num_layers: 4 }],
+      ['graph.temporal_dynamic_gnn', { model_type: 'tgn', hidden_size: 172, num_layers: 2 }],
+      ['graph.geometric_equivariant_gnn', { model_type: 'egnn', hidden_size: 256, num_layers: 6 }],
+      ['graph.knowledge_graph_embedding', { model_type: 'rotate', hidden_size: 500 }],
+      ['graph.graph_autoencoder', { model_type: 'vgae', hidden_size: 64, num_layers: 2 }],
+      ['graph.graph_generation', { model_type: 'digress', hidden_size: 256, num_layers: 8 }],
+      ['graph.hierarchical_graph_pooling', { model_type: 'diffpool', hidden_size: 128, num_layers: 3 }],
+      ['graph.hypergraph_network', { model_type: 'hgnn', hidden_size: 128, num_layers: 3 }],
+      // P4 Tabular (8)
+      ['tabular.feature_token_transformer', { model_type: 'ft_transformer', hidden_size: 192, num_layers: 4 }],
+      ['tabular.row_column_pfn', { model_type: 'tabpfn_v2', hidden_size: 512, num_layers: 12, num_features: 100 }],
+      ['tabular.residual_mlp', { model_type: 'mlp_plr', hidden_size: 256, num_layers: 4 }],
+      ['tabular.sparse_attentive_decision', { model_type: 'tabnet', hidden_size: 128, num_layers: 5 }],
+      ['tabular.deep_factorization', { model_type: 'xdeepfm', hidden_size: 256, num_layers: 3 }],
+      ['tabular.differentiable_tree', { model_type: 'node_tabular', hidden_size: 512, num_layers: 4 }],
+      ['tabular.self_supervised_pretraining', { model_type: 'scarf', hidden_size: 256, num_layers: 4 }],
+      ['tabular.generative_synthesis', { model_type: 'tabddpm', hidden_size: 512, num_layers: 4 }],
+      // P4 Recommendation (9)
+      ['recommendation.two_tower_retrieval', { model_type: 'two_tower_rec', user_embedding_dim: 128, item_embedding_dim: 128 }],
+      ['recommendation.deep_cross_network', { model_type: 'dcn_v2', hidden_size: 256, num_cross_layers: 4 }],
+      ['recommendation.sequential_transformer', { model_type: 'sasrec', hidden_size: 128, num_hidden_layers: 2 }],
+      ['recommendation.cross_encoder_ranker', { model_type: 'din', hidden_size: 128 }],
+      ['recommendation.multi_task_ranking', { model_type: 'ple', hidden_size: 256, num_tasks: 3 }],
+      ['recommendation.neural_interaction', { model_type: 'neumf', hidden_size: 64, num_layers: 3 }],
+      ['recommendation.session_rnn', { model_type: 'gru4rec', hidden_size: 128, num_layers: 2 }],
+      ['recommendation.graph_recommender', { model_type: 'lightgcn', hidden_size: 64, num_layers: 4 }],
+      ['recommendation.generative_recommendation', { model_type: 'tiger', hidden_size: 256, num_layers: 6 }],
+    ]
+
+    for (const [expectedSubfamily, cfg] of batch4Cases) {
+      const spec = parseConfig(cfg, `test/${expectedSubfamily}`)
+      expect(spec.domainClassification?.subfamilyId).toBe(expectedSubfamily)
+      const tree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, spec, state)
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).toContain('<svg')
+
+      const atlas = buildModelAtlas(spec, {
+        preset: 2,
+        depth: 'compact',
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        grid: null,
+        tokens: [{ text: '<s>', tokenId: 1 }],
+      })
+      expect(atlas.blocks.length).toBeGreaterThan(0)
+      expect(atlas.sections.length).toBeGreaterThan(0)
+      expect(atlas.flows.size).toBeGreaterThan(0)
+
+      const flow = buildFlowTimeline(spec, tree, layout, {
+        prompt: 'Sample test',
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      expect(flow.length).toBeGreaterThan(0)
+
+      const tour = getWalkthroughSteps(spec, tree, layout, 2, 0, 0)
+      expect(tour.length).toBeGreaterThan(0)
+      expect(tour[0].formula.length).toBeGreaterThan(0)
+    }
+  })
 })
