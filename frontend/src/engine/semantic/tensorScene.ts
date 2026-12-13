@@ -49,7 +49,7 @@ export interface TensorVolumeBlockSpec {
 
 export interface TensorSceneSpec {
   preset: DetailPreset
-  modality: 'llm' | 'encoder_only' | 'vision' | 'vlm'
+  modality: 'llm' | 'encoder_only' | 'vision' | 'vlm' | 'structural'
   maskMode: MaskMode
   blocks: TensorVolumeBlockSpec[]
   totalNodes: number

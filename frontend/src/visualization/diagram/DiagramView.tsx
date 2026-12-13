@@ -108,6 +108,7 @@ function formatModalityLabel(modality?: ArchSpec['modality']): string {
   if (modality === 'vision') return 'Vision Encoder'
   if (modality === 'vlm') return 'Vision-Language (VLM)'
   if (modality === 'encoder_only') return 'Encoder-Only'
+  if (modality === 'structural') return 'Structural Auto-Discovery'
   return 'LLM'
 }
 
@@ -1094,23 +1095,35 @@ export default function DiagramView({ model }: { model: string }) {
         : 'unverified')
 
   const badgeInfo =
-    verificationStatus === 'verified'
-      ? { cls: 'is-verified', label: 'SafeTensors Verified' }
-      : verificationStatus === 'mismatch'
-        ? { cls: 'is-mismatch', label: 'Mismatch Warning' }
+    spec.modality === 'structural'
+      ? verificationStatus === 'verified'
+        ? { cls: 'is-verified', label: 'SafeTensors Structural' }
         : verificationStatus === 'partial'
           ? {
               cls: 'is-partial',
               label: inventoryCoverage
-                ? `Partial Shards (${inventoryCoverage.shardsInspected}/${inventoryCoverage.shardsInspected + inventoryCoverage.shardsNotInspected})`
-                : 'Partial Shards',
+                ? `Structural Partial (${inventoryCoverage.shardsInspected}/${inventoryCoverage.shardsInspected + inventoryCoverage.shardsNotInspected})`
+                : 'Structural Partial',
             }
-          : { cls: 'is-config', label: 'Config Estimate' }
+          : { cls: 'is-config', label: 'Structural Auto-Discovery' }
+      : verificationStatus === 'verified'
+        ? { cls: 'is-verified', label: 'SafeTensors Verified' }
+        : verificationStatus === 'mismatch'
+          ? { cls: 'is-mismatch', label: 'Mismatch Warning' }
+          : verificationStatus === 'partial'
+            ? {
+                cls: 'is-partial',
+                label: inventoryCoverage
+                  ? `Partial Shards (${inventoryCoverage.shardsInspected}/${inventoryCoverage.shardsInspected + inventoryCoverage.shardsNotInspected})`
+                  : 'Partial Shards',
+              }
+            : { cls: 'is-config', label: 'Config Estimate' }
 
   const isPureVision = spec.modality === 'vision'
+  const isStructural = spec.modality === 'structural'
   const isVlm = spec.modality === 'vlm'
   const visionLayersCount = spec.vision?.num_layers ?? (isPureVision ? spec.num_layers : 0)
-  const textLayersCount = isPureVision ? 0 : spec.num_layers
+  const textLayersCount = isPureVision || isStructural ? 0 : spec.num_layers
 
   const rows: [string, string, string?][] = [
     ['Modality', formatModalityLabel(spec.modality)],
@@ -1168,7 +1181,17 @@ export default function DiagramView({ model }: { model: string }) {
     )
   }
 
-  if (!isPureVision) {
+  if (isStructural && spec.structural) {
+    const st = spec.structural
+    rows.push(
+      ['Source Mode', st.pipelineClass || st.sourceKind.replace(/_/g, ' ')],
+      ['Top Components', st.componentNames.join(', ')],
+      ['Verified Tensors', fmtNum(st.tensorCount)],
+    )
+    if (st.notes.length > 0) {
+      rows.push(['Discovery Notes', st.notes.join(' · ')])
+    }
+  } else if (!isPureVision) {
     const delta = deltaAt(spec, selectedLayer)
     if (spec.delta) {
       rows.push(['Layer schedule', spec.hybrid_note ?? 'Hybrid'])
@@ -1235,7 +1258,9 @@ export default function DiagramView({ model }: { model: string }) {
     spec.modality === 'vlm' ||
     (compareSpec != null && (compareSpec.modality === 'vision' || compareSpec.modality === 'vlm'))
   const compareIncompatible =
-    compareSpec != null && ((spec.modality === 'vision') !== (compareSpec.modality === 'vision'))
+    compareSpec != null &&
+    ((spec.modality === 'vision') !== (compareSpec.modality === 'vision') ||
+      (spec.modality === 'structural') !== (compareSpec.modality === 'structural'))
 
   const selectCompareSuggestion = (modelId: string) => {
     setCompareModel(modelId)
@@ -1392,7 +1417,7 @@ export default function DiagramView({ model }: { model: string }) {
           )}
 
           {/* Text / Decoder Layer Selector (for LLM & VLM) */}
-          {!isPureVision && textLayersCount > 1 && (
+          {!isPureVision && !isStructural && textLayersCount > 1 && (
             <div className="layer-picker">
               <label htmlFor="diagram-layer-select" className={isVlm ? 'ui-visually-hidden' : undefined}>{isVlm ? 'Text Layer:' : 'Layer:'}</label>
               <select

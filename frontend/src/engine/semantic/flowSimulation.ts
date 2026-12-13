@@ -1958,6 +1958,23 @@ export function buildFlowTimeline(
 
   let allStages: RawFlowStage[] = []
 
+  if (spec.modality === 'structural' && spec.structural) {
+    const comps = spec.structural.root.children.length > 0 ? spec.structural.root.children : [spec.structural.root]
+    allStages = comps.map((comp, idx) => ({
+      id: `struct_comp_${idx}`,
+      title: `${comp.name}`,
+      subtitle: `${comp.opKind.toUpperCase()} · ${comp.tensorCount} SafeTensors · ${comp.params.toLocaleString()} params`,
+      formula: comp.shapeSummary || comp.path || comp.name,
+      role: comp.opKind === 'norm' ? 'aggregate' : comp.opKind === 'conv2d' || comp.opKind === 'conv3d' ? 'vision' : 'weights',
+      targetNodeIds: [comp.id],
+      edgeFlowFromIds: idx > 0 ? [comps[idx - 1].id] : [],
+      edgeFlowToIds: idx < comps.length - 1 ? [comps[idx + 1].id] : [],
+      tensorShape: comp.shapeSummary || `${comp.tensorCount} tensors`,
+      minPreset: 1,
+    }))
+    return allStages.map(stage => ({ ...stage, animationKind: resolveAnimationKind(stage) }))
+  }
+
   if (spec.modality === 'vision' && spec.vision) {
     const grid = buildVisionPatches(spec, options.imagePreset)
     allStages = buildVisionStages({

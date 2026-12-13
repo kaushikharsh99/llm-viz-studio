@@ -11,6 +11,7 @@ import type {
   DiagramStage,
 } from './types'
 import { fmtCount } from '../render/svg'
+import { computeStructuralDiagramLayout } from '../structural/structuralSemantic'
 
 const TCX = 470
 const OUTER_W = 640
@@ -1650,6 +1651,11 @@ export function computeDiagramLayout(
     if (focusTarget) {
       return computeFocusLayout(focusTarget, spec, state)
     }
+  }
+
+  // 1b. Universal Structural SafeTensors Graph
+  if (spec.modality === 'structural' && spec.structural) {
+    return computeStructuralDiagramLayout(root, spec, state)
   }
 
   // 2. Pure Vision Encoder

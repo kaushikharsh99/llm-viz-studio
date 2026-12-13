@@ -6,6 +6,7 @@ import { textLayerCfg, visionLayerCfg } from './layerConfig'
 import { buildLayerStack } from './layer'
 import { resolveProjector, resolveVision } from './plugins'
 import { buildTextInput, buildTextOutput } from './sections'
+import { buildStructuralAtlas } from './structuralAtlas'
 import './builtins'
 
 /* ------------------------------------------------------------------------------------------------
@@ -46,6 +47,9 @@ function blocksMaxX(b: AtlasBuilder, from: number, to: number): number {
 }
 
 export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout {
+  if (spec.modality === 'structural' && spec.structural) {
+    return buildStructuralAtlas(spec, opts)
+  }
   const b = new AtlasBuilder()
   const tokens = opts.tokens.length > 0 ? opts.tokens : [{ text: '<s>', tokenId: 1 }]
   const detailed = opts.preset >= 2
