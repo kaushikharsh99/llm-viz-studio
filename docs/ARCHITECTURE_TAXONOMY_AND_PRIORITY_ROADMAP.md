@@ -310,33 +310,33 @@ Rapidly growing frontier domains: 3D geometry/Gaussians, Weather Mesh (`GraphCas
 | `[x]` | `audio.audio_to_symbolic` | `audio` | Audio spectrogram encoder -> Transformer decoder emitting symbolic MIDI note events | `pop2piano` (HF core!) | Batch 7 complete |
 | `[x]` | `audio.diarization_llm` | `audio` | Audio encoder + LLM trained for joint transcription and speaker timestamps | `moss_transcribe_diarize`, `nemotron3_diarization` (HF core!) | Batch 7 complete |
 | `[x]` | `audio.speaker_diarization_vad` | `audio` | SincNet/TDNN acoustic encoder -> Frame VAD segmentation or metric-learning speaker embeddings *(covers `audio.speaker_verification`)* | `pyannote`, `ecapa_tdnn`, `wespeaker`, `xvector` | Batch 7 complete |
-| `[ ]` | `audio.audio_event_detection` | `audio` | Framewise/clipwise acoustic tagging & sound event temporal localization | `PANNs`, `BEATs` event detectors | Non-speech audio tagging |
-| `[ ]` | `audio.speech_to_speech` | `audio` | Unified end-to-end speech-in -> speech-out network (beyond cascaded ASR->LLM->TTS) | Speech-to-speech translation models | Direct acoustic translation |
-| `[ ]` | `audio.full_duplex_speech` | `audio` | Concurrent dual-channel listen+speak streaming state & turn-taking control | `Moshi` full-duplex voice dialogue | Interactive duplex dialogue |
-| `[ ]` | `audio.voice_conversion` | `audio` | Content/prosody/speaker disentanglement -> vocoder reconstruction | Zero-shot voice conversion nets | Speaker identity transfer |
-| `[ ]` | `audio.speech_emotion_prosody` | `audio` | Emotion, style, and expressive prosody conditioning encoders | `SER`, GST style encoders | TTS conditioning components |
-| `[ ]` | `audio.enhancement_separation` | `audio` | Complex STFT band-split / dual-path separation & noise-suppression masks | `Demucs`, `BS-RoFormer`, `Quail Voice Focus` | Fixes Top-100 #21 context |
-| `[ ]` | `audio.audio_captioning_encoder_decoder` | `audio` | Acoustic encoder -> autoregressive text caption decoder | Audio captioning models | Acoustic description |
-| `[ ]` | `audio.symbolic_music_transformer` | `audio` | Causal Transformer over discrete bar/beat/pitch/velocity MIDI streams | `Music Transformer`, `MuseNet` | Symbolic music generation |
-| `[ ]` | `audio.audio_editing_inpainting` | `audio` | Span-masked conditional audio generation for acoustic editing/infilling | Audio inpainting models | Span-masked acoustic generation |
-| `[ ]` | `video.temporal_convolution` | `video` | 2D spatial backbone augmented with temporal shifts (`TSM`) or 1D temporal conv heads | `TSM`, `TAM` | Efficient temporal action CNN |
-| `[ ]` | `video.object_tracking_memory` | `video` | End-to-end object query propagation & association across video frames | `MOTR`, `TrackFormer` | Query-based tracking |
-| `[ ]` | `video.temporal_action_localization` | `video` | Multi-scale temporal pyramid predicting action start/end boundaries | `ActionFormer` | Dense temporal action localization |
-| `[ ]` | `video.video_tokenizer_codec` | `video` | Causal 3D VQ/FSQ encoder-decoder quantizing clips into discrete tokens | `MAGVIT`, `MAGVIT-v2` tokenizers | Video AR/masked generator frontend |
-| `[ ]` | `video.autoregressive_generation` | `video` | Next-frame / next-video-token causal Transformer prediction | `VideoGPT`, `LVM` | Discrete autoregressive video |
-| `[ ]` | `geospatial.multispectral_encoder` | `geospatial` | Spectral-band-aware patch embeddings + ViT/MAE for 10–13+ EO bands | `SatMAE`, `Prithvi`, `Clay` | Multispectral EO imagery |
-| `[ ]` | `geospatial.sar_encoder` | `geospatial` | Synthetic Aperture Radar amplitude/phase feature CNNs & Transformers | `SAR Foundation` encoders | Speckle/radar-specific EO |
-| `[ ]` | `geospatial.satellite_temporal_model` | `geospatial` | Multi-date orbital time-series spatial-temporal EO attention | Multi-temporal EO Transformers | Temporal cloud-masked EO |
-| `[ ]` | `geospatial.change_detection` | `geospatial` | Siamese bi-temporal encoders + difference cross-attention map decoder | `ChangeFormer`, `BIT` | Bi-temporal delta mapping |
-| `[ ]` | `geospatial.geospatial_foundation_model` | `geospatial` | Unified geo-coordinate, band-wavelength & temporal EO backbone | `Prithvi-EO`, `Clay` | Geospatial domain wrapper |
-| `[ ]` | `geospatial.spatio_temporal_graph` | `geospatial` | Monitoring stations/regions modeled as dynamic spatiotemporal graphs | Earth/climate station GNNs | Links `graph` + `geospatial` |
-| `[ ]` | `medical.2d_radiology_encoder` | `medical` | High-res medical CNN/ViT for X-ray/fundus/dermatology classification & embeddings | `CheXNet`, `RadImageNet` | Domain normalization + labels |
-| `[ ]` | `medical.3d_volume_encoder` | `medical` | 3D volumetric voxel CNN/ViT processing anisotropic CT/MRI scans | `3D ResNet`, `UNETR` encoder | Voxel spacing metadata |
-| `[ ]` | `medical.medical_segmentation` | `medical` | 2D/3D skip-connected encoder-decoder volumetric organ/lesion segmentation | `U-Net`, `nnU-Net`, `V-Net`, `SwinUNETR` | Dense 3D mask heads |
-| `[ ]` | `medical.whole_slide_pathology` | `medical` | Tile feature extractor + Multiple-Instance Learning (`MIL`) / slide Transformer | `HIPT`, `UNI`/`Prov-GigaPath` | Gigapixel slide hierarchy |
-| `[ ]` | `medical.radiology_vision_language` | `medical` | Medical image encoder + clinical text encoder/decoder (report gen / retrieval) | `MedCLIP`, `BioViL`, `CheXagent` | Multi-tag `medical` + `multimodal` |
-| `[ ]` | `medical.clinical_sequence_model` | `medical` | Irregular longitudinal EHR code/visit/delta-t sequence Transformer | `BEHRT`, `Med-BERT` | Patient visit timelines |
-| `[ ]` | `medical.multimodal_patient_model` | `medical` | Multi-branch EHR + imaging + waveform + omics fusion with missing-modality masks | Clinical foundation models | Multimodal patient graph |
+| `[x]` | `audio.audio_event_detection` | `audio` | Framewise/clipwise acoustic tagging & sound event temporal localization | `PANNs`, `BEATs` event detectors | Batch 8 complete |
+| `[x]` | `audio.speech_to_speech` | `audio` | Unified end-to-end speech-in -> speech-out network (beyond cascaded ASR->LLM->TTS) | Speech-to-speech translation models | Batch 8 complete |
+| `[x]` | `audio.full_duplex_speech` | `audio` | Concurrent dual-channel listen+speak streaming state & turn-taking control | `Moshi` full-duplex voice dialogue | Batch 8 complete |
+| `[x]` | `audio.voice_conversion` | `audio` | Content/prosody/speaker disentanglement -> vocoder reconstruction | Zero-shot voice conversion nets | Batch 8 complete |
+| `[x]` | `audio.speech_emotion_prosody` | `audio` | Emotion, style, and expressive prosody conditioning encoders | `SER`, GST style encoders | Batch 8 complete |
+| `[x]` | `audio.enhancement_separation` | `audio` | Complex STFT band-split / dual-path separation & noise-suppression masks | `Demucs`, `BS-RoFormer`, `Quail Voice Focus` | Batch 8 complete |
+| `[x]` | `audio.audio_captioning_encoder_decoder` | `audio` | Acoustic encoder -> autoregressive text caption decoder | Audio captioning models | Batch 8 complete |
+| `[x]` | `audio.symbolic_music_transformer` | `audio` | Causal Transformer over discrete bar/beat/pitch/velocity MIDI streams | `Music Transformer`, `MuseNet` | Batch 8 complete |
+| `[x]` | `audio.audio_editing_inpainting` | `audio` | Span-masked conditional audio generation for acoustic editing/infilling | Audio inpainting models | Batch 8 complete |
+| `[x]` | `video.temporal_convolution` | `video` | 2D spatial backbone augmented with temporal shifts (`TSM`) or 1D temporal conv heads | `TSM`, `TAM` | Batch 8 complete |
+| `[x]` | `video.object_tracking_memory` | `video` | End-to-end object query propagation & association across video frames | `MOTR`, `TrackFormer` | Batch 8 complete |
+| `[x]` | `video.temporal_action_localization` | `video` | Multi-scale temporal pyramid predicting action start/end boundaries | `ActionFormer` | Batch 8 complete |
+| `[x]` | `video.video_tokenizer_codec` | `video` | Causal 3D VQ/FSQ encoder-decoder quantizing clips into discrete tokens | `MAGVIT`, `MAGVIT-v2` tokenizers | Batch 8 complete |
+| `[x]` | `video.autoregressive_generation` | `video` | Next-frame / next-video-token causal Transformer prediction | `VideoGPT`, `LVM` | Batch 8 complete |
+| `[x]` | `geospatial.multispectral_encoder` | `geospatial` | Spectral-band-aware patch embeddings + ViT/MAE for 10–13+ EO bands | `SatMAE`, `Prithvi`, `Clay` | Batch 8 complete |
+| `[x]` | `geospatial.sar_encoder` | `geospatial` | Synthetic Aperture Radar amplitude/phase feature CNNs & Transformers | `SAR Foundation` encoders | Batch 8 complete |
+| `[x]` | `geospatial.satellite_temporal_model` | `geospatial` | Multi-date orbital time-series spatial-temporal EO attention | Multi-temporal EO Transformers | Batch 8 complete |
+| `[x]` | `geospatial.change_detection` | `geospatial` | Siamese bi-temporal encoders + difference cross-attention map decoder | `ChangeFormer`, `BIT` | Batch 8 complete |
+| `[x]` | `geospatial.geospatial_foundation_model` | `geospatial` | Unified geo-coordinate, band-wavelength & temporal EO backbone | `Prithvi-EO`, `Clay` | Batch 8 complete |
+| `[x]` | `geospatial.spatio_temporal_graph` | `geospatial` | Monitoring stations/regions modeled as dynamic spatiotemporal graphs | Earth/climate station GNNs | Batch 8 complete |
+| `[x]` | `medical.2d_radiology_encoder` | `medical` | High-res medical CNN/ViT for X-ray/fundus/dermatology classification & embeddings | `CheXNet`, `RadImageNet` | Batch 8 complete |
+| `[x]` | `medical.3d_volume_encoder` | `medical` | 3D volumetric voxel CNN/ViT processing anisotropic CT/MRI scans | `3D ResNet`, `UNETR` encoder | Batch 8 complete |
+| `[x]` | `medical.medical_segmentation` | `medical` | 2D/3D skip-connected encoder-decoder volumetric organ/lesion segmentation | `U-Net`, `nnU-Net`, `V-Net`, `SwinUNETR` | Batch 8 complete |
+| `[x]` | `medical.whole_slide_pathology` | `medical` | Tile feature extractor + Multiple-Instance Learning (`MIL`) / slide Transformer | `HIPT`, `UNI`/`Prov-GigaPath` | Batch 8 complete |
+| `[x]` | `medical.radiology_vision_language` | `medical` | Medical image encoder + clinical text encoder/decoder (report gen / retrieval) | `MedCLIP`, `BioViL`, `CheXagent` | Batch 8 complete |
+| `[x]` | `medical.clinical_sequence_model` | `medical` | Irregular longitudinal EHR code/visit/delta-t sequence Transformer | `BEHRT`, `Med-BERT` | Batch 8 complete |
+| `[x]` | `medical.multimodal_patient_model` | `medical` | Multi-branch EHR + imaging + waveform + omics fusion with missing-modality masks | Clinical foundation models | Batch 8 complete |
 | `[ ]` | `medical.survival_risk_model` | `medical` | Deep neural hazard / survival likelihood with right-censoring aware loss | `DeepSurv`, `DeepHit` | Time-to-event risk head |
 | `[ ]` | `biosignal.ecg_encoder` | `biosignal` | Multi-lead 1D CNN / ResNet / Transformer over 12-lead ECG signals | `ECG-FM`, 1D ECG ResNets | Lead + sample-rate schema |
 | `[ ]` | `biosignal.eeg_encoder` | `biosignal` | Spatial electrode conv/graph attention + temporal Transformer over EEG channels | `EEGNet`, `EEG Conformer`, `BENDR` | Montage/electrode geometry |
@@ -390,7 +390,7 @@ Rapidly growing frontier domains: 3D geometry/Gaussians, Weather Mesh (`GraphCas
 - **Domain Families (`Level 1`):** **17** neural architecture families + **1** optional `classical_ml` non-neural family (**18 total**; with `diffusion` modeled cleanly via cross-cutting `generative.*` paradigms + Diffusers pipeline blueprints, and `structural` modeled as `inspection_mode.structural_checkpoint_tree` rather than a model family).
 - **Distinct Architectural Subfamilies (`Level 2`):** **268 subfamilies total** (`260` neural across `17` families + `8` optional non-neural across `classical_ml`), verified cleanly with zero duplicate Subfamily IDs:
   - **By Priority Tier:** `P1` = **22** · `P2` = **26** · `P3` = **29** · `P4` = **50** · `P5` = **46** · `P6` = **95** (sum = **268**).
-  - **By Current Status:** `[x]` Supported = **214** *(Batches 1–7: all `P1`–`P5` + all `text`, `vision`, `multimodal` + 5 `audio` complete)* · `[~]` Partial / Alias / Header-Only = **0** · `[ ]` Planned Neural = **46** · `[OPT]` Optional Non-Neural = **8**.
+  - **By Current Status:** `[x]` Supported = **241** *(Batches 1–8: all `P1`–`P5` + all `text`, `vision`, `multimodal`, `audio`, `video`, `geospatial`, + 7 `medical` complete)* · `[~]` Partial / Alias / Header-Only = **0** · `[ ]` Planned Neural = **19** · `[OPT]` Optional Non-Neural = **8**.
   - **By Domain Family:** `text` (**39**), `vision` (**37**), `audio` (**25**), `multimodal` (**23**), `spatial_3d` (**15**), `time_series` (**15**), `graph` (**14**), `robotics_control` (**13**), `video` (**13**), `bio_omics` (**12**), `science_physics` (**10**), `recommendation` (**9**), `classical_ml` (**8**), `medical` (**8**), `tabular` (**8**), `world_models` (**7**), `biosignal` (**6**), `geospatial` (**6**).
 - **Execution Order (Highest ROI First):**
   1. **P1 Existing Alias Batches (`causal_dense_llm`, `causal_moe`, `causal_mla`, `encoder_only_rope`, `encoder_decoder`, VLM `token_fusion_mlp`/`spatial_merger_vlm`, Vision CNN/ViT aliases):** Unlocks ~150+ Hugging Face `model_type`s with config aliases + regex rules only.

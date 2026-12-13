@@ -175,3 +175,19 @@ def test_python_batch7_p6_text_vision_multimodal_audio_parity() -> None:
         spec = parse_config(cfg, f"test/{expected_id}")
         assert spec.domain_classification is not None
         assert spec.domain_classification.subfamilyId == expected_id
+
+
+def test_python_batch8_audio_video_geospatial_medical_parity() -> None:
+    cases = [
+        ("audio.full_duplex_speech", {"model_type": "moshi_duplex", "hidden_size": 4096}),
+        ("audio.enhancement_separation", {"model_type": "htdemucs", "hidden_size": 384}),
+        ("video.video_tokenizer_codec", {"model_type": "magvit_v2", "hidden_size": 512}),
+        ("geospatial.change_detection", {"model_type": "changeformer", "hidden_size": 256}),
+        ("geospatial.geospatial_foundation_model", {"model_type": "clay_v1_5", "hidden_size": 1024}),
+        ("medical.whole_slide_pathology", {"model_type": "prov_gigapath", "hidden_size": 768}),
+        ("medical.clinical_sequence_model", {"model_type": "behrt", "age_vocab_size": 120}),
+    ]
+    for expected_id, cfg in cases:
+        spec = parse_config(cfg, f"test/{expected_id}")
+        assert spec.domain_classification is not None
+        assert spec.domain_classification.subfamilyId == expected_id

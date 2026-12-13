@@ -817,4 +817,83 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
       expect(tour[0].formula.length).toBeGreaterThan(0)
     }
   })
+
+  it('Batch 8: renders all 27 P6 Audio, Video, Geospatial & Medical subfamilies across 2D, 3D Atlas, and Watch Live Explanation', () => {
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    const batch8Cases: Array<[string, Record<string, any>]> = [
+      // P6 Audio Part 2 (9)
+      ['audio.audio_event_detection', { model_type: 'panns', hidden_size: 2048, num_layers: 6 }],
+      ['audio.speech_to_speech', { model_type: 'seamlessexpressive', hidden_size: 1024, encoder_layers: 24 }],
+      ['audio.full_duplex_speech', { model_type: 'moshi_duplex', hidden_size: 4096, num_hidden_layers: 32 }],
+      ['audio.voice_conversion', { model_type: 'seed_vc', hidden_size: 512, num_layers: 6 }],
+      ['audio.speech_emotion_prosody', { model_type: 'ser_wavlm', hidden_size: 768 }],
+      ['audio.enhancement_separation', { model_type: 'htdemucs', hidden_size: 384, num_layers: 6 }],
+      ['audio.audio_captioning_encoder_decoder', { model_type: 'pengi', hidden_size: 768, num_hidden_layers: 12 }],
+      ['audio.symbolic_music_transformer', { model_type: 'music_transformer', hidden_size: 512, num_layers: 12 }],
+      ['audio.audio_editing_inpainting', { model_type: 'voicebox_inpaint', hidden_size: 1024, num_layers: 24 }],
+      // P6 Video (5)
+      ['video.temporal_convolution', { model_type: 'tsm', hidden_size: 2048, num_layers: 4 }],
+      ['video.object_tracking_memory', { model_type: 'motr', d_model: 256, encoder_layers: 6 }],
+      ['video.temporal_action_localization', { model_type: 'actionformer', hidden_size: 512, num_layers: 5 }],
+      ['video.video_tokenizer_codec', { model_type: 'magvit_v2', hidden_size: 512, num_layers: 4 }],
+      ['video.autoregressive_generation', { model_type: 'videogpt', hidden_size: 1024, num_hidden_layers: 24 }],
+      // P6 Geospatial (6)
+      ['geospatial.multispectral_encoder', { model_type: 'prithvi', hidden_size: 768, num_bands: 6 }],
+      ['geospatial.sar_encoder', { model_type: 'sar_foundation', hidden_size: 768, num_layers: 12 }],
+      ['geospatial.satellite_temporal_model', { model_type: 'earthformer', hidden_size: 256, num_layers: 6 }],
+      ['geospatial.change_detection', { model_type: 'changeformer', hidden_size: 256, num_layers: 4 }],
+      ['geospatial.geospatial_foundation_model', { model_type: 'clay_v1_5', hidden_size: 1024, num_layers: 24 }],
+      ['geospatial.spatio_temporal_graph', { model_type: 'station_gnn', hidden_size: 128, num_layers: 4 }],
+      // P6 Medical Part 1 (7)
+      ['medical.2d_radiology_encoder', { model_type: 'chexnet', hidden_size: 1024, num_layers: 4 }],
+      ['medical.3d_volume_encoder', { model_type: 'resnet3d_med', hidden_size: 512, num_layers: 4 }],
+      ['medical.medical_segmentation', { model_type: 'swinunetr', hidden_size: 768, spatial_dims: 3 }],
+      ['medical.whole_slide_pathology', { model_type: 'prov_gigapath', hidden_size: 768, num_layers: 12 }],
+      ['medical.radiology_vision_language', { model_type: 'chexagent', hidden_size: 1024, num_hidden_layers: 12 }],
+      ['medical.clinical_sequence_model', { model_type: 'behrt', hidden_size: 288, age_vocab_size: 120 }],
+      ['medical.multimodal_patient_model', { model_type: 'clinical_foundation', hidden_size: 768, num_layers: 6 }],
+    ]
+
+    for (const [expectedSubfamily, cfg] of batch8Cases) {
+      const spec = parseConfig(cfg, `test/${expectedSubfamily}`)
+      expect(spec.domainClassification?.subfamilyId).toBe(expectedSubfamily)
+      const tree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, spec, state)
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).toContain('<svg')
+
+      const atlas = buildModelAtlas(spec, {
+        preset: 2,
+        depth: 'compact',
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        grid: null,
+        tokens: [{ text: '<s>', tokenId: 1 }],
+      })
+      expect(atlas.blocks.length).toBeGreaterThan(0)
+      expect(atlas.sections.length).toBeGreaterThan(0)
+      expect(atlas.flows.size).toBeGreaterThan(0)
+
+      const flow = buildFlowTimeline(spec, tree, layout, {
+        prompt: 'Sample test',
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      expect(flow.length).toBeGreaterThan(0)
+
+      const tour = getWalkthroughSteps(spec, tree, layout, 2, 0, 0)
+      expect(tour.length).toBeGreaterThan(0)
+      expect(tour[0].formula.length).toBeGreaterThan(0)
+    }
+  })
 })
