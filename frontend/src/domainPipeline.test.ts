@@ -575,4 +575,83 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
       expect(tour[0].formula.length).toBeGreaterThan(0)
     }
   })
+
+  it('Batch 5: renders all 28 P5 Spatial 3D, Bio/Omics & Protein-Text subfamilies across 2D, 3D Atlas, and Watch Live Explanation', () => {
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    const batch5Cases: Array<[string, Record<string, any>]> = [
+      // P5 Spatial 3D (15)
+      ['spatial_3d.multiview_reconstruction', { model_type: 'vggt', architectures: ['VGGTModel'], enc_depth: 24, num_layers: 12 }],
+      ['spatial_3d.gaussian_splatting', { model_type: 'gaussian_splatting', sh_degree: 3, gaussian_dim: 3 }],
+      ['spatial_3d.neural_radiance_field', { model_type: 'instant_ngp', hidden_size: 64, num_layers: 4 }],
+      ['spatial_3d.3d_shape_generation', { model_type: 'trellis', hidden_size: 1024, num_layers: 24 }],
+      ['spatial_3d.point_transformer', { model_type: 'point_transformer_v3', num_point_features: 6, num_layers: 10 }],
+      ['spatial_3d.point_mlp', { model_type: 'pointnet2', hidden_size: 512, num_layers: 3 }],
+      ['spatial_3d.sparse_voxel_cnn', { model_type: 'minkowski', voxel_size: 0.05, num_layers: 4 }],
+      ['spatial_3d.voxel_transformer', { model_type: 'voxelnext', hidden_size: 256, num_layers: 4 }],
+      ['spatial_3d.mesh_graph_network', { model_type: 'meshcnn', hidden_size: 256, num_layers: 4 }],
+      ['spatial_3d.point_voxel_hybrid', { model_type: 'spvcnn', hidden_size: 256, num_layers: 4 }],
+      ['spatial_3d.implicit_neural_field', { model_type: 'siren', hidden_size: 256, num_layers: 5 }],
+      ['spatial_3d.signed_distance_field', { model_type: 'neus', hidden_size: 256, num_layers: 8 }],
+      ['spatial_3d.triplane_hybrid_field', { model_type: 'eg3d', hidden_size: 512, num_layers: 8 }],
+      ['spatial_3d.dynamic_4d_scene', { model_type: '4d_gs', hidden_size: 128, num_layers: 4 }],
+      ['spatial_3d.neural_rendering', { model_type: 'nvdiffrast', hidden_size: 128 }],
+      // P5 Bio / Omics (12)
+      ['bio_omics.protein_language_model', { model_type: 'esm3', architectures: ['ESM3Model'], hidden_size: 1536, num_hidden_layers: 48 }],
+      ['bio_omics.protein_structure_prediction', { model_type: 'esmfold2', architectures: ['ESMFold2'], hidden_size: 1024, pairwise_hidden_size: 128, num_layers: 48 }],
+      ['bio_omics.protein_diffusion_and_design', { _class_name: 'RFD4ProteinaTransformer', hidden_size: 768, num_layers: 16 }],
+      ['bio_omics.protein_inverse_folding', { model_type: 'proteinmpnn', hidden_size: 128, num_layers: 3 }],
+      ['bio_omics.dna_genomic_language_model', { model_type: 'evo2', architectures: ['Evo2ForCausalLM'], hidden_size: 4096, num_hidden_layers: 32 }],
+      ['bio_omics.single_cell_foundation_model', { model_type: 'scgpt', hidden_size: 512, num_hidden_layers: 12 }],
+      ['bio_omics.molecular_equivariant_model', { model_type: 'mace', hidden_size: 256, num_layers: 4 }],
+      ['bio_omics.molecular_generation', { model_type: 'edm_mol', hidden_size: 256, num_layers: 6 }],
+      ['bio_omics.rna_sequence_structure_model', { model_type: 'rna_fm', hidden_size: 640, num_hidden_layers: 12 }],
+      ['bio_omics.spatial_omics_model', { model_type: 'stagate', hidden_size: 512, num_layers: 4 }],
+      ['bio_omics.multi_omics_fusion', { model_type: 'multi_omics_transformer', hidden_size: 512, num_layers: 4 }],
+      ['bio_omics.gene_regulatory_graph', { model_type: 'deepsem', hidden_size: 128, num_layers: 3 }],
+      // P5 Multimodal (1)
+      ['multimodal.protein_text', { model_type: 'evolla', architectures: ['EvollaForProteinText2Text'], hidden_size: 4096, num_hidden_layers: 32 }],
+    ]
+
+    for (const [expectedSubfamily, cfg] of batch5Cases) {
+      const spec = parseConfig(cfg, `test/${expectedSubfamily}`)
+      expect(spec.domainClassification?.subfamilyId).toBe(expectedSubfamily)
+      const tree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, spec, state)
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).toContain('<svg')
+
+      const atlas = buildModelAtlas(spec, {
+        preset: 2,
+        depth: 'compact',
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        grid: null,
+        tokens: [{ text: '<s>', tokenId: 1 }],
+      })
+      expect(atlas.blocks.length).toBeGreaterThan(0)
+      expect(atlas.sections.length).toBeGreaterThan(0)
+      expect(atlas.flows.size).toBeGreaterThan(0)
+
+      const flow = buildFlowTimeline(spec, tree, layout, {
+        prompt: 'Sample test',
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      expect(flow.length).toBeGreaterThan(0)
+
+      const tour = getWalkthroughSteps(spec, tree, layout, 2, 0, 0)
+      expect(tour.length).toBeGreaterThan(0)
+      expect(tour[0].formula.length).toBeGreaterThan(0)
+    }
+  })
 })

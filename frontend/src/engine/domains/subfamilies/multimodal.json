@@ -555,5 +555,66 @@
         "edgesFrom": ["pr_latents"]
       }
     ]
+  },
+  {
+    "id": "multimodal.protein_text",
+    "domainFamily": "multimodal",
+    "title": "Protein-Language Bidirectional Multimodal LLM (Evolla / ProtLLM)",
+    "priority": "P5",
+    "status": "supported",
+    "generativeParadigms": ["generative.autoregressive"],
+    "trainingObjectives": ["objective.causal_next_token"],
+    "modelTypes": ["evolla"],
+    "architectures": ["EvollaForProteinText2Text", "EvollaModel"],
+    "configKeys": ["protein_encoder_config", "protein_vocab_size"],
+    "tensorPatterns": ["protein_encoder", "protein_projector", "sequence_aligner"],
+    "pipelineTags": ["text-generation"],
+    "repoKeywords": ["evolla", "protein-llm"],
+    "stages": [
+      {
+        "id": "ptxt_prot",
+        "label": "Pretrained ESM Protein Sequence + 3D Fold Encoder",
+        "badge": "ESM-3D ENCODER",
+        "column": "left",
+        "opKind": "attention",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 33,
+        "shapeExpr": "[B, L_residues, D_prot]",
+        "formula": "P = ProtEnc(aa_{1:L}, StructSeq3Di)",
+        "summary": "Extracts joint evolutionary amino-acid sequence and discrete 3Di structural folding representations.",
+        "subModules": ["Amino Acid + 3Di Structural Sequence Stem", "Bidirectional Protein Transformer"],
+        "tensorPatterns": ["protein_encoder"],
+        "previewKind": "bidirectional"
+      },
+      {
+        "id": "ptxt_res",
+        "label": "Resampler Compressor & Cross-Gated Protein-Text Bridge",
+        "badge": "BIO RESAMPLER",
+        "column": "right",
+        "opKind": "projector",
+        "shapeExpr": "[B, M_prot_latents, D_llm]",
+        "formula": "K_prot = SequenceCompressAttn(Q_lat, P)",
+        "summary": "Compresses long protein sequences into fixed biomolecular conditioning tokens injected into gated LLM cross-attention layers.",
+        "subModules": ["Perceiver / Sequence Compression Block", "Protein-to-Text Dimensional Projector"],
+        "tensorPatterns": ["protein_projector", "sequence_aligner"],
+        "previewKind": "cross_attention"
+      },
+      {
+        "id": "ptxt_llm",
+        "label": "Instruction-Tuned Causal Bio-LLM Functional Reasoning",
+        "badge": "BIO-LLM DECODER",
+        "column": "center",
+        "opKind": "cross_attention",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 32,
+        "shapeExpr": "[B, L_txt, D_llm]",
+        "formula": "y = CausalLLM_WithGatedCrossAttn(text_prompt, K_prot)",
+        "summary": "Answers biochemical queries, GO annotations, binding mechanisms, and mutational effects grounded directly in protein structure-sequence latents.",
+        "subModules": ["Causal LLaMA Self-Attention + RoPE", "Gated Protein Cross-Attention Layers", "Vocabulary Next-Token Head"],
+        "tensorPatterns": ["language_model", "cross_attention", "lm_head"],
+        "previewKind": "causal",
+        "edgesFrom": ["ptxt_prot", "ptxt_res"]
+      }
+    ]
   }
 ]

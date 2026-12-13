@@ -124,3 +124,20 @@ def test_python_batch4_graph_tabular_recsys_parity() -> None:
         spec = parse_config(cfg, f"test/{expected_id}")
         assert spec.domain_classification is not None
         assert spec.domain_classification.subfamilyId == expected_id
+
+
+def test_python_batch5_spatial3d_bio_omics_parity() -> None:
+    cases = [
+        ("spatial_3d.multiview_reconstruction", {"model_type": "vggt"}),
+        ("spatial_3d.gaussian_splatting", {"model_type": "gaussian_splatting", "sh_degree": 3}),
+        ("spatial_3d.3d_shape_generation", {"model_type": "trellis"}),
+        ("bio_omics.protein_language_model", {"model_type": "esm3", "hidden_size": 1536}),
+        ("bio_omics.protein_structure_prediction", {"model_type": "esmfold2", "pairwise_hidden_size": 128}),
+        ("bio_omics.protein_diffusion_and_design", {"_class_name": "RFD4ProteinaTransformer"}),
+        ("bio_omics.dna_genomic_language_model", {"model_type": "evo2", "hidden_size": 4096}),
+        ("multimodal.protein_text", {"model_type": "evolla", "hidden_size": 4096}),
+    ]
+    for expected_id, cfg in cases:
+        spec = parse_config(cfg, f"test/{expected_id}")
+        assert spec.domain_classification is not None
+        assert spec.domain_classification.subfamilyId == expected_id
