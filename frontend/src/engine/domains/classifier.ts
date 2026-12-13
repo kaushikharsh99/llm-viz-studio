@@ -394,7 +394,8 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
     })
   }
 
-  // Rung 2: Explicit catalog matching by model_type, collapsed sub-config, or exact architectures[0]
+  // Rung 2: Explicit catalog matching by model_type, collapsed sub-config, architectures[0], or Diffusers _class_name
+  const rawClassName = String(rawCfg._class_name ?? cfg._class_name ?? '').trim().toLowerCase()
   for (const entry of CATALOG.subfamilies) {
     const mts = (entry.modelTypes ?? []).map(x => x.toLowerCase())
     if (mt && (mts.includes(mt) || (collapsedMt && mts.includes(collapsedMt)))) {
@@ -412,6 +413,15 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
         family: entry.domainFamily,
         confidence: 'explicit',
         evidence: [`architectures=${archs[0]} matched ${entry.id}`],
+      })
+    }
+    const entryDiffCls = (entry.diffusersClasses ?? []).map(x => x.toLowerCase())
+    if (rawClassName && entryDiffCls.includes(rawClassName)) {
+      return buildResult({
+        entry,
+        family: entry.domainFamily,
+        confidence: 'explicit',
+        evidence: [`_class_name=${rawCfg._class_name ?? cfg._class_name} matched ${entry.id}`],
       })
     }
   }

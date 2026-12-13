@@ -1233,6 +1233,8 @@ function buildDomainArchSpec(
   ir: SubfamilyEngineIR,
   classification: DomainClassification
 ): ArchSpec {
+  const vc = rawCfg.vision_config && typeof rawCfg.vision_config === 'object' ? rawCfg.vision_config : null
+  const tc = rawCfg.text_config && typeof rawCfg.text_config === 'object' ? rawCfg.text_config : null
   const hidden =
     Number(
       getVal<number>(
@@ -1243,8 +1245,13 @@ function buildDomainArchSpec(
         'embed_dim',
         'dim',
         'embedding_dim',
-        'model_dim'
-      ) ?? 768
+        'model_dim',
+        'cross_attention_dim',
+        'joint_attention_dim'
+      ) ??
+        vc?.hidden_size ??
+        tc?.hidden_size ??
+        768
     ) || 768
   const layers =
     Number(
@@ -1256,7 +1263,10 @@ function buildDomainArchSpec(
         'encoder_layers',
         'depth',
         'n_estimators'
-      ) ?? ir.nodes.reduce((m, n) => Math.max(m, n.repeatCount), 1)
+      ) ??
+        vc?.num_hidden_layers ??
+        tc?.num_hidden_layers ??
+        ir.nodes.reduce((m, n) => Math.max(m, n.repeatCount), 1)
     ) || 1
   const heads =
     Number(
@@ -1266,7 +1276,10 @@ function buildDomainArchSpec(
         'encoder_attention_heads',
         'num_heads',
         'n_head'
-      ) ?? Math.max(1, Math.round(hidden / 64))
+      ) ??
+        vc?.num_attention_heads ??
+        tc?.num_attention_heads ??
+        Math.max(1, Math.round(hidden / 64))
     ) || 8
   const headDim = Math.max(1, Math.round(hidden / Math.max(1, heads)))
   const inter =
@@ -1284,7 +1297,7 @@ function buildDomainArchSpec(
   return {
     name,
     model_type: String(rawCfg.model_type || entry.id),
-    architecture: String((rawCfg.architectures && rawCfg.architectures[0]) || entry.title),
+    architecture: String((rawCfg.architectures && rawCfg.architectures[0]) || rawCfg._class_name || entry.title),
     modality: entry.domainFamily === 'multimodal' ? 'vlm' : entry.domainFamily === 'vision' ? 'vision' : 'encoder_only',
     param_source: 'config_estimate',
     hidden_size: hidden,
@@ -1380,8 +1393,7 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model', ctx?: P
   if (
     domainProbe.matchedEntry &&
     !domainProbe.matchedEntry.usesNativeTransformerRenderer &&
-    domainProbe.matchedEntry.stages?.length &&
-    !rawCfg.vision_config
+    domainProbe.matchedEntry.stages?.length
   ) {
     const ir = buildSubfamilyEngineIR({
       entry: domainProbe.matchedEntry,

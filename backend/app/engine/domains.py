@@ -299,6 +299,7 @@ def classify_domain_architecture(
     if "chronos_config" in cfg or any("chronos2model" in a or "chronosbolt" in a for a in arch_lower):
         return finalize(chronos_entry, "time_series", "explicit", ["chronos matched time_series"])
 
+    raw_class_name = str(cfg.get("_class_name") or cfg_in.get("_class_name") or "").strip().lower()
     for entry in subfamilies:
         mts = [x.lower() for x in entry.get("modelTypes") or []]
         if mt and (mt in mts or (collapsed_mt and collapsed_mt in mts)):
@@ -306,6 +307,9 @@ def classify_domain_architecture(
         entry_archs = [x.lower() for x in entry.get("architectures") or []]
         if entry_archs and any(a in entry_archs for a in arch_lower):
             return finalize(entry, entry["domainFamily"], "explicit", [f"architectures={archs[0]} matched {entry['id']}"])
+        entry_diff = [x.lower() for x in entry.get("diffusersClasses") or []]
+        if raw_class_name and raw_class_name in entry_diff:
+            return finalize(entry, entry["domainFamily"], "explicit", [f"_class_name={raw_class_name} matched {entry['id']}"])
 
     if isinstance(model_index, dict):
         cls_name = str(model_index.get("_class_name") or "DiffusionPipeline").lower()

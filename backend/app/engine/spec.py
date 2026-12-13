@@ -1328,15 +1328,17 @@ def _attach_domain_metadata(spec: ArchSpec, raw_cfg: dict, name: str) -> ArchSpe
 
 
 def _build_domain_arch_spec(raw_cfg: dict, name: str, entry: dict, cls: DomainClassification, sched: PerLayerSchedule) -> ArchSpec:
-    hidden = int(_get(raw_cfg, "hidden_size", "d_model", "n_embd", "embed_dim", "dim", "embedding_dim", "model_dim", default=768) or 768)
+    vc = raw_cfg.get("vision_config") if isinstance(raw_cfg.get("vision_config"), dict) else {}
+    tc = raw_cfg.get("text_config") if isinstance(raw_cfg.get("text_config"), dict) else {}
+    hidden = int(_get(raw_cfg, "hidden_size", "d_model", "n_embd", "embed_dim", "dim", "embedding_dim", "model_dim", "cross_attention_dim", "joint_attention_dim", default=vc.get("hidden_size") or tc.get("hidden_size") or 768) or 768)
     stages = entry.get("stages") or []
     max_rep = 1
     for st in stages:
         rk = st.get("repeatCountKey")
         rv = raw_cfg.get(rk) if rk else None
         max_rep = max(max_rep, int(rv) if isinstance(rv, int) and rv > 0 else int(st.get("defaultRepeatCount") or 1))
-    layers = int(_get(raw_cfg, "num_hidden_layers", "num_layers", "n_layer", "encoder_layers", "depth", "n_estimators", default=max_rep) or max_rep)
-    heads = int(_get(raw_cfg, "num_attention_heads", "encoder_attention_heads", "num_heads", "n_head", default=max(1, round(hidden / 64))) or 8)
+    layers = int(_get(raw_cfg, "num_hidden_layers", "num_layers", "n_layer", "encoder_layers", "depth", "n_estimators", default=vc.get("num_hidden_layers") or tc.get("num_hidden_layers") or max_rep) or max_rep)
+    heads = int(_get(raw_cfg, "num_attention_heads", "encoder_attention_heads", "num_heads", "n_head", default=vc.get("num_attention_heads") or tc.get("num_attention_heads") or max(1, round(hidden / 64))) or 8)
     head_dim = max(1, round(hidden / max(1, heads)))
     inter = int(_get(raw_cfg, "intermediate_size", "encoder_ffn_dim", "d_ff", "ffn_dim", default=hidden * 4) or (hidden * 4))
     vocab_raw = _get(raw_cfg, "vocab_size", "num_classes", "num_labels")
@@ -1346,7 +1348,7 @@ def _build_domain_arch_spec(raw_cfg: dict, name: str, entry: dict, cls: DomainCl
     return ArchSpec(
         name=name,
         model_type=str(raw_cfg.get("model_type") or entry["id"]),
-        architecture=str((raw_cfg.get("architectures") or [entry["title"]])[0]),
+        architecture=str((raw_cfg.get("architectures") or [raw_cfg.get("_class_name") or entry["title"]])[0]),
         modality=modality,
         param_source=ParamSource.CONFIG_ESTIMATE.value,
         hidden_size=hidden,
@@ -1386,7 +1388,6 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
         domain_entry is not None
         and not domain_entry.get("usesNativeTransformerRenderer")
         and domain_entry.get("stages")
-        and not isinstance(cfg.get("vision_config"), dict)
     ):
         return _build_domain_arch_spec(effective_cfg, name, domain_entry, domain_cls, domain_sched)
 

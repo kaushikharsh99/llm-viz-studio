@@ -74,3 +74,19 @@ def test_python_p0_classifiers_and_wrappers() -> None:
     assert "head.cross_encoder_score" in infer_task_heads({"architectures": ["BertForSequenceClassification"]}, "BAAI/bge-reranker-large")
     cls, _entry, _s = classify_domain_architecture({}, "Wan-AI/Wan2.1", model_index={"_class_name": "WanPipeline"})
     assert cls.domainFamily == "video" and cls.inspectionMode == "structural_checkpoint_tree"
+
+
+def test_python_batch2_diffusion_vision_video_parity() -> None:
+    cases = [
+        ("vision.diffusion_mmdit_flow_matching", {"_class_name": "FluxTransformer2DModel", "joint_attention_dim": 4096, "num_layers": 19}),
+        ("video.diffusion_dit_flow_generation", {"_class_name": "WanTransformer3DModel", "num_layers": 30}),
+        ("vision.promptable_segmentation", {"model_type": "sam2", "vision_config": {"hidden_size": 768, "num_hidden_layers": 12}}),
+        ("vision.object_detection_set", {"model_type": "rt_detr_v2", "d_model": 256}),
+        ("video.factorized_spatiotemporal_transformer", {"model_type": "timesformer", "hidden_size": 768, "num_hidden_layers": 12}),
+        ("video.masked_video_pretraining", {"model_type": "videomae", "hidden_size": 768, "num_hidden_layers": 12}),
+        ("video.cnn_3d", {"model_type": "slowfast", "hidden_size": 2048}),
+    ]
+    for expected_id, cfg in cases:
+        spec = parse_config(cfg, f"test/{expected_id}")
+        assert spec.domain_classification is not None
+        assert spec.domain_classification.subfamilyId == expected_id

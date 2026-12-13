@@ -335,4 +335,83 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
     expect(parseConfig({ model_type: 'eurobert', hidden_size: 768, num_hidden_layers: 12, num_attention_heads: 12 }, 'eurobert').domainClassification?.subfamilyId).toBe('text.encoder_only_rope')
     expect(parseConfig({ model_type: 'marian', is_encoder_decoder: true, d_model: 512, encoder_layers: 6, decoder_layers: 6, encoder_attention_heads: 8, decoder_attention_heads: 8, vocab_size: 32000 }, 'marian').domainClassification?.subfamilyId).toBe('text.encoder_decoder')
   })
+
+  it('Batch 2: renders all 28 P2 Diffusion + P3 Vision + P3 Video subfamilies across 2D, 3D Atlas, and Watch Live Explanation', () => {
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    const batch2Cases: Array<[string, Record<string, any>]> = [
+      // P2 Diffusion (8)
+      ['vision.diffusion_latent_unet', { _class_name: 'UNet2DConditionModel', cross_attention_dim: 2048, layers_per_block: 2 }],
+      ['vision.diffusion_mmdit_flow_matching', { _class_name: 'FluxTransformer2DModel', joint_attention_dim: 4096, num_layers: 19, num_single_layers: 38 }],
+      ['vision.diffusion_class_dit', { _class_name: 'PixArtTransformer2DModel', num_embeds_ada_norm: 1000, num_layers: 28 }],
+      ['vision.diffusion_linear_attention_dit', { _class_name: 'SanaTransformer2DModel', patch_size: 1, caption_channels: 2304, num_layers: 20 }],
+      ['video.diffusion_dit_flow_generation', { _class_name: 'WanTransformer3DModel', rope_axes_dim: [16, 56, 56], num_layers: 30 }],
+      ['video.diffusion_unet_temporal', { _class_name: 'UNetSpatioTemporalConditionModel', num_frames: 25, layers_per_block: 2 }],
+      ['vision.diffusion_spatial_control_adapters', { _class_name: 'ControlNetModel', controlnet_conditioning_channel_order: 'rgb', layers_per_block: 2 }],
+      ['vision.diffusion_vae_tokenizer', { _class_name: 'AutoencoderKL', latent_channels: 4, scaling_factor: 0.18215, layers_per_block: 2 }],
+      // P3 Vision (15)
+      ['vision.promptable_segmentation', { model_type: 'sam2', architectures: ['Sam2Model'], vision_config: { hidden_size: 768, num_hidden_layers: 12 }, mask_decoder_config: {} }],
+      ['vision.object_detection_set', { model_type: 'rt_detr_v2', architectures: ['RTDetrV2ForObjectDetection'], d_model: 256, num_queries: 300, encoder_layers: 1, decoder_layers: 6 }],
+      ['vision.open_vocab_detection', { model_type: 'grounding-dino', architectures: ['GroundingDinoForObjectDetection'], d_model: 256, encoder_layers: 6 }],
+      ['vision.dense_segmentation', { model_type: 'mask2former', architectures: ['Mask2FormerForUniversalSegmentation'], hidden_size: 256, decoder_layers: 9 }],
+      ['vision.encoder_only_mask_transformer', { model_type: 'eomt', architectures: ['EomtForUniversalSegmentation'], hidden_size: 768, num_hidden_layers: 24 }],
+      ['vision.depth_estimation_and_dpt', { model_type: 'depth_anything', architectures: ['DepthAnythingForDepthEstimation'], hidden_size: 768, reassemble_factors: [4, 2, 1, 0.5] }],
+      ['vision.masked_image_reconstruction', { model_type: 'vit_mae', architectures: ['ViTMAEForPreTraining'], hidden_size: 768, num_hidden_layers: 12, decoder_num_hidden_layers: 8 }],
+      ['vision.multi_teacher_foundation', { model_type: 'radio', architectures: ['RADIOModel'], hidden_size: 1024, num_hidden_layers: 24 }],
+      ['vision.ocr_pipeline_models', { model_type: 'pp_doclayout_v3', architectures: ['PPDocLayoutV2ForObjectDetection'], hidden_size: 256, num_hidden_layers: 6 }],
+      ['vision.pose_keypoint', { model_type: 'sapiens2', architectures: ['Sapiens2ForPoseEstimation'], hidden_size: 1024, num_hidden_layers: 24, num_key_value_heads_per_layer: [8, 16] }],
+      ['vision.keypoint_matching', { model_type: 'lightglue', architectures: ['LightGlueForKeypointMatching'], hidden_size: 256, num_hidden_layers: 9 }],
+      ['vision.image_restoration', { model_type: 'restormer', hidden_size: 48, num_hidden_layers: 8 }],
+      ['vision.super_resolution', { model_type: 'swin2sr', architectures: ['Swin2SRForImageSuperResolution'], hidden_size: 180, upscale: 4 }],
+      ['vision.image_tokenizer_vq', { model_type: 'emu3_vqgan', architectures: ['Emu3VQVAE'], hidden_size: 256, num_hidden_layers: 4 }],
+      ['vision.in_context_segmentation', { model_type: 'seggpt', architectures: ['SegGptForImageSegmentation'], hidden_size: 1024, num_hidden_layers: 24 }],
+      // P3 Video (5)
+      ['video.factorized_spatiotemporal_transformer', { model_type: 'timesformer', architectures: ['TimesformerForVideoClassification'], hidden_size: 768, num_hidden_layers: 12 }],
+      ['video.joint_spatiotemporal_transformer', { model_type: 'vivit', architectures: ['VivitForVideoClassification'], hidden_size: 768, num_layers: 12, tubelet_size: [2, 16, 16] }],
+      ['video.masked_video_pretraining', { model_type: 'videomae', architectures: ['VideoMAEForPreTraining'], hidden_size: 768, num_hidden_layers: 12, decoder_num_hidden_layers: 4 }],
+      ['video.cnn_3d', { model_type: 'slowfast', architectures: ['SlowFastModel'], hidden_size: 2048, num_hidden_layers: 4 }],
+      ['video.hierarchical_window_transformer', { model_type: 'video_swin', architectures: ['VideoSwinModel'], hidden_size: 768, num_hidden_layers: 12 }],
+    ]
+
+    for (const [expectedSubfamily, cfg] of batch2Cases) {
+      const spec = parseConfig(cfg, `test/${expectedSubfamily}`)
+      expect(spec.domainClassification?.subfamilyId).toBe(expectedSubfamily)
+      const tree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, spec, state)
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).toContain('<svg')
+
+      const atlas = buildModelAtlas(spec, {
+        preset: 2,
+        depth: 'compact',
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        grid: null,
+        tokens: [{ text: '<s>', tokenId: 1 }],
+      })
+      expect(atlas.blocks.length).toBeGreaterThan(0)
+      expect(atlas.sections.length).toBeGreaterThan(0)
+      expect(atlas.flows.size).toBeGreaterThan(0)
+
+      const flow = buildFlowTimeline(spec, tree, layout, {
+        prompt: 'Sample test',
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      expect(flow.length).toBeGreaterThan(0)
+
+      const tour = getWalkthroughSteps(spec, tree, layout, 2, 0, 0)
+      expect(tour.length).toBeGreaterThan(0)
+      expect(tour[0].formula.length).toBeGreaterThan(0)
+    }
+  })
 })
