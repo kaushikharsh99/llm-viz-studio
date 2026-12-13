@@ -1164,6 +1164,21 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       layerWords: ['GNN Hop', 'GNN Hop'],
       tensorPatterns: ['mpnn', 'gat', 'gcn', 'layers'],
     },
+    {
+      suffix: 'graph_norm',
+      title: node => `${node.label}: Residual Node State & GraphNorm`,
+      headline: () => 'Stabilize over-smoothing across multi-hop message passing layers',
+      body: () => [
+        'Skip residuals and GraphNorm/LayerNorm rescale node embeddings per graph instance so multi-hop propagation preserves distinct structural node roles.',
+      ],
+      legend: [{ role: 'agg', text: 'Amber normalized node representation across graph topology.' }],
+      formula: () => 'h_i^(l+1) = GraphNorm(h_i^(l) + MLP_upd(h_i^(l), m_i^(l)))',
+      shape: node => node.shapeStr,
+      role: 'activation',
+      animKind: 'norm',
+      visualKind: 'norm',
+      tensorPatterns: ['norm', 'skip', 'residual'],
+    },
   ],
 
   tabular_tree: [
@@ -1182,6 +1197,21 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       animKind: 'moe',
       visualKind: 'tree_ensemble',
       tensorPatterns: ['trees', 'feature_importances'],
+    },
+    {
+      suffix: 'tree_gain',
+      title: node => `${node.label}: Oblivious / Orthogonal Split Selection & Margin`,
+      headline: () => 'Evaluate information gain / entmax soft-routing across ensemble splits',
+      body: () => [
+        'Gradient-boosted trees select threshold partitions minimizing second-order Hessian loss, while differentiable NODE trees compute smooth entmax leaf mixtures.',
+      ],
+      legend: [{ role: 'adapter', text: 'Highlighted split branch probabilities across decision depth.' }],
+      formula: () => 'score_split = Entmax_or_Gain(f_j - tau, log_scale)',
+      shape: node => node.shapeStr,
+      role: 'adapter',
+      animKind: 'moe',
+      visualKind: 'tree_ensemble',
+      tensorPatterns: ['thresholds', 'log_temperatures'],
     },
     {
       suffix: 'tree_leaf',
@@ -1235,6 +1265,20 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       isCascade: true,
       layerWords: ['Table Layer', 'Table Layer'],
     },
+    {
+      suffix: 'tab_residual',
+      title: node => `${node.label}: Tabular Feature FFN & Column Residual Refinement`,
+      headline: () => 'Refine attended column representations with non-linear tabular MLP',
+      body: () => [
+        'GEGLU or ReGLU point-wise MLPs refine mixed column representations per row while residual connections preserve raw calibrated feature magnitudes.',
+      ],
+      legend: [{ role: 'act', text: 'Green refined tabular feature embeddings per row.' }],
+      formula: () => 'T_out = T_attn + FFN_GEGLU(LayerNorm(T_attn))',
+      shape: node => node.shapeStr,
+      role: 'activation',
+      animKind: 'residual',
+      visualKind: 'residual',
+    },
   ],
 
   world_dynamics: [
@@ -1251,6 +1295,20 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       role: 'vision',
       animKind: 'patchify',
       visualKind: 'world_rollout',
+    },
+    {
+      suffix: 'world_stoch',
+      title: node => `${node.label}: Stochastic Prior vs Posterior Dynamics Matching`,
+      headline: () => 'Sample uncertain environment transitions via discrete/Gaussian latents',
+      body: () => [
+        'RSSM/Dreamer and token world models match stochastic prior transition p(z_t | h_t) against observation posterior q(z_t | h_t, o_t) via KL balancing.',
+      ],
+      legend: [{ role: 'adapter', text: 'Stochastic latent state transition distribution matching real observations.' }],
+      formula: () => 'z_t ~ p_theta(z_t | h_t) with KL(q(z_t | h_t, x_t) || p(z_t | h_t))',
+      shape: node => node.shapeStr,
+      role: 'adapter',
+      animKind: 'rope',
+      visualKind: 'vae_reparam',
     },
     {
       suffix: 'world_rollout',
@@ -1288,6 +1346,20 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       visualKind: 'adaln_mod',
     },
     {
+      suffix: 'act_refine',
+      title: node => `${node.label}: Temporal Policy Flow / Noise Refinement`,
+      headline: () => 'Denoise continuous multimodal action distribution over K horizon steps',
+      body: () => [
+        'Action expert blocks iteratively denoise Gaussian noise toward kinematically smooth multi-DOF joint trajectories under AdaLN conditioning.',
+      ],
+      legend: [{ role: 'agg', text: 'Amber action trajectory iteratively converging across denoising steps.' }],
+      formula: () => 'a_{t-dt} = a_t - dt * v_theta(a_t, t, c_policy)',
+      shape: node => node.shapeStr,
+      role: 'aggregate',
+      animKind: 'residual',
+      visualKind: 'denoising_loop',
+    },
+    {
       suffix: 'act_chunk',
       title: node => `${node.label}: Action Chunk Horizon Synthesis`,
       headline: () => 'Generate K future robot control waypoints as a smooth trajectory chunk',
@@ -1317,6 +1389,20 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       shape: node => node.shapeStr,
       role: 'vision',
       animKind: 'patchify',
+      visualKind: 'spatial_3d',
+    },
+    {
+      suffix: 'sp3d_attributes',
+      title: node => `${node.label}: Anisotropic 3D Covariance & Spherical Harmonics`,
+      headline: () => 'Parameterize metric 3D scales, rotations, opacity, and view color',
+      body: () => [
+        'Predicted 3D primitives decode position XYZ, quaternion rotation, anisotropic 3-axis scales (Covariance = R S S^T R^T), alpha opacity, and view-dependent Spherical Harmonics.',
+      ],
+      legend: [{ role: 'weight', text: 'Blue 3D geometric attribute heads (XYZ, Scale, Quat, SH Color).' }],
+      formula: () => 'Sigma = R * S * S^T * R^T, Color = sum_{l,m} sh_{lm} * Y_{lm}(ray)',
+      shape: node => node.shapeStr,
+      role: 'weights',
+      animKind: 'merger',
       visualKind: 'spatial_3d',
     },
     {
@@ -1369,6 +1455,20 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       visualKind: 'graph_mp',
       isCascade: true,
       layerWords: ['Operator Block', 'Operator Block'],
+    },
+    {
+      suffix: 'sci_conserve',
+      title: node => `${node.label}: Physical Symmetry & Flux Residual Check`,
+      headline: () => 'Preserve physical conservation, equivariance, and boundary consistency',
+      body: () => [
+        'Operator residuals preserve divergence/energy bounds or SE(3) rotation/translation equivariance before advancing the continuous-time physical rollout.',
+      ],
+      legend: [{ role: 'act', text: 'Green physically consistent field update respecting domain invariants.' }],
+      formula: () => 'u_{l+1} = sigma(W * u_l + K_op(u_l)) + ConserveResidual(u_l)',
+      shape: node => node.shapeStr,
+      role: 'aggregate',
+      animKind: 'residual',
+      visualKind: 'residual',
     },
   ],
 

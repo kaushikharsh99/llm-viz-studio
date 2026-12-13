@@ -5,50 +5,115 @@
     "title": "Generic Message Passing Neural Network (MPNN)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.graph_property", "head.node_classification"],
-    "modelTypes": ["mpnn"],
-    "architectures": ["MPNNModel", "MPNNForGraphClassification"],
-    "repoKeywords": ["mpnn", "message-passing"],
+    "taskHeads": [
+      "head.graph_property",
+      "head.node_classification"
+    ],
+    "modelTypes": [
+      "mpnn"
+    ],
+    "architectures": [
+      "MPNNModel",
+      "MPNNForGraphClassification"
+    ],
+    "repoKeywords": [
+      "mpnn",
+      "message-passing"
+    ],
     "stages": [
       {
         "id": "mpnn_in",
-        "label": "Node & Edge Attribute Initializer",
-        "badge": "NODE + EDGE",
+        "label": "Node & Directed Edge Attribute Initializer + Pos Enc",
+        "badge": "NODE + EDGE INIT",
         "opKind": "embed",
-        "shapeExpr": "[|V|, D_v], [|E|, D_e]",
-        "formula": "h_v^{(0)} = Embed_node(x_v), e_{uv} = Embed_edge(a_{uv})",
-        "summary": "Maps discrete/continuous node and bond/edge descriptors into initial latent state vectors.",
-        "subModules": ["Node Feature Embedder", "Edge Attribute Projection"],
-        "tensorPatterns": ["node_emb", "edge_emb"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[|V|, D], [|E|, D_e]",
+        "formula": "h_v^{(0)} = NodeMLP(x_v), e_{uv} = EdgeMLP(a_{uv})",
+        "summary": "Lifts atom/object node attributes and bond/relation edge features into hidden width D.",
+        "subModules": [
+          "Node Feature MLP",
+          "Edge Attribute MLP",
+          "Topological Bias"
+        ],
+        "tensorPatterns": [
+          "node_encoder",
+          "edge_encoder"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "mpnn_pass",
-        "label": "Iterative Edge Message, Scatter-Agg & GRU Update",
-        "badge": "MESSAGE PASSING",
-        "opKind": "graph_mp",
+        "label": "Iterative Pairwise Message & Edge-Conditioned Aggregation",
+        "badge": "EDGE MPNN HOPS",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, D]",
+        "formula": "m_v = Sum_{u in N(v)} EdgeNN(e_{uv}) * h_u; h_v = GRU(h_v, m_v)",
+        "summary": "Computes continuous edge-conditioned messages across neighborhoods, aggregates symmetrically, and updates nodes via gated recurrence.",
+        "subModules": [
+          "Edge-Cond Message",
+          "Permutation-Inv Scatter",
+          "GRU Node State Update"
+        ],
+        "tensorPatterns": [
+          "conv",
+          "gru",
+          "nn"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 6,
-        "shapeExpr": "[|V|, D_v]",
-        "formula": "m_v^{(t+1)} = Sum_{u in N(v)} M_edge(e_{uv}) h_u^{(t)}; h_v^{(t+1)} = GRU(h_v^{(t)}, m_v^{(t+1)})",
-        "summary": "Computes edge-conditioned messages across neighbors, permutation-invariantly aggregates them, and updates node memory with a gated GRU step.",
-        "subModules": ["Edge-Network Message MLP", "Scatter Sum/Mean Aggregator", "GRU Node State Update"],
-        "tensorPatterns": ["edge_mlp", "gru", "conv"],
+        "edgesFrom": [
+          "mpnn_in"
+        ]
+      },
+      {
+        "id": "mpnn_upd",
+        "label": "Multi-Hop Residual Mixing & Over-Smoothing Gate",
+        "badge": "HOP RESIDUAL",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[|V|, D]",
+        "formula": "h_v = LayerNorm(h_v + ResidualGate(m_v))",
+        "summary": "Stabilizes message magnitudes across 3..6 propagation hops so distinct atomic environments do not collapse.",
+        "subModules": [
+          "Skip Gate Residual",
+          "Neighborhood Norm",
+          "Multi-Hop Feature Carry"
+        ],
+        "tensorPatterns": [
+          "norm",
+          "residual"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["mpnn_in"]
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "mpnn_pass"
+        ]
       },
       {
         "id": "mpnn_read",
-        "label": "Set2Set Readout & Molecular/Graph Head",
-        "badge": "SET2SET HEAD",
+        "label": "Set2Set Attentive Graph Pool + Molecular / Graph Task Head",
+        "badge": "SET2SET + HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B_graphs, K_out]",
-        "formula": "y = MLP(Set2Set(h_v^{(T)}))",
-        "summary": "Pools unordered graph nodes via attention-based Set2Set or global readout into target graph properties.",
-        "subModules": ["Set2Set LSTM Readout", "Target Property MLP"],
-        "tensorPatterns": ["set2set", "classifier", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["mpnn_pass"]
+        "formula": "g = Set2Set_T(h_v); y = MLP_Readout(g)",
+        "summary": "Runs iterative LSTM-attention Set2Set pooling over unordered node sets to produce graph-level quantum chemistry or property predictions.",
+        "subModules": [
+          "Set2Set Attention Readout",
+          "MLP Property Head",
+          "Graph-Level Prediction"
+        ],
+        "tensorPatterns": [
+          "set2set",
+          "lin1",
+          "lin2"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "mpnn_upd"
+        ]
       }
     ]
   },
@@ -58,50 +123,116 @@
     "title": "Spectral & Normalized Graph Convolution (GCN / ChebNet)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.node_classification", "head.link_prediction"],
-    "modelTypes": ["gcn", "chebnet"],
-    "architectures": ["GCNModel", "GCNForNodeClassification", "ChebNetModel"],
-    "repoKeywords": ["gcn", "chebnet"],
+    "taskHeads": [
+      "head.node_classification",
+      "head.link_prediction"
+    ],
+    "modelTypes": [
+      "gcn",
+      "chebnet"
+    ],
+    "architectures": [
+      "GCNModel",
+      "GCNForNodeClassification",
+      "ChebNetModel"
+    ],
+    "repoKeywords": [
+      "gcn",
+      "chebnet"
+    ],
     "stages": [
       {
         "id": "gcn_adj",
-        "label": "Symmetric Normalized Laplacian A_hat = D^{-1/2} A D^{-1/2}",
-        "badge": "NORM LAPLACIAN",
+        "label": "Symmetric Normalized Graph Laplacian & Chebyshev/1-Hop Prep",
+        "badge": "LAPLACIAN PREP",
         "opKind": "embed",
-        "shapeExpr": "[|V|, D_in] + Sparse A_hat",
-        "formula": "A_hat = D_tilde^{-1/2} (A + I) D_tilde^{-1/2}",
-        "summary": "Adds self-loops to adjacency and computes degree-normalized spectral propagation operators.",
-        "subModules": ["Self-Loop Sparse Adjacency", "Inverse-Sqrt Degree Scaling"],
-        "tensorPatterns": ["bias", "norm"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[|V|, D], Sparse[|V|,|V|]",
+        "formula": "A_hat = D_tilde^{-1/2} * (A + I) * D_tilde^{-1/2}",
+        "summary": "Adds self-loops and symmetrically normalizes adjacency weights by sqrt(deg_i * deg_j) to prevent feature blow-up on high-degree hubs.",
+        "subModules": [
+          "Add Self-Loops (A+I)",
+          "Degree Inverse Sqrt D^{-1/2}",
+          "Input Feature Drop/Proj"
+        ],
+        "tensorPatterns": [
+          "lin",
+          "weight"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "gcn_conv",
-        "label": "K-Hop / 1st-Order Spectral Graph Conv Stack",
-        "badge": "GRAPH CONV",
-        "opKind": "graph_mp",
+        "label": "K-Hop / 1st-Order Spectral Graph Convolution Stack",
+        "badge": "GCN / CHEBNET",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, D]",
+        "formula": "H^{(l+1)} = sigma(A_hat * H^{(l)} * W^{(l)}) [or sum_k T_k(L_tilde) H W_k]",
+        "summary": "Smooths local signals across K-hop spectral neighborhoods like a low-pass graph Fourier filter without per-edge attention overhead.",
+        "subModules": [
+          "Sparse A_hat @ H SpMM",
+          "Linear Filter W^{(l)}",
+          "ReLU + Graph Residual"
+        ],
+        "tensorPatterns": [
+          "convs",
+          "gc1",
+          "gc2"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[|V|, D_hid]",
-        "formula": "H^{(l+1)} = ReLU(A_hat * H^{(l)} * W^{(l)})  or  Sum_k T_k(L_tilde) H W_k",
-        "summary": "Smooths localized neighborhood signals across 1-hop Kipf-Welling convolutions or K-order Chebyshev polynomials.",
-        "subModules": ["Linear Channel Transform W", "Sparse Neighbor MatMul A_hat * X", "Activation + Dropout"],
-        "tensorPatterns": ["gcn_conv", "lin", "cheb"],
-        "previewKind": "ffn",
-        "edgesFrom": ["gcn_adj"]
+        "edgesFrom": [
+          "gcn_adj"
+        ]
+      },
+      {
+        "id": "gcn_skip",
+        "label": "Spectral Residual Stabilization & Feature Normalization",
+        "badge": "SPECTRAL NORM",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[|V|, D]",
+        "formula": "H_out = LayerNorm(H^{(L)} + alpha * H^{(0)})",
+        "summary": "Blends initial node identity H^(0) (APPNP / GCNII style) with smoothed spectral hops to prevent homophily oversmoothing.",
+        "subModules": [
+          "GCNII Initial Residual",
+          "Identity Mapping Mix",
+          "LayerNorm Scale"
+        ],
+        "tensorPatterns": [
+          "norms",
+          "skip"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "gcn_conv"
+        ]
       },
       {
         "id": "gcn_head",
-        "label": "Node Logit / Edge Prediction Classifier",
-        "badge": "NODE HEAD",
+        "label": "Semi-Supervised Node Logits or Link Bilinear Score Head",
+        "badge": "NODE / LINK HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[|V|, C_classes]",
-        "formula": "logits = Softmax(A_hat * H^{(L)} * W_out)",
-        "summary": "Maps final diffused node representations into semi-supervised node class predictions.",
-        "subModules": ["Final Spectral Linear Conv", "Node Classification Head"],
-        "tensorPatterns": ["classifier", "out_conv"],
-        "previewKind": "head",
-        "edgesFrom": ["gcn_conv"]
+        "formula": "P_v = Softmax(W_cls * h_v^{(L)}) or S_{uv} = sigmoid(h_u^T h_v)",
+        "summary": "Classifies individual nodes in citation/social/fraud networks or scores missing links across node pairs.",
+        "subModules": [
+          "Final LayerNorm",
+          "Node/Pair Linear",
+          "Calibrated Class Probs"
+        ],
+        "tensorPatterns": [
+          "classifier",
+          "lin_out"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gcn_skip"
+        ]
       }
     ]
   },
@@ -111,50 +242,116 @@
     "title": "Edge-Masked Graph Attention Network (GAT / GATv2)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.node_classification", "head.graph_property"],
-    "modelTypes": ["gat", "gatv2"],
-    "architectures": ["GATModel", "GATv2Model"],
-    "repoKeywords": ["gat", "gatv2"],
+    "taskHeads": [
+      "head.node_classification",
+      "head.graph_property"
+    ],
+    "modelTypes": [
+      "gat",
+      "gatv2"
+    ],
+    "architectures": [
+      "GATModel",
+      "GATv2Model"
+    ],
+    "repoKeywords": [
+      "gat",
+      "gatv2"
+    ],
     "stages": [
       {
         "id": "gat_in",
-        "label": "Node + Edge Projection & Neighbor Graph Index",
-        "badge": "GRAPH INDEX",
+        "label": "Linear Multi-Head Node + Edge Feature Projection",
+        "badge": "NODE/EDGE PROJ",
         "opKind": "embed",
-        "shapeExpr": "[|V|, D_v], Edges [2, |E|]",
-        "formula": "Wh_i = W * x_i for i in V",
-        "summary": "Projects all node and optional edge features cleanly into multi-head attention key spaces.",
-        "subModules": ["Multi-Head Linear Projection", "Edge Index Adjacency Mask"],
-        "tensorPatterns": ["lin_src", "lin_dst"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[|V|, H, d_h]",
+        "formula": "z_i = W * h_i, e_proj = W_e * edge_{ij}",
+        "summary": "Projects node and optional edge descriptors into K parallel attention head subspaces ahead of neighborhood scoring.",
+        "subModules": [
+          "Head Projection W*h",
+          "Edge Feature Linear",
+          "Feature Dropout"
+        ],
+        "tensorPatterns": [
+          "lin_src",
+          "lin_dst",
+          "lin_edge"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "gat_attn",
-        "label": "Dynamic Multi-Head Masked Neighbor Attention",
-        "badge": "SPARSE GATV2",
-        "opKind": "graph_mp",
+        "label": "Edge-Masked Dynamic Graph Attention (GAT / GATv2)",
+        "badge": "GATV2 SPARSE ATTN",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, H, d_h]",
+        "formula": "e_{ij} = a^T LeakyReLU(W [h_i || h_j]); alpha_{ij} = SparseSoftmax_j(e_{ij})",
+        "summary": "Computes adaptive importance weights ONLY across true incident neighbors N(i), letting nodes down-weight noisy connections.",
+        "subModules": [
+          "GATv2 Pairwise Energy",
+          "Per-Node Neighbor Softmax",
+          "Multi-Head Agg Concat"
+        ],
+        "tensorPatterns": [
+          "att_src",
+          "att_dst",
+          "att"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[|V|, H * D_k]",
-        "formula": "alpha_{ij} = Softmax_{j in N(i)}(a^T LeakyReLU(W [h_i || h_j || e_{ij}]))",
-        "summary": "Computes anisotropic dynamic attention scores restricted exclusively to 1-hop graph neighbors without quadratic global matrices.",
-        "subModules": ["Dynamic LeakyReLU Attention Score", "Neighborhood Scatter Softmax", "Multi-Head Concat / Mean"],
-        "tensorPatterns": ["gat", "att_src", "att_dst", "att"],
-        "previewKind": "sliding_window",
-        "edgesFrom": ["gat_in"]
+        "edgesFrom": [
+          "gat_in"
+        ]
+      },
+      {
+        "id": "gat_norm",
+        "label": "Graph Residual Skip & Attention Entropy Stabilization",
+        "badge": "SKIP + LAYERNORM",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[|V|, D]",
+        "formula": "H^{(l+1)} = LayerNorm(H^{(l)} + MLP_or_Concat(AggHeads))",
+        "summary": "Combines multi-head attention mixtures with explicit residual highways to enable deeper GAT stacking without collapse.",
+        "subModules": [
+          "Head Average / Concat",
+          "LayerNorm",
+          "Node FFN"
+        ],
+        "tensorPatterns": [
+          "norms",
+          "skip"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "gat_attn"
+        ]
       },
       {
         "id": "gat_head",
-        "label": "Averaged Multi-Head Node / Graph Readout",
-        "badge": "GAT HEAD",
+        "label": "Multi-Head Node Classification or Graph Readout Head",
+        "badge": "GAT OUTPUT HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[|V|, C]",
-        "formula": "y_i = 1/K * Sum_k W_k h_i^{(L)}",
-        "summary": "Averages final multi-head node embeddings or pools across graph subcomponents for downstream tasks.",
-        "subModules": ["Final Attention Averaging Layer", "Task Linear Classifier"],
-        "tensorPatterns": ["classifier", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["gat_attn"]
+        "formula": "logits = Linear(MeanPoolHeads(H^{(L)}))",
+        "summary": "Predicts inductive node properties (PPI protein labels, molecular toxicity) or pooled graph targets.",
+        "subModules": [
+          "Final Head Average",
+          "Classification / Pool",
+          "Target Prediction"
+        ],
+        "tensorPatterns": [
+          "lin_out",
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gat_norm"
+        ]
       }
     ]
   },
@@ -164,50 +361,112 @@
     "title": "Inductive Neighborhood Sampler & Aggregator (GraphSAGE)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.node_classification", "head.embedding_pooling"],
-    "modelTypes": ["graphsage"],
-    "architectures": ["GraphSAGEModel", "GraphSAGEForNodeClassification"],
-    "repoKeywords": ["graphsage"],
+    "taskHeads": [
+      "head.node_classification",
+      "head.embedding_pooling"
+    ],
+    "modelTypes": [
+      "graphsage"
+    ],
+    "architectures": [
+      "GraphSAGEModel",
+      "GraphSAGEForNodeClassification"
+    ],
+    "repoKeywords": [
+      "graphsage"
+    ],
     "stages": [
       {
         "id": "sage_samp",
-        "label": "Bounded Uniform K-Hop Fanout Neighbor Sampler",
-        "badge": "FANOUT SAMPLE",
-        "opKind": "io",
-        "shapeExpr": "Ego-Graph [B_seeds, S_1 * S_2]",
-        "formula": "N_S(v) = UniformSample_S(N(v)) at hop l=1..L",
-        "summary": "Samples fixed-size neighborhood fanouts enabling constant-memory mini-batch training and inductive generalization on unseen billion-edge nodes.",
-        "subModules": ["Bipartite Hop Fanout Sampler", "Node Feature Gathering"],
-        "tensorPatterns": ["embed"],
-        "previewKind": "embed"
+        "label": "Uniform Fixed-Fanout K-Hop Neighbor Sampler (Minibatch Subgraph)",
+        "badge": "K-HOP SAMPLER",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B_nodes, S_1*S_2, D]",
+        "formula": "N_k(v) = UniformSample(|S_k| from Adj(v))",
+        "summary": "Samples fixed-size neighborhood fanouts (e.g. S1=25, S2=10) around target batch nodes so GPU memory stays bounded on billion-edge graphs.",
+        "subModules": [
+          "Fanout Adjacency Sample",
+          "Bipartite Layer Blocks",
+          "Initial Feature Gather"
+        ],
+        "tensorPatterns": [
+          "sample",
+          "lin_l"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "sage_agg",
-        "label": "Concat Self-Neighbor Mean / LSTM / Pool Aggregator",
+        "label": "Self-Root Concatenation + Mean / MaxPool / LSTM Neighbor Aggregator",
         "badge": "SAGE AGGREGATOR",
-        "opKind": "graph_mp",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B_nodes, D]",
+        "formula": "h_v = L2Norm(sigma(W * Concat(h_v, AGG({h_u : u in N_k(v)}))))",
+        "summary": "Separately concatenates center node features with aggregated sampled neighbor vectors and L2-normalizes between hops.",
+        "subModules": [
+          "Mean / MaxPool / LSTM Agg",
+          "Root || Neighbor Concat",
+          "L2 Embedding Norm"
+        ],
+        "tensorPatterns": [
+          "lin_l",
+          "lin_r",
+          "pool"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 3,
-        "shapeExpr": "[|V_sub|, D_hid]",
-        "formula": "h_v^{(l)} = L2Norm(ReLU(W * Concat(h_v^{(l-1)}, Agg({h_u}^{(l-1)}))))",
-        "summary": "Aggregates sampled neighbor embeddings independently of full-graph Laplacian and concatenates with center node state.",
-        "subModules": ["Mean / Max-Pool / LSTM Aggregator", "Self-Neighbor Concat Linear", "Unit-Sphere L2 Normalizer"],
-        "tensorPatterns": ["lin_l", "lin_r", "sage_conv"],
-        "previewKind": "ffn",
-        "edgesFrom": ["sage_samp"]
+        "edgesFrom": [
+          "sage_samp"
+        ]
+      },
+      {
+        "id": "sage_proj",
+        "label": "L2 Hypersphere Projection & Center-Neighbor Normalization",
+        "badge": "HYPERSPHERE NORM",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B_nodes, D]",
+        "formula": "z_v = h_v / max(||h_v||_2, eps)",
+        "summary": "Projects aggregated multi-hop node embeddings onto the unit hypersphere for fast cosine ANN nearest-neighbor indexing.",
+        "subModules": [
+          "Unit Norm Stabilization",
+          "Skip Anchor Mix",
+          "ANN Index Ready"
+        ],
+        "tensorPatterns": [
+          "norm"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "sage_agg"
+        ]
       },
       {
         "id": "sage_head",
-        "label": "Inductive Node Embedding & Classifier Head",
+        "label": "Inductive Node Embedding & Similarity / Classification Head",
         "badge": "INDUCTIVE HEAD",
         "opKind": "head",
-        "shapeExpr": "[B_seeds, C_or_D]",
-        "formula": "y = Softmax(W_cls h_v^{(L)})",
-        "summary": "Produces generalizable L2-normalized inductive embeddings or unsupervised link prediction scores.",
-        "subModules": ["L2 Unit Norm", "Linear Classification / Link Dot Head"],
-        "tensorPatterns": ["classifier", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["sage_agg"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B_nodes, D_out]",
+        "formula": "p_v = Softmax(W_cls * h_v) | cos(z_u, z_v)",
+        "summary": "Generalizes instantaneously to brand-new unseen nodes or graphs (PinSage, financial graphs) without re-computing eigenvectors.",
+        "subModules": [
+          "Unseen Node Generalization",
+          "Cosine Retrieval / Classifier",
+          "Inductive Embeddings"
+        ],
+        "tensorPatterns": [
+          "classifier",
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "sage_proj"
+        ]
       }
     ]
   },
@@ -217,50 +476,116 @@
     "title": "WL-Expressive Sum-MLP GNN (GIN / GINE)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.graph_property", "head.node_classification"],
-    "modelTypes": ["gin", "gine"],
-    "architectures": ["GINModel", "GINEModel"],
-    "repoKeywords": ["gin", "gine", "wl-gnn"],
+    "taskHeads": [
+      "head.graph_property",
+      "head.node_classification"
+    ],
+    "modelTypes": [
+      "gin",
+      "gine"
+    ],
+    "architectures": [
+      "GINModel",
+      "GINEModel"
+    ],
+    "repoKeywords": [
+      "gin",
+      "gine",
+      "wl-gnn"
+    ],
     "stages": [
       {
         "id": "gin_in",
-        "label": "Discrete Multi-Set Node & Optional Edge Features",
-        "badge": "MULTISET STEM",
+        "label": "Discrete Node / Atom Feature + Virtual Node Initializer",
+        "badge": "NODE + BOND EMB",
         "opKind": "embed",
+        "componentKind": "token_embed",
         "shapeExpr": "[|V|, D]",
-        "formula": "h_v^{(0)} = Atom_or_NodeEmbed(x_v)",
-        "summary": "Encodes multiset graph attributes without destroying distinct cardinalities through mean/max averaging.",
-        "subModules": ["Discrete Feature Lookup", "Bond/Edge Feature Encoder (GINE)"],
-        "tensorPatterns": ["atom_encoder", "bond_encoder"],
-        "previewKind": "embed"
+        "formula": "h_v^{(0)} = AtomEmb(x_v), e_{uv} = BondEmb(b_{uv})",
+        "summary": "Encodes discrete structural node categories and optional edge attributes strictly preserving neighborhood multiplicity.",
+        "subModules": [
+          "Atom / Type Embed",
+          "Edge Bond Add (GINE)",
+          "Multi-Set Input Prep"
+        ],
+        "tensorPatterns": [
+          "atom_encoder",
+          "bond_encoder"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "gin_mlp",
-        "label": "Injective Sum Aggregation + 2-Layer BatchNorm MLP",
-        "badge": "WL-TEST MLP",
-        "opKind": "graph_mp",
+        "label": "Injective 1-WL Sum Aggregation + Two-Layer MLP (GIN / GINE)",
+        "badge": "1-WL SUM + MLP",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, D]",
+        "formula": "h_v^{(l)} = MLP^{(l)}((1 + eps^{(l)}) * h_v^{(l-1)} + sum_{u in N(v)} ReLU(h_u + e_{uv}))",
+        "summary": "Uses non-normalized SUM aggregation plus a 2-layer MLP to prove maximal injective discriminative power equal to the 1-Weisfeiler-Lehman test.",
+        "subModules": [
+          "Injective Sum Multi-Set",
+          "Learnable (1+eps) Weight",
+          "2-Layer BN+ReLU MLP"
+        ],
+        "tensorPatterns": [
+          "eps",
+          "mlp"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 5,
-        "shapeExpr": "[|V|, D]",
-        "formula": "h_v^{(l)} = MLP^{(l)}((1 + eps^{(l)}) h_v^{(l-1)} + Sum_{u in N(v)} ReLU(h_u + e_{vu}))",
-        "summary": "Provably matches the 1-Weisfeiler-Lehman graph isomorphism test by using injective Sum pooling paired with universal 2-layer MLPs.",
-        "subModules": ["Sum-Over-Neighbors Aggregator", "Learnable Epsilon Self-Weight", "2-Layer MLP + BatchNorm"],
-        "tensorPatterns": ["gin", "nn\\.0", "eps"],
-        "previewKind": "ffn",
-        "edgesFrom": ["gin_in"]
+        "edgesFrom": [
+          "gin_in"
+        ]
+      },
+      {
+        "id": "gin_virt",
+        "label": "Global Virtual-Node Broadcast & BatchNorm Stabilization",
+        "badge": "VIRTUAL NODE MIX",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B_graphs, D]",
+        "formula": "v_global = GraphMean(h_v) -> h_v += MLP_v(v_global)",
+        "summary": "Injects a synthetic virtual node connected to every atom/node to pass global scaffold diameter signals in 1 hop.",
+        "subModules": [
+          "Global Graph Broadcast",
+          "BatchNorm Calibration",
+          "Per-Hop Feature Tap"
+        ],
+        "tensorPatterns": [
+          "virtualnode_encoder",
+          "batch_norms"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "gin_mlp"
+        ]
       },
       {
         "id": "gin_jk",
-        "label": "Jumping-Knowledge All-Layer Concat & Sum Readout",
-        "badge": "JK READOUT",
+        "label": "Jumping-Knowledge (JK) Multi-Hop Scale Concatenation & Sum Readout",
+        "badge": "JUMPING KNOWLEDGE",
         "opKind": "head",
-        "shapeExpr": "[B_graphs, K_out]",
-        "formula": "y = Sum_{l=0}^L W_l * (Sum_{v in G} h_v^{(l)})",
-        "summary": "Aggregates multi-radius structural representations from ALL depths simultaneously for graph property prediction.",
-        "subModules": ["Per-Depth Sum Readout", "Jumping Knowledge Classifier"],
-        "tensorPatterns": ["linears_prediction", "classifier"],
-        "previewKind": "head",
-        "edgesFrom": ["gin_mlp"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B_graphs, (L+1)*D]",
+        "formula": "g = Concat_{l=0..L}(SumPool_v(h_v^{(l)})) -> Classifier(g)",
+        "summary": "Concatenates graph-wide sum-pools across EVERY hop depth l = 0..L so motifs at all diameters contribute to final molecular predictions.",
+        "subModules": [
+          "All-Layer Sum Readout",
+          "JK Layer Concat [0..L]",
+          "Graph Classifier MLP"
+        ],
+        "tensorPatterns": [
+          "jk",
+          "lin1",
+          "lin2"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gin_virt"
+        ]
       }
     ]
   },
@@ -270,54 +595,139 @@
     "title": "Structural Graph Transformer (Graphormer / GraphGPS / TokenGT)",
     "priority": "P4",
     "status": "supported",
-    "compatibilityAliases": ["science.graph_transformer"],
-    "taskHeads": ["head.node_classification", "head.link_prediction", "head.graph_property"],
-    "modelTypes": ["graphormer", "graphgps", "tokengt"],
-    "architectures": ["GraphormerForGraphClassification", "GraphormerModel", "GraphGPSModel"],
-    "configKeys": ["num_spatial", "num_in_degree", "num_out_degree", "edge_type"],
-    "tensorPatterns": ["graph_node_feature", "spatial_pos", "edge_encoding"],
-    "pipelineTags": ["graph-ml"],
-    "repoKeywords": ["graphormer", "graphgps", "tokengt"],
+    "compatibilityAliases": [
+      "science.graph_transformer"
+    ],
+    "taskHeads": [
+      "head.node_classification",
+      "head.link_prediction",
+      "head.graph_property"
+    ],
+    "modelTypes": [
+      "graphormer",
+      "graphgps",
+      "tokengt"
+    ],
+    "architectures": [
+      "GraphormerForGraphClassification",
+      "GraphormerModel",
+      "GraphGPSModel"
+    ],
+    "configKeys": [
+      "num_spatial",
+      "num_in_degree",
+      "num_out_degree",
+      "edge_type"
+    ],
+    "tensorPatterns": [
+      "graph_node_feature",
+      "spatial_pos",
+      "edge_encoding"
+    ],
+    "pipelineTags": [
+      "graph-ml"
+    ],
+    "repoKeywords": [
+      "graphormer",
+      "graphgps",
+      "tokengt"
+    ],
     "stages": [
       {
         "id": "gnn_in",
-        "label": "Node Centrality + Shortest-Path + Laplacian PosEnc",
-        "badge": "GRAPH PE BIAS",
+        "label": "Laplacian PE / Random-Walk Structural Pos Encoding (RWSE) Stem",
+        "badge": "LAPLACIAN / RWSE PE",
         "opKind": "embed",
-        "shapeExpr": "[B, |V|+1, D] + AttnBias [|V|, |V|]",
-        "formula": "h_i^{(0)} = W x_i + Emb_deg(deg^-, deg^+); b_{ij} = Bias_SPD(d_{ij}) + AvgEdge(path_{ij})",
-        "summary": "Encodes structural centrality, shortest-path distances, Laplacian eigenvectors, and edge paths into dense attention biases plus a [VNode] token.",
-        "subModules": ["In/Out Degree Centrality Embed", "Shortest-Path Spatial Bias", "Virtual Super-Node [CLS]"],
-        "tensorPatterns": ["graph_node_feature", "spatial_pos", "edge_encoding"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[|V|, D]",
+        "formula": "H_0 = NodeEmb(x) + Linear([LapPE_k(L), RWSE_m(P)])",
+        "summary": "Breaks isomorphism symmetry by injecting top-k graph Laplacian eigenvectors or m-step random-walk landing probabilities into nodes.",
+        "subModules": [
+          "Laplacian Eigenvectors",
+          "Random-Walk Probabilities",
+          "Centrality & Edge Bias"
+        ],
+        "tensorPatterns": [
+          "lap_pe",
+          "rwse",
+          "node_encoder"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "gnn_mp",
-        "label": "Hybrid Local MPNN + Global Structural Self-Attention (GraphGPS)",
-        "badge": "MPNN + ATTN",
-        "opKind": "graph_mp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 12,
-        "shapeExpr": "[B, |V|+1, D]",
-        "formula": "H^{(l+1)} = FFN(MPNN_local(H^{(l)}) + Attn_global(Q, K, V, bias=b_{ij}))",
-        "summary": "Combines local sparse edge convolutions with global shortest-path biased multi-head self-attention overcoming over-squashing.",
-        "subModules": ["Parallel Local GINE/GCN Branch", "Biased Global Self-Attention", "Pre-LayerNorm SwiGLU/GELU FFN"],
-        "tensorPatterns": ["layers\\.", "self_attn", "graph_attn"],
+        "label": "Hybrid Sparse Local MPNN Branch (Local Structural Inductive Bias)",
+        "badge": "LOCAL MPNN BRANCH",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, D]",
+        "formula": "H_loc = GINE_or_GatedGCN(H, EdgeFeatures)",
+        "summary": "Runs parallel local neighborhood message passing per layer inside GraphGPS to preserve sharp chemical bond/local edge connectivity.",
+        "subModules": [
+          "1-Hop Local MPNN",
+          "Edge Gated Update",
+          "Local Neighborhood Skip"
+        ],
+        "tensorPatterns": [
+          "local_model",
+          "mpnn"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["gnn_in"]
+        "column": "left",
+        "defaultRepeatCount": 5,
+        "edgesFrom": [
+          "gnn_in"
+        ]
+      },
+      {
+        "id": "gnn_attn",
+        "label": "Global All-Pair Structural-Biased Transformer Attention (Graphormer)",
+        "badge": "GLOBAL GRAPH ATTN",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[|V|, D]",
+        "formula": "Attn = Softmax((Q*K^T)/sqrt(d) + Bias_SPD(d_ij) + Bias_EdgePath) * V",
+        "summary": "Lets every pair of nodes communicate directly in O(1) hops biased by Shortest-Path Distance (SPD) and edge path encodings.",
+        "subModules": [
+          "Shortest-Path Bias",
+          "All-Pair Graph QKV",
+          "Global GraphGPS Merge"
+        ],
+        "tensorPatterns": [
+          "self_attn",
+          "spatial_pos_encoder"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 5,
+        "edgesFrom": [
+          "gnn_in"
+        ]
       },
       {
         "id": "gnn_out",
-        "label": "Virtual Super-Node / Graph Property Head",
-        "badge": "GRAPH HEAD",
+        "label": "Fused Local+Global Graph Norm & Task Readout Head",
+        "badge": "GRAPH TRANS HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, C_target]",
-        "formula": "y = Head(LayerNorm(H_{[VNode]}^{(L)}))",
-        "summary": "Reads the global virtual node representation or pooled nodes for quantum chemistry, bio, or graph classification targets.",
-        "subModules": ["Virtual Node Readout", "Downstream Projection Linear"],
-        "tensorPatterns": ["downstream_proj", "lm_head_transform"],
-        "previewKind": "head",
-        "edgesFrom": ["gnn_mp"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B_graphs, K_out]",
+        "formula": "y = TaskMLP(Pool(H_loc + H_glob))",
+        "summary": "Combines local MPNN precision with global shortest-path awareness for SOTA molecular and algorithmic graph reasoning.",
+        "subModules": [
+          "Local+Global Residual Sum",
+          "Global Mean/Graph Token",
+          "Graph Task Readout"
+        ],
+        "tensorPatterns": [
+          "head",
+          "lm_head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gnn_mp",
+          "gnn_attn"
+        ]
       }
     ]
   },
@@ -327,51 +737,126 @@
     "title": "Heterogeneous Meta-Path & Relational GNN (HGT / HAN / R-GCN)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.node_classification", "head.link_prediction"],
-    "modelTypes": ["han", "hgt", "rgcn"],
-    "architectures": ["HGTModel", "HANModel", "RGCNModel"],
-    "tensorPatterns": ["k_lin", "q_lin", "relation_pri", "meta_path"],
-    "repoKeywords": ["hgt", "han", "rgcn", "heterogeneous"],
+    "taskHeads": [
+      "head.node_classification",
+      "head.link_prediction"
+    ],
+    "modelTypes": [
+      "han",
+      "hgt",
+      "rgcn"
+    ],
+    "architectures": [
+      "HGTModel",
+      "HANModel",
+      "RGCNModel"
+    ],
+    "tensorPatterns": [
+      "k_lin",
+      "q_lin",
+      "relation_pri",
+      "meta_path"
+    ],
+    "repoKeywords": [
+      "hgt",
+      "han",
+      "rgcn",
+      "heterogeneous"
+    ],
     "stages": [
       {
         "id": "het_in",
-        "label": "Type-Specific Node Linear Mapping (tau(v))",
-        "badge": "NODE TYPES",
+        "label": "Type-Specific Schema Linear Projections (Per Node & Edge Type)",
+        "badge": "TYPED NODE/EDGE INIT",
         "opKind": "embed",
-        "shapeExpr": "Dict[tau, [|V_tau|, D]]",
-        "formula": "h_v^{(0)} = W_{type(v)} * x_v",
-        "summary": "Projects heterogeneous node schemas (Author, Paper, User, Merchant) with disparate feature dims into one unified semantic width D.",
-        "subModules": ["Per-Type Input Projections", "Edge Relation & Meta-Path Schema"],
-        "tensorPatterns": ["lin_dict", "type_embed"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "{tau: [|V_tau|, D]}",
+        "formula": "h_v^{(tau)} = Linear_{tau}(x_v^{(tau)})",
+        "summary": "Projects disjoint heterogeneous entity schemas (Authors, Papers, Venues, Transactions) into a unified shared D-dimensional vector space.",
+        "subModules": [
+          "Per-Type Projection",
+          "Meta-Path Definition",
+          "Temporal/Schema Emb"
+        ],
+        "tensorPatterns": [
+          "lin_dict",
+          "node_lin"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "het_mp",
-        "label": "Relational Weight / Meta-Path Hierarchical Attention",
-        "badge": "META-PATH ATTN",
-        "opKind": "graph_mp",
+        "label": "Relation-Typed Message Passing & Meta-Path Attention (HGT / R-GCN)",
+        "badge": "RELATIONAL / HGT MP",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, D]",
+        "formula": "H = Sum_{r in R} Attn_r(Q_{tau(v)}, K_{tau(u)} * W_{r}^ATT) * (W_r^{MSG} h_u)",
+        "summary": "Applies separate relation-specific weights W_r per edge type r or scores type-aware attention matrices across semantic meta-paths.",
+        "subModules": [
+          "Relation Matrix W_r",
+          "Meta-Path Attention",
+          "Type-Dependent Residual"
+        ],
+        "tensorPatterns": [
+          "k_lin",
+          "q_lin",
+          "a_lin",
+          "relation_pri"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "Dict[tau, [|V_tau|, D]]",
-        "formula": "Attn(s, e, t) = Softmax((K_s W_{phi(e)}^{ATT} Q_t^T) * mu_{<tau_s, phi, tau_t>}); Agg_{type(v)}",
-        "summary": "Parameterizes attention, messages, and basis matrices separately per (src_type, rel_type, dst_type) triplet.",
-        "subModules": ["Type-Indexed Q/K/V Matrices", "Edge Relation Transformation Tensor", "Semantic Meta-Path Attention Fusion"],
-        "tensorPatterns": ["k_lin", "q_lin", "relation_att", "relation_msg"],
-        "previewKind": "cross_attention",
-        "edgesFrom": ["het_in"]
+        "edgesFrom": [
+          "het_in"
+        ]
+      },
+      {
+        "id": "het_norm",
+        "label": "Entity-Type Residual & Cross-Schema Meta-Path Mixing",
+        "badge": "TYPE NORM MIX",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[|V|, D]",
+        "formula": "h_v^{(tau)} = LayerNorm(h_v^{(tau)} + A_proj^{tau}(sigma(m_v)))",
+        "summary": "Applies type-specific linear skip connections and LayerNorm across heterogeneous author/paper/venue embeddings.",
+        "subModules": [
+          "Typed Linear Skip",
+          "Schema LayerNorm",
+          "Meta-Path Context Mix"
+        ],
+        "tensorPatterns": [
+          "norms",
+          "skip"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "het_mp"
+        ]
       },
       {
         "id": "het_head",
-        "label": "Target Node Type Classifier & Link Predictor",
-        "badge": "TYPE HEAD",
+        "label": "Target Entity-Type Classifier or Link-Type Scoring Head",
+        "badge": "TYPED TARGET HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[|V_target|, C]",
-        "formula": "y_v = Softmax(W_out * h_v^{(L)})",
-        "summary": "Predicts attributes for target entity types or heterogeneous relational link scores.",
-        "subModules": ["Target Entity Type Filter", "Classification / Bilinear Link Head"],
-        "tensorPatterns": ["out", "classifier"],
-        "previewKind": "head",
-        "edgesFrom": ["het_mp"]
+        "formula": "logits_v = TypedHead_{target}(h_v^{(L)})",
+        "summary": "Classifies target-type entities (e.g. venue/fraud label) or scores typed heterogeneous edge links.",
+        "subModules": [
+          "Select Target Type Slice",
+          "Typed Linear Proj",
+          "Calibrated Entity Logits"
+        ],
+        "tensorPatterns": [
+          "out_lin",
+          "classifier"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "het_norm"
+        ]
       }
     ]
   },
@@ -381,52 +866,125 @@
     "title": "Continuous-Time Dynamic Graph Memory (TGN / TGAT / DyRep)",
     "priority": "P4",
     "status": "supported",
-    "trainingObjectives": ["objective.next_event_prediction"],
-    "taskHeads": ["head.link_prediction", "head.node_classification"],
-    "modelTypes": ["tgn", "tgat", "dyrep"],
-    "architectures": ["TGNModel", "TGATModel", "DyRepModel"],
-    "tensorPatterns": ["memory\\.memory", "time_enc", "msg_s"],
-    "repoKeywords": ["tgn", "tgat", "dynamic-graph"],
+    "trainingObjectives": [
+      "objective.next_event_prediction"
+    ],
+    "taskHeads": [
+      "head.link_prediction",
+      "head.node_classification"
+    ],
+    "modelTypes": [
+      "tgn",
+      "tgat",
+      "dyrep"
+    ],
+    "architectures": [
+      "TGNModel",
+      "TGATModel",
+      "DyRepModel"
+    ],
+    "tensorPatterns": [
+      "memory\\.memory",
+      "time_enc",
+      "msg_s"
+    ],
+    "repoKeywords": [
+      "tgn",
+      "tgat",
+      "dynamic-graph"
+    ],
     "stages": [
       {
+        "id": "tdg_time",
+        "label": "Continuous-Time Harmonic Time-Delta & Interaction Edge Stem",
+        "badge": "TIME-DELTA STEM",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B_events, D]",
+        "formula": "Phi(dt) = sqrt(1/d) * [cos(w_1*dt), sin(w_1*dt), ...]",
+        "summary": "Encodes irregular continuous inter-event timestamps using translation-invariant Bochner Fourier time features.",
+        "subModules": [
+          "Continuous dt Harmonics",
+          "Raw Interaction Msg",
+          "Source/Dst Node Pair"
+        ],
+        "tensorPatterns": [
+          "time_encoder"
+        ],
+        "previewKind": "causal"
+      },
+      {
         "id": "tdg_mem",
-        "label": "Per-Node Persistent Memory Store + Time2Vec Encoding",
-        "badge": "NODE MEMORY",
-        "opKind": "memory",
-        "shapeExpr": "[|V|, D_mem] at t",
-        "formula": "Phi(dt) = cos(w * dt + b); s_i(t) = GRU_mem(s_i(t^-), Agg(msg_batches))",
-        "summary": "Maintains evolving historical state vectors per node updated cleanly as new timestamped interactions arrive.",
-        "subModules": ["Persistent Node State Memory Table", "Continuous Time2Vec Fourier Encoder", "Message Aggregator & GRU Updater"],
-        "tensorPatterns": ["memory", "time_enc", "msg"],
-        "previewKind": "embed"
+        "label": "Per-Node Streaming Memory Vector Bank (TGN / DyRep GRU)",
+        "badge": "NODE MEMORY BANK",
+        "opKind": "rnn",
+        "componentKind": "linear_rnn",
+        "shapeExpr": "[|V|, D_mem]",
+        "formula": "s_i(t^+) = GRU(s_i(t^-), AggregateLastMessages(i))",
+        "summary": "Maintains a compressed evolving memory vector s_i per node that updates instantaneously whenever an interaction event arrives.",
+        "subModules": [
+          "Last-Message Aggregator",
+          "GRU State Update",
+          "Memory Refresh Buffer"
+        ],
+        "tensorPatterns": [
+          "memory",
+          "msg_agg"
+        ],
+        "previewKind": "causal",
+        "column": "left",
+        "edgesFrom": [
+          "tdg_time"
+        ]
       },
       {
         "id": "tdg_attn",
-        "label": "Temporal Graph Attention Over Causal Past Neighbors",
-        "badge": "CAUSAL GRAPH ATTN",
-        "opKind": "graph_mp",
+        "label": "Temporal-Neighbor Graph Attention Over Recent Interactions",
+        "badge": "TEMPORAL GRAPH ATTN",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B_events, D]",
+        "formula": "z_i(t) = TemporalGAT(s_i(t) + x_i, {s_j(t), e_{ij}, Phi(t - t_{ij})})",
+        "summary": "Mitigates stale node memories by attending over K most recent temporal neighbors weighted by Fourier recency features.",
+        "subModules": [
+          "Causal Neighbor Snapshot",
+          "Time-Delta Attention",
+          "Staleness Correction"
+        ],
+        "tensorPatterns": [
+          "embedding_module",
+          "attn"
+        ],
+        "previewKind": "causal",
+        "column": "right",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 2,
-        "shapeExpr": "[B_events, D]",
-        "formula": "z_i(t) = Sum_{j in N_causal(i, <t)} Attn(s_i || Phi(0), s_j || e_{ij} || Phi(t - t_j))",
-        "summary": "Computes time-aware embeddings combining evolving node memory with temporal attention strictly over events at t' < t.",
-        "subModules": ["Temporal Neighbor Subgraph Sampler", "Time-Difference Concatenated GAT"],
-        "tensorPatterns": ["attn", "embedding_module"],
-        "previewKind": "causal",
-        "edgesFrom": ["tdg_mem"]
+        "edgesFrom": [
+          "tdg_mem"
+        ]
       },
       {
         "id": "tdg_head",
-        "label": "Dynamic Future Edge Interaction & State Predictor",
-        "badge": "FUTURE LINK",
+        "label": "Future Interaction Link Probability & Dynamic Node State Head",
+        "badge": "FUTURE LINK HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B_events, 1]",
-        "formula": "p(edge_{uv} at t) = Sigmoid(MLP_link(z_u(t) || z_v(t)))",
-        "summary": "Predicts future interaction probabilities and node label shifts along continuous-time event streams.",
-        "subModules": ["Pairwise Link Merge MLP", "Event Probability Logit"],
-        "tensorPatterns": ["link_predictor", "node_classifier"],
-        "previewKind": "head",
-        "edgesFrom": ["tdg_attn"]
+        "formula": "P(edge_uv @ t) = sigmoid(MergeMLP(z_u(t), z_v(t)))",
+        "summary": "Predicts real-time next interactions, dynamic fraud links, or shifting user preferences over evolving streams.",
+        "subModules": [
+          "Source + Dest Pair Merge",
+          "Edge Exists Score",
+          "Dynamic Event Pred"
+        ],
+        "tensorPatterns": [
+          "link_predictor",
+          "classifier"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "tdg_attn"
+        ]
       }
     ]
   },
@@ -436,51 +994,124 @@
     "title": "SE(3)/E(3)-Equivariant Geometric GNN (EGNN / TFN / MACE)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.molecular_coordinates", "head.graph_property"],
-    "modelTypes": ["egnn", "se3_transformer", "tfn"],
-    "architectures": ["EGNNModel", "SE3TransformerModel", "TFNModel"],
-    "tensorPatterns": ["coord_mlp", "edge_mlp", "spherical_harmonics"],
-    "repoKeywords": ["egnn", "se3-transformer", "equivariant", "e3nn"],
+    "taskHeads": [
+      "head.molecular_coordinates",
+      "head.graph_property"
+    ],
+    "modelTypes": [
+      "egnn",
+      "se3_transformer",
+      "tfn"
+    ],
+    "architectures": [
+      "EGNNModel",
+      "SE3TransformerModel",
+      "TFNModel"
+    ],
+    "tensorPatterns": [
+      "coord_mlp",
+      "edge_mlp",
+      "spherical_harmonics"
+    ],
+    "repoKeywords": [
+      "egnn",
+      "se3-transformer",
+      "equivariant",
+      "e3nn"
+    ],
     "stages": [
       {
         "id": "eg_in",
-        "label": "Invariant Scalar Features + Equivariant 3D Coordinates x",
-        "badge": "SCALAR + XYZ",
+        "label": "Invariant Scalar Embedding & Relative 3D Coordinate Frame",
+        "badge": "INV + XYZ COORDS",
         "opKind": "embed",
-        "shapeExpr": "h [N, D_inv], x [N, 3]",
-        "formula": "r_{ij} = x_i - x_j; d_{ij}^2 = ||r_{ij}||_2^2  (invariant under E(3))",
-        "summary": "Separates scalar invariant attributes h_i from equivariant 3D coordinates/tensors using pairwise radial distances and spherical harmonics.",
-        "subModules": ["Radial Basis Distance Expansion", "Spherical Harmonics Y_{lm}(r_hat)", "Node Scalar Feature Embed"],
-        "tensorPatterns": ["radial", "spherical", "embedding"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[|V|, D], [|V|, 3]",
+        "formula": "h_i^{(0)}, r_{ij} = AtomEmb(Z_i), x_i - x_j; d_{ij} = ||r_{ij}||_2",
+        "summary": "Separates SE(3)-invariant scalar node types and pairwise distances d_{ij} from equivariant 3D displacement vectors (x_i - x_j).",
+        "subModules": [
+          "Atom Type Lookup",
+          "Pairwise Distance d_{ij}",
+          "Radial Basis Expansion"
+        ],
+        "tensorPatterns": [
+          "embedding",
+          "rbf"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "eg_mp",
-        "label": "E(3)-Equivariant Coordinate & Vector Message Passing",
-        "badge": "SE(3) MPNN",
-        "opKind": "graph_mp",
+        "label": "E(3)/SE(3)-Equivariant Radial + Vector / Irrep Tensor Message Passing",
+        "badge": "EQUIVARIANT MP",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, D], [|V|, 3]",
+        "formula": "m_{ij} = phi_e(h_i, h_j, ||r_{ij}||^2, a_{ij}); x_i' = x_i + sum_j r_{ij} * phi_x(m_{ij})",
+        "summary": "Guarantees strict Euclidean symmetry: rotating the input molecule/system rotates predicted 3D vector forces/coords identically while leaving energy invariant.",
+        "subModules": [
+          "Radial Filter Net",
+          "Vector / Irrep Coupling",
+          "Coord Force Equiv Update"
+        ],
+        "tensorPatterns": [
+          "egcl",
+          "interaction",
+          "mace"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 6,
-        "shapeExpr": "h' [N, D], x' [N, 3]",
-        "formula": "m_{ij} = Phi_e(h_i, h_j, d_{ij}^2); x_i' = x_i + Sum_j (x_i - x_j) Phi_x(m_{ij})",
-        "summary": "Updates invariant scalars and equivariant 3D coordinates/forces so global rotations/translations commute identically through every layer.",
-        "subModules": ["Pairwise Radial Invariant Message", "Vector Displacement Coordinate Update", "Clebsch-Gordan / Equivariant Gate"],
-        "tensorPatterns": ["coord_mlp", "edge_mlp", "node_mlp"],
+        "edgesFrom": [
+          "eg_in"
+        ]
+      },
+      {
+        "id": "eg_sci",
+        "label": "Invariant Conservation & Higher-Body Spherical Harmonic Mix",
+        "badge": "SYMMETRY CONSERVE",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[|V|, D]",
+        "formula": "E_tot = Sum_i phi_E(h_i^{(L)}); F_i = -nabla_{x_i} E_tot",
+        "summary": "Computes many-body invariant energy surfaces and derives conservative physical atomic forces via exact spatial gradients.",
+        "subModules": [
+          "Scalar Potential Readout",
+          "Energy Autodiff Force",
+          "SE(3) Exactness"
+        ],
+        "tensorPatterns": [
+          "readout",
+          "equivariant_norm"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["eg_in"]
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "eg_mp"
+        ]
       },
       {
         "id": "eg_head",
-        "label": "Invariant Energy & Equivariant 3D Force/Coordinate Head",
-        "badge": "ENERGY + FORCES",
+        "label": "Invariant Energy & Equivariant 3D Force / Coordinate Head",
+        "badge": "ENERGY + FORCE",
         "opKind": "head",
-        "shapeExpr": "E [1] + F [N, 3]",
-        "formula": "E = Sum_i MLP(h_i^{(L)}); F_i = -grad_{x_i} E  (or x_i^{(L)})",
-        "summary": "Outputs conservative SE(3)-invariant potential energies and equivariant 3D forces or molecular conformations.",
-        "subModules": ["Energy Scalar Summation", "Equivariant Force / Position Readout"],
-        "tensorPatterns": ["energy_head", "coord_head"],
-        "previewKind": "head",
-        "edgesFrom": ["eg_mp"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, 1] + [|V|, 3]",
+        "formula": "E_hat, x_or_F_hat = InvScalarHead(h), EquivVecHead(x)",
+        "summary": "Outputs physical DFT-accurate molecular energies (scalars) and atomic 3D force vectors or refined coordinates.",
+        "subModules": [
+          "Total Energy Scalar",
+          "3D Force Vector Out",
+          "MD / Equilibration Ready"
+        ],
+        "tensorPatterns": [
+          "energy_head",
+          "force_head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "eg_sci"
+        ]
       }
     ]
   },
@@ -490,52 +1121,117 @@
     "title": "Relational Knowledge Graph Scoring (TransE / RotatE / ComplEx)",
     "priority": "P4",
     "status": "supported",
-    "trainingObjectives": ["objective.metric_learning"],
-    "taskHeads": ["head.link_prediction"],
-    "modelTypes": ["transe", "rotate", "complex"],
-    "architectures": ["TransEModel", "RotatEModel", "ComplExModel"],
-    "tensorPatterns": ["entity_embedding", "relation_embedding"],
-    "repoKeywords": ["transe", "rotate", "knowledge-graph"],
+    "trainingObjectives": [
+      "objective.metric_learning"
+    ],
+    "taskHeads": [
+      "head.link_prediction"
+    ],
+    "modelTypes": [
+      "transe",
+      "rotate",
+      "complex"
+    ],
+    "architectures": [
+      "TransEModel",
+      "RotatEModel",
+      "ComplExModel"
+    ],
+    "tensorPatterns": [
+      "entity_embedding",
+      "relation_embedding"
+    ],
+    "repoKeywords": [
+      "transe",
+      "rotate",
+      "knowledge-graph"
+    ],
     "stages": [
       {
         "id": "kg_ent",
-        "label": "Entity (Head / Tail) Real/Complex Embedding Table",
-        "badge": "ENTITY TABLE",
-        "column": "left",
+        "label": "Entity (Head & Tail) Real / Complex Embedding Table Lookup",
+        "badge": "ENTITY EMBED TABLE",
         "opKind": "embed",
-        "shapeExpr": "[|E_entities|, D or 2*D]",
-        "formula": "e_h, e_t in C^D (RotatE/ComplEx) or R^D (TransE)",
-        "summary": "Stores continuous real or complex-valued representations for millions of knowledge graph entities.",
-        "subModules": ["Head Entity Lookup", "Tail Entity + Negative Samples"],
-        "tensorPatterns": ["entity_embedding"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B_triples, D_e]",
+        "formula": "e_h, e_t = EntityTable[head_id], EntityTable[tail_id]",
+        "summary": "Fetches dense entity vectors in R^D (TransE/DistMult) or complex C^D hyperspace (RotatE/ComplEx).",
+        "subModules": [
+          "Head Entity Table",
+          "Tail Entity Table",
+          "Unit / Mod Normalization"
+        ],
+        "tensorPatterns": [
+          "entity_embedding"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left"
       },
       {
         "id": "kg_rel",
-        "label": "Relation Algebraic Operator (Translation / Hadamard Rotation)",
-        "badge": "REL OPERATOR",
-        "column": "right",
+        "label": "Relation Algebraic Operator (Translation / Rotation / Hyperplane)",
+        "badge": "RELATION OPERATOR",
         "opKind": "embed",
-        "shapeExpr": "[|R_relations|, D]",
-        "formula": "r_k in {translation vec, unit-circle phase e^{i*theta}, diagonal complex}",
-        "summary": "Represents directed relations as geometric translations (TransE) or Euler rotations in complex space (RotatE) capturing symmetry/inversion.",
-        "subModules": ["Relation Vector / Phase Table", "Complex Unit-Circle Modulator"],
-        "tensorPatterns": ["relation_embedding"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B_triples, D_r]",
+        "formula": "r_op = RelTable[rel_id] -> h o r (Translate / ComplexPhase)",
+        "summary": "Applies each knowledge relation as an algebraic group operation translating or rotating entity h toward candidate tail t.",
+        "subModules": [
+          "Relation Emb Lookup",
+          "Hadamard Phase Rotation",
+          "Inverse Relation Dual"
+        ],
+        "tensorPatterns": [
+          "relation_embedding"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right"
+      },
+      {
+        "id": "kg_comb",
+        "label": "Algebraic Relational Composition & Multi-Hop Triple Interaction",
+        "badge": "ALGEBRAIC COMPOSE",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B_triples, D_e]",
+        "formula": "z_pred = TransE(h + r) | RotatE(h * exp(i*theta_r)) | ComplEx(Re<h,r,t*>)",
+        "summary": "Composes head + relation pairs cleanly to satisfy 1-to-N, N-to-1, symmetric, and inverse relational algebra patterns.",
+        "subModules": [
+          "Complex Phase Multiply",
+          "Symmetric/Skew Rules",
+          "Subgraph Match Context"
+        ],
+        "tensorPatterns": [
+          "interaction"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "kg_ent",
+          "kg_rel"
+        ]
       },
       {
         "id": "kg_score",
-        "label": "Triple Algebraic Distance & Negative-Sampling Score",
-        "badge": "TRIPLE SCORE",
-        "column": "center",
+        "label": "Margin / Self-Adversarial Negative-Sampling Plausibility Scorer",
+        "badge": "TRIPLE SCORE HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[B_triples, 1]",
-        "formula": "f(h, r, t) = gamma - ||e_h (op) r - e_t||_p  or  Re(<e_h, r, conj(e_t)>)",
-        "summary": "Evaluates triple plausibility (h, r, t) trained with self-adversarial negative link sampling.",
-        "subModules": ["Complex Multiplication / Difference", "Margin / Binary Cross-Entropy Scorer"],
-        "tensorPatterns": ["gamma", "margin"],
-        "previewKind": "head",
-        "edgesFrom": ["kg_ent", "kg_rel"]
+        "formula": "score(h, r, t) = gamma - ||z_pred - e_t||_p",
+        "summary": "Ranks plausible missing knowledge facts via margin distance against corrupted negative entity samples.",
+        "subModules": [
+          "L1 / L2 / Dot Distance",
+          "Self-Adversarial Negs",
+          "Fact Ranking Head"
+        ],
+        "tensorPatterns": [
+          "score"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "kg_comb"
+        ]
       }
     ]
   },
@@ -545,53 +1241,118 @@
     "title": "Variational & Link-Reconstruction Graph AE (GAE / VGAE)",
     "priority": "P4",
     "status": "supported",
-    "generativeParadigms": ["generative.vae"],
-    "trainingObjectives": ["objective.reconstruction"],
-    "taskHeads": ["head.link_prediction"],
-    "modelTypes": ["gae", "vgae"],
-    "architectures": ["GAEModel", "VGAEModel"],
-    "tensorPatterns": ["conv_mu", "conv_logstd"],
-    "repoKeywords": ["vgae", "graph-autoencoder"],
+    "generativeParadigms": [
+      "generative.vae"
+    ],
+    "trainingObjectives": [
+      "objective.reconstruction"
+    ],
+    "taskHeads": [
+      "head.link_prediction"
+    ],
+    "modelTypes": [
+      "gae",
+      "vgae"
+    ],
+    "architectures": [
+      "GAEModel",
+      "VGAEModel"
+    ],
+    "tensorPatterns": [
+      "conv_mu",
+      "conv_logstd"
+    ],
+    "repoKeywords": [
+      "vgae",
+      "graph-autoencoder"
+    ],
     "stages": [
       {
+        "id": "gae_in",
+        "label": "Node Feature & Adjacency Input Normalization",
+        "badge": "GRAPH INPUT",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[|V|, D_in]",
+        "formula": "X_0, A_hat = DropFeat(X), NormAdj(A)",
+        "summary": "Prepares node descriptors and symmetric normalized adjacency matrices for unsupervised latent encoding.",
+        "subModules": [
+          "Node Input Embed",
+          "Normalized Adjacency",
+          "Edge Mask Split"
+        ],
+        "tensorPatterns": [
+          "conv1"
+        ],
+        "previewKind": "bidirectional"
+      },
+      {
         "id": "gae_enc",
-        "label": "Dual-Head GCN Encoder -> Latent Gaussian (mu, logvar)",
-        "badge": "GCN MU/SIGMA",
-        "opKind": "graph_mp",
-        "repeatCountKey": "num_layers",
+        "label": "Dual-Head GCN Encoder -> Latent Distribution (mu, logvar)",
+        "badge": "VGAE ENCODER",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, D_lat]",
+        "formula": "H_shared = ReLU(GCN(X_0, A)); mu = GCN_mu(H), logvar = GCN_lv(H)",
+        "summary": "Shares initial graph conv layers before branching into mean and log-variance heads per node.",
+        "subModules": [
+          "Shared Graph Conv",
+          "Latent Mean Head",
+          "Latent LogVar Head"
+        ],
+        "tensorPatterns": [
+          "conv_mu",
+          "conv_logstd"
+        ],
+        "previewKind": "bidirectional",
         "defaultRepeatCount": 2,
-        "shapeExpr": "mu, logstd in [|V|, D_lat]",
-        "formula": "mu = GCN_mu(X, A), log(sigma) = GCN_sig(X, A); Z = mu + sigma * eps",
-        "summary": "Encodes graph features and topology via shared base GCN branching into mean and log-std variational latents per node.",
-        "subModules": ["Shared Base GCN Convolution", "Mean & LogStd GCN Heads", "Gaussian Reparameterization"],
-        "tensorPatterns": ["conv1", "conv_mu", "conv_logstd"],
-        "previewKind": "embed"
+        "edgesFrom": [
+          "gae_in"
+        ]
       },
       {
         "id": "gae_lat",
-        "label": "Node Latent Embedding Manifold Z",
-        "badge": "NODE LATENT Z",
+        "label": "Node Latent Gaussian Sampling Manifold (KL Regularized)",
+        "badge": "GAUSSIAN MANIFOLD",
         "opKind": "latent",
+        "componentKind": "vae_encoder",
         "shapeExpr": "[|V|, D_lat]",
-        "formula": "KL(q(Z | X, A) || N(0, I)) regularizes node space",
-        "summary": "Structures dense latent node space prior to edge reconstruction.",
-        "subModules": ["KL Divergence Prior Constraint"],
-        "tensorPatterns": ["latent"],
-        "previewKind": "ffn",
-        "edgesFrom": ["gae_enc"]
+        "formula": "Z = mu + exp(0.5 * logvar) * eps; KL(q(Z|X,A) || N(0,I))",
+        "summary": "Samples smooth Gaussian node embeddings Z preserving community clusters via KL divergence regularization.",
+        "subModules": [
+          "Reparameterized Sample",
+          "Unit Gaussian KL",
+          "Latent Topology"
+        ],
+        "tensorPatterns": [
+          "reparametrize"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gae_enc"
+        ]
       },
       {
         "id": "gae_dec",
-        "label": "Inner-Product Adjacency Matrix Decoder",
-        "badge": "A_HAT DOT",
+        "label": "Inner-Product Adjacency Matrix Decoder (Link Reconstruction)",
+        "badge": "INNER-PROD DECODER",
         "opKind": "head",
-        "shapeExpr": "A_hat [|V|, |V|]",
-        "formula": "P(A_{ij} = 1 | z_i, z_j) = sigmoid(z_i^T z_j)",
-        "summary": "Reconstructs graph edges deterministically via pairwise inner products trained against observed adjacency.",
-        "subModules": ["Pairwise Dot-Product Inner Decoder", "Sigmoid Edge Probability"],
-        "tensorPatterns": ["decoder"],
-        "previewKind": "head",
-        "edgesFrom": ["gae_lat"]
+        "componentKind": "task_head",
+        "shapeExpr": "[|V|, |V|]",
+        "formula": "A_hat = sigmoid(Z * Z^T)",
+        "summary": "Reconstructs full pairwise edge likelihoods directly from dot products of latent node coordinates.",
+        "subModules": [
+          "Pairwise Dot Z @ Z^T",
+          "Edge Sigmoid Logit",
+          "ROC-AUC Link Recon"
+        ],
+        "tensorPatterns": [
+          "decoder"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gae_lat"
+        ]
       }
     ]
   },
@@ -601,51 +1362,120 @@
     "title": "Discrete Graph Diffusion & AR Generation (DiGress / GraphRNN)",
     "priority": "P4",
     "status": "supported",
-    "generativeParadigms": ["generative.discrete_diffusion", "generative.autoregressive"],
-    "modelTypes": ["graphrnn", "graphvae", "digress"],
-    "architectures": ["DiGressModel", "GraphRNNModel", "GraphVAEModel"],
-    "tensorPatterns": ["transition_matrix", "graph_transformer", "edge_out"],
-    "repoKeywords": ["digress", "graphrnn", "graph-diffusion"],
+    "generativeParadigms": [
+      "generative.discrete_diffusion",
+      "generative.autoregressive"
+    ],
+    "modelTypes": [
+      "graphrnn",
+      "graphvae",
+      "digress"
+    ],
+    "architectures": [
+      "DiGressModel",
+      "GraphRNNModel",
+      "GraphVAEModel"
+    ],
+    "tensorPatterns": [
+      "transition_matrix",
+      "graph_transformer",
+      "edge_out"
+    ],
+    "repoKeywords": [
+      "digress",
+      "graphrnn",
+      "graph-diffusion"
+    ],
     "stages": [
       {
         "id": "ggen_in",
-        "label": "Noisy Node+Edge Graph State Tensor (G_t = (X_t, E_t))",
-        "badge": "NOISY GRAPH G_t",
+        "label": "Noisy Discrete Node+Edge State Tensor (G_t = (X_t, E_t))",
+        "badge": "NOISY GRAPH STATE",
         "opKind": "embed",
-        "shapeExpr": "X_t [B, N, K_v], E_t [B, N, N, K_e]",
-        "formula": "G_t ~ MarginalCategoricalTransition(Q_t, G_0); y_t = SpectralCycles(G_t)",
-        "summary": "Applies categorical Markov transition noise separately over atom/node types and bond/edge types plus extra cycle/eigen features.",
-        "subModules": ["Discrete Node & Edge State Embed", "Graph Cycle & Eigen Feature Extractor"],
-        "tensorPatterns": ["mlp_in_X", "mlp_in_E", "mlp_in_y"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, N, D_x], [B, N, N, D_e]",
+        "formula": "G_t = CategoricalTransition(Q_t, G_0) + StructuralCycles(G_t)",
+        "summary": "Embeds corrupted categorical atom/node and bond/edge matrices alongside explicit structural cycle/degree features.",
+        "subModules": [
+          "Node Categorical Emb",
+          "Edge Matrix Embed",
+          "Cycle / Eigen Features"
+        ],
+        "tensorPatterns": [
+          "mlp_in_X",
+          "mlp_in_E",
+          "mlp_in_y"
+        ],
+        "previewKind": "bidirectional",
+        "column": "left"
+      },
+      {
+        "id": "ggen_time",
+        "label": "Discrete Diffusion Transition Time Schedule",
+        "badge": "DIFFUSION STEP",
+        "opKind": "embed",
+        "componentKind": "timestep_schedule",
+        "shapeExpr": "[B, D_t]",
+        "formula": "t_emb = Sinusoid(t) -> FiLM_scale_shift(t_emb)",
+        "summary": "Encodes discrete denoising step t guiding graph transitions from uniform marginal noise toward valid structures.",
+        "subModules": [
+          "Step Sinusoid",
+          "FiLM Conditioning Scale",
+          "Marginal Transition Rate"
+        ],
+        "tensorPatterns": [
+          "time_embed"
+        ],
+        "previewKind": "bidirectional",
+        "column": "right"
       },
       {
         "id": "ggen_gt",
-        "label": "FiLM-Modulated Edge-Update Graph Transformer",
-        "badge": "NODE-EDGE DENOISE",
-        "opKind": "graph_mp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 8,
-        "shapeExpr": "X [B,N,D], E [B,N,N,D_e]",
-        "formula": "Y_ij = Q_i K_j^T * FiLM(E_ij); E' = MLP(Sym(Y_ij)); y' = PNA(X, E')",
-        "summary": "Co-evolves node embeddings, pairwise edge matrices, and global graph features synchronously through symmetric attention + FiLM.",
-        "subModules": ["FiLM Edge-Modulated Attention", "Symmetric Pairwise Edge Update", "PNA Global Graph State Update"],
-        "tensorPatterns": ["tf_layers", "self_attn", "fiLM"],
+        "label": "FiLM-Modulated Edge-Update Graph Transformer (DiGress)",
+        "badge": "EDGE-UPDATE GT",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B, N, D]",
+        "formula": "E' = FiLM(Softmax_k(Q_i * K_j * E_{ij}), y_t); X' = FiLM(E', y_t)",
+        "summary": "Jointly updates BOTH node embeddings X and all N^2 edge representations E via FiLM-conditioned self-attention while preserving permutation equivariance.",
+        "subModules": [
+          "Node-Edge Bilinear Attn",
+          "FiLM y-Global Mod",
+          "Symmetric Edge Refine"
+        ],
+        "tensorPatterns": [
+          "tf_layers"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["ggen_in"]
+        "repeatCountKey": "n_layers",
+        "defaultRepeatCount": 8,
+        "edgesFrom": [
+          "ggen_in",
+          "ggen_time"
+        ]
       },
       {
         "id": "ggen_out",
-        "label": "Clean Node & Edge Categorical Logit Sampler",
-        "badge": "GRAPH DENOISE",
+        "label": "Clean Discrete Node & Symmetric Edge Categorical Head",
+        "badge": "GRAPH DENOISE OUT",
         "opKind": "head",
-        "shapeExpr": "p_0(X) [B,N,K_v], p_0(E) [B,N,N,K_e]",
-        "formula": "G_{t-1} ~ Product_x Sum_c p_theta(x_0=c|G_t) q(x_{t-1}|x_t, c)",
-        "summary": "Predicts clean graph distributions and runs discrete posterior sampling step-by-step respecting permutation equivariance.",
-        "subModules": ["Node Class Out MLP", "Symmetrized Edge Type Out MLP"],
-        "tensorPatterns": ["mlp_out_X", "mlp_out_E"],
-        "previewKind": "head",
-        "edgesFrom": ["ggen_gt"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N, K_x], [B, N, N, K_e]",
+        "formula": "p_X, p_E = Softmax(OutX(X')), Softmax(Symmetrize(OutE(E')))",
+        "summary": "Predicts clean node classes and symmetric undirected edge distributions at every diffusion reverse step.",
+        "subModules": [
+          "Symmetrize Edges",
+          "Categorical Logits",
+          "Valid Graph Sample"
+        ],
+        "tensorPatterns": [
+          "mlp_out_X",
+          "mlp_out_E"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "ggen_gt"
+        ]
       }
     ]
   },
@@ -655,51 +1485,117 @@
     "title": "Differentiable Hierarchical Graph Coarsening (DiffPool / TopKPool)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.graph_property"],
-    "modelTypes": ["diffpool", "topkpool", "mincutpool"],
-    "architectures": ["DiffPoolModel", "TopKPoolModel", "MinCutPoolModel"],
-    "tensorPatterns": ["gnn_pool", "gnn_embed", "score_layer"],
-    "repoKeywords": ["diffpool", "topkpool", "mincutpool"],
+    "taskHeads": [
+      "head.graph_property"
+    ],
+    "modelTypes": [
+      "diffpool",
+      "topkpool",
+      "mincutpool"
+    ],
+    "architectures": [
+      "DiffPoolModel",
+      "TopKPoolModel",
+      "MinCutPoolModel"
+    ],
+    "tensorPatterns": [
+      "gnn_pool",
+      "gnn_embed",
+      "score_layer"
+    ],
+    "repoKeywords": [
+      "diffpool",
+      "topkpool",
+      "mincutpool"
+    ],
     "stages": [
       {
         "id": "pool_enc",
-        "label": "Fine-Scale Node Embedding GNN",
-        "badge": "NODE EMBED",
-        "opKind": "graph_mp",
-        "shapeExpr": "Z^{(l)} [B, N_l, D]",
-        "formula": "Z^{(l)} = GNN_embed(A^{(l)}, X^{(l)})",
-        "summary": "Learns localized structural embeddings at scale l prior to cluster assignment.",
-        "subModules": ["Multi-Hop Neighborhood GNN", "Structural Feature Matrix"],
-        "tensorPatterns": ["gnn_embed"],
-        "previewKind": "embed"
+        "label": "Fine-Scale Local Node Embedding GNN Block",
+        "badge": "FINE-SCALE GNN",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B, N_k, D]",
+        "formula": "Z^{(k)} = GNN_embed(A^{(k)}, X^{(k)})",
+        "summary": "Encodes local topology at graph coarsening level k before clustering into super-nodes.",
+        "subModules": [
+          "Node Message Pass",
+          "Scale Feature Norm",
+          "Substructure Summary"
+        ],
+        "tensorPatterns": [
+          "gnn_embed"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "pool_coarsen",
-        "label": "Learned Soft Cluster Assignment S^{(l)} -> Coarsen Graph",
+        "label": "Learned Soft Cluster Assignment S^{(k)} -> Coarsen Graph (DiffPool)",
         "badge": "DIFFPOOL COARSEN",
-        "opKind": "pool",
-        "repeatCountKey": "num_layers",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_{k+1}, D]",
+        "formula": "S^{(k)} = Softmax(GNN_pool(A^{(k)}, X^{(k)})); X' = S^T Z; A' = S^T A S",
+        "summary": "Predicts cluster assignment matrix S^{(k)} mapping N_k fine nodes into N_{k+1} coarser communities and transforms both nodes and adjacency cleanly.",
+        "subModules": [
+          "Assignment GNN S^{(k)}",
+          "Super-Node Feature Pool",
+          "Coarsened Adj S^T A S"
+        ],
+        "tensorPatterns": [
+          "gnn_pool"
+        ],
+        "previewKind": "bidirectional",
         "defaultRepeatCount": 3,
-        "shapeExpr": "[B, N_{l+1}, D] + A^{(l+1)} [N_{l+1}, N_{l+1}]",
-        "formula": "S^{(l)} = Softmax(GNN_pool(A^{(l)}, X^{(l)})); X' = S^T Z; A' = S^T A S",
-        "summary": "Predicts soft node-to-cluster assignment matrices (or top-k projection scores) to collapse subgraphs into super-nodes cleanly.",
-        "subModules": ["Cluster Assignment GNN_pool / TopK", "Bipartite Feature Collapse S^T Z", "Coarsened Adjacency S^T A S"],
-        "tensorPatterns": ["gnn_pool", "score"],
-        "previewKind": "ffn",
-        "edgesFrom": ["pool_enc"]
+        "edgesFrom": [
+          "pool_enc"
+        ]
+      },
+      {
+        "id": "pool_next",
+        "label": "Coarse-Scale Super-Node GNN Hierarchy Stack",
+        "badge": "COARSE GNN",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B, N_final, D]",
+        "formula": "Z_coarse = GNN_coarse(A', X')",
+        "summary": "Applies message passing across coarsened community super-nodes to capture multi-scale motifs (rings -> functional groups -> whole graph).",
+        "subModules": [
+          "Super-Node MP",
+          "Entropy / Link Aux Loss",
+          "Hierarchy Skip Collect"
+        ],
+        "tensorPatterns": [
+          "gnn_coarse"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "pool_coarsen"
+        ]
       },
       {
         "id": "pool_head",
-        "label": "Top-Scale Coarsened Graph Readout",
-        "badge": "COARSE HEAD",
+        "label": "Top-Scale Hierarchical Coarsened Graph Readout Head",
+        "badge": "HIERARCHICAL HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, C_graph]",
-        "formula": "y = MLP(GlobalPool(X^{(L)}))",
-        "summary": "Reads compressed hierarchical cluster graphs for whole-graph molecular/protein classification.",
-        "subModules": ["Hierarchical Residual Pool", "Graph Classifier Linear"],
-        "tensorPatterns": ["lin", "classifier"],
-        "previewKind": "head",
-        "edgesFrom": ["pool_coarsen"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_classes]",
+        "formula": "y = MLP(Concat_or_Readout(Z_coarse))",
+        "summary": "Classifies complex hierarchical graphs (proteins, materials, ASTs) from coarse multi-scale representations.",
+        "subModules": [
+          "Final Cluster Readout",
+          "Hierarchical MLP",
+          "Graph Classification"
+        ],
+        "tensorPatterns": [
+          "lin1",
+          "lin2"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "pool_next"
+        ]
       }
     ]
   },
@@ -709,51 +1605,115 @@
     "title": "High-Order Hypergraph Incidence Network (HGNN / HyperGCN)",
     "priority": "P4",
     "status": "supported",
-    "taskHeads": ["head.node_classification"],
-    "modelTypes": ["hypergcn", "hgnn"],
-    "architectures": ["HGNNModel", "HyperGCNModel"],
-    "tensorPatterns": ["hgc", "incidence", "edge_weight"],
-    "repoKeywords": ["hgnn", "hypergcn", "hypergraph"],
+    "taskHeads": [
+      "head.node_classification"
+    ],
+    "modelTypes": [
+      "hypergcn",
+      "hgnn"
+    ],
+    "architectures": [
+      "HGNNModel",
+      "HyperGCNModel"
+    ],
+    "tensorPatterns": [
+      "hgc",
+      "incidence",
+      "edge_weight"
+    ],
+    "repoKeywords": [
+      "hgnn",
+      "hypergcn",
+      "hypergraph"
+    ],
     "stages": [
       {
         "id": "hg_inc",
-        "label": "Node-Hyperedge Incidence Matrix H [|V|, |E_hyper|]",
-        "badge": "INCIDENCE H",
+        "label": "Bipartite Node <-> Hyperedge Incidence Matrix H [|V|, |E_h|]",
+        "badge": "HYPEREDGE INCIDENCE",
         "opKind": "embed",
-        "shapeExpr": "[|V|, D] + H [|V|, |E|]",
-        "formula": "Theta_hyper = D_v^{-1/2} H W_e D_e^{-1} H^T D_v^{-1/2}",
-        "summary": "Constructs clique-normalized node-hyperedge bipartite operators capturing arbitrary k-way non-pairwise group relations.",
-        "subModules": ["Bipartite Vertex-Hyperedge Incidence", "Diagonal Hyperedge Weights W_e"],
-        "tensorPatterns": ["W", "incidence"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[|V|, D], [|V|, |E_h|]",
+        "formula": "Theta = D_v^{-1/2} * H * W_e * D_e^{-1} * H^T * D_v^{-1/2}",
+        "summary": "Constructs normalized node-to-hyperedge incidence matrices allowing one hyperedge to connect K >= 3 nodes simultaneously.",
+        "subModules": [
+          "Hyperedge Incidence H",
+          "Node & Edge Degree Norm",
+          "Hyperedge Weight W_e"
+        ],
+        "tensorPatterns": [
+          "H",
+          "W"
+        ],
+        "previewKind": "bidirectional"
       },
       {
-        "id": "hg_two_step",
-        "label": "Node -> Hyperedge -> Node Spectral Bipartite Message Passing",
-        "badge": "NODE<->HYPEREDGE",
-        "opKind": "graph_mp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 3,
-        "shapeExpr": "[|V|, D_hid]",
-        "formula": "E_feat = D_e^{-1} H^T (X W); X' = Sigma(D_v^{-1/2} H W_e E_feat D_v^{-1/2})",
-        "summary": "Aggregates constituent member vertices onto shared multi-node hyperedges, then scatters modulated hyperedge context back to nodes.",
-        "subModules": ["Vertex-to-Hyperedge Gather (H^T)", "Hyperedge Weight Scaling W_e", "Hyperedge-to-Vertex Scatter (H)"],
-        "tensorPatterns": ["hgc", "hyperconv"],
+        "id": "hg_v2e",
+        "label": "Phase 1: Node -> Hyperedge Spectral / Clique Aggregation",
+        "badge": "NODE -> HYPEREDGE",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|E_h|, D]",
+        "formula": "E_feat = D_e^{-1} * H^T * (X * W_1)",
+        "summary": "Gathers all member node states belonging to each multi-way hyperedge (co-authors, metabolic reactions, higher-order teams) into hyperedge vectors.",
+        "subModules": [
+          "Member Node Gather",
+          "Hyperedge Norm D_e^{-1}",
+          "Set Nonlinearity"
+        ],
+        "tensorPatterns": [
+          "hgconv1"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["hg_inc"]
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "hg_inc"
+        ]
+      },
+      {
+        "id": "hg_e2v",
+        "label": "Phase 2: Hyperedge -> Node Higher-Order Spectral Propagation",
+        "badge": "HYPEREDGE -> NODE",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, D]",
+        "formula": "X^{(l+1)} = sigma(D_v^{-1/2} * H * W_e * E_feat * W_2)",
+        "summary": "Broadcasts hyperedge group context back down to constituent member nodes preserving high-order set interactions.",
+        "subModules": [
+          "Hyperedge Broadcast",
+          "Symmetric D_v^{-1/2}",
+          "Node Residual"
+        ],
+        "tensorPatterns": [
+          "hgconv2"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "hg_v2e"
+        ]
       },
       {
         "id": "hg_head",
-        "label": "Node Group Classification Head",
+        "label": "Multi-Way Node / Hyperedge Membership Prediction Head",
         "badge": "HYPERGRAPH HEAD",
         "opKind": "head",
+        "componentKind": "task_head",
         "shapeExpr": "[|V|, C]",
-        "formula": "logits = Softmax(Theta_hyper * X^{(L)} * W_out)",
-        "summary": "Outputs multi-entity group/document/molecule classifications informed by high-order set structure.",
-        "subModules": ["Final Spectral Convolution", "Classification Head"],
-        "tensorPatterns": ["classifier", "out"],
-        "previewKind": "head",
-        "edgesFrom": ["hg_two_step"]
+        "formula": "logits = Linear(X^{(L)})",
+        "summary": "Predicts node classes or unseen multi-way hyperedge completions across complex set-structured data.",
+        "subModules": [
+          "Final LayerNorm",
+          "Group Task Logits",
+          "Multi-Way Prediction"
+        ],
+        "tensorPatterns": [
+          "classifier"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "hg_e2v"
+        ]
       }
     ]
   }

@@ -5,53 +5,136 @@
     "title": "Icosahedral Mesh Weather & Climate Model (GraphCast / WeatherNext2 / Pangu / Aurora)",
     "priority": "P5",
     "status": "supported",
-    "trainingObjectives": ["objective.reconstruction", "objective.physics_residual"],
-    "taskHeads": ["head.forecast_distribution", "head.forecast_point"],
-    "modelTypes": ["weathernext2", "graphcast", "pangu_weather", "fourcastnet", "aurora", "neural_gcm"],
-    "architectures": ["WeatherNext2Model", "GraphCastModel", "AuroraModel", "PanguWeatherModel"],
-    "configKeys": ["mesh_splits", "noise_channels", "latent_levels"],
-    "tensorPatterns": ["grid2mesh", "mesh_gnn", "mesh2grid", "earth_attn"],
-    "repoKeywords": ["weathernext", "graphcast", "aurora", "pangu-weather", "fourcastnet"],
+    "trainingObjectives": [
+      "objective.reconstruction",
+      "objective.physics_residual"
+    ],
+    "taskHeads": [
+      "head.forecast_distribution",
+      "head.forecast_point"
+    ],
+    "modelTypes": [
+      "weathernext2",
+      "graphcast",
+      "pangu_weather",
+      "fourcastnet",
+      "aurora",
+      "neural_gcm"
+    ],
+    "architectures": [
+      "WeatherNext2Model",
+      "GraphCastModel",
+      "AuroraModel",
+      "PanguWeatherModel"
+    ],
+    "configKeys": [
+      "mesh_splits",
+      "noise_channels",
+      "latent_levels"
+    ],
+    "tensorPatterns": [
+      "grid2mesh",
+      "mesh_gnn",
+      "mesh2grid",
+      "earth_attn"
+    ],
+    "repoKeywords": [
+      "weathernext",
+      "graphcast",
+      "aurora",
+      "pangu-weather",
+      "fourcastnet"
+    ],
     "stages": [
       {
         "id": "sci_grid2mesh",
-        "label": "Lat-Lon Pressure Level Grid-to-Icosahedral Mesh Encoder",
-        "badge": "GRID -> MESH",
-        "opKind": "graph_mp",
-        "shapeExpr": "[B, N_latlon, P_levels * V] -> [N_mesh, D]",
-        "formula": "H_mesh = BipartiteEdgeMLP(Concat(X_atm, Noise_ensemble), E_{grid->mesh})",
-        "summary": "Maps multi-pressure-level atmospheric grids + noise ensemble conditions onto a uniform multi-resolution icosahedral mesh avoiding polar singularities.",
-        "subModules": ["Surface + 37-Level Atmospheric Embed", "Functional Perturbation Noise Conditioning", "Grid-to-Mesh Bipartite GNN"],
-        "tensorPatterns": ["grid2mesh", "surface_embed", "atmos_embed"],
-        "previewKind": "embed"
+        "label": "Lat-Lon Pressure-Level Weather Grid -> Icosahedral Mesh Encoder",
+        "badge": "GRID -> MESH GNN",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[N_mesh, D]",
+        "formula": "V_mesh = Grid2MeshGNN(WeatherVariables[Lat, Lon, Lev])",
+        "summary": "Encodes global multi-variable ERA5 weather grids (wind, geopotential, pressure, temp) onto a multi-resolution icosahedral globe mesh.",
+        "subModules": [
+          "Lat-Lon Spatial Lift",
+          "Directed Grid->Mesh Edges",
+          "Spherical Geometry Feat"
+        ],
+        "tensorPatterns": [
+          "grid2mesh_gnn"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "sci_proc",
-        "label": "Multi-Mesh Hierarchical Edge Processor / 3D Earth Swin",
-        "badge": "ICOSAHEDRAL PROC",
-        "opKind": "graph_mp",
+        "label": "Multi-Mesh Hierarchical Earth Processor / 3D Earth Swin Stack",
+        "badge": "MULTI-MESH PROC",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[N_mesh, D]",
+        "formula": "V_mesh' = MultiMeshMP_16x(V_mesh) [r=0..6 nested subdivisions]",
+        "summary": "Propagates synoptic storm systems and Rossby waves across nested coarse-to-fine global mesh resolutions simultaneously.",
+        "subModules": [
+          "Multi-Scale Mesh Edges",
+          "16-Layer Spherical MP",
+          "Conservation Residual"
+        ],
+        "tensorPatterns": [
+          "processor_gnn",
+          "earth_swin"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 16,
-        "shapeExpr": "[B, N_mesh, D]",
-        "formula": "H_mesh' = MultiScaleMeshGNN(H_mesh, E_{M_0..M_6})  (or Perceiver 3D Earth Swin)",
-        "summary": "Propagates weather fronts synchronously across short-range local and continental multi-level refined icosahedral edges.",
-        "subModules": ["Multi-Mesh Hierarchy Message Passing", "Conditional LayerNorm + Edge Updates", "Residual Mesh Processor"],
-        "tensorPatterns": ["processor", "mesh_gnn", "backbone"],
+        "edgesFrom": [
+          "sci_grid2mesh"
+        ]
+      },
+      {
+        "id": "sci_dyn",
+        "label": "Spherical Harmonic & Energy-Consistent Time Integration Step",
+        "badge": "PHYSICS STEP",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[N_grid, D_var]",
+        "formula": "Delta_State = EquivOrSphericalProj(V_mesh')",
+        "summary": "Stabilizes baroclinic dynamics and atmospheric energy balance prior to mapping back onto target weather grids.",
+        "subModules": [
+          "Local Earth Neighborhood",
+          "Global Teleconnection Attn",
+          "Physics Norm"
+        ],
+        "tensorPatterns": [
+          "mesh2grid_prep"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["sci_grid2mesh"]
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "sci_proc"
+        ]
       },
       {
         "id": "sci_mesh2grid",
-        "label": "Mesh-to-Grid Delta Rollout & Atmospheric Conservation Head",
-        "badge": "DELTA ROLLOUT",
+        "label": "Mesh-to-Grid Autoregressive State Rollout Head",
+        "badge": "6H FORECAST HEAD",
         "opKind": "head",
-        "shapeExpr": "[B, N_latlon, C_out]",
-        "formula": "X_{t+6h} = X_t + BipartiteDecoder(H_mesh, E_{mesh->grid})",
-        "summary": "Reconstructs calibrated 6-hour/24-hour physical residual updates across atmospheric variables and surface geopotential.",
-        "subModules": ["Mesh-to-Grid Bipartite Projection", "Physical Tendency Residual Add"],
-        "tensorPatterns": ["mesh2grid", "decoder"],
-        "previewKind": "head",
-        "edgesFrom": ["sci_proc"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_lat, N_lon, C_vars]",
+        "formula": "State_{t+6h} = State_t + Mesh2GridGNN(V_mesh')",
+        "summary": "Maps updated mesh representations back onto regular lat-lon atmospheric grids to output next-6h forecast trajectories.",
+        "subModules": [
+          "Mesh->Grid Projection",
+          "Residual Delta Step",
+          "10-Day AR Rollout"
+        ],
+        "tensorPatterns": [
+          "mesh2grid_gnn",
+          "output_head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "sci_dyn"
+        ]
       }
     ]
   },
@@ -61,53 +144,132 @@
     "title": "Fourier Neural Operator (FNO / SFNO / Factorized FNO)",
     "priority": "P5",
     "status": "supported",
-    "trainingObjectives": ["objective.physics_residual", "objective.reconstruction"],
-    "taskHeads": ["head.forecast_point"],
-    "modelTypes": ["fno", "sfno", "f_fno"],
-    "architectures": ["FNOModel", "SFNOModel"],
-    "configKeys": ["modes", "n_modes_height"],
-    "tensorPatterns": ["spectral_conv", "rfft", "spconv", "mlp_skip"],
-    "repoKeywords": ["fno", "sfno", "fourier-neural-operator"],
+    "trainingObjectives": [
+      "objective.physics_residual",
+      "objective.reconstruction"
+    ],
+    "taskHeads": [
+      "head.forecast_point"
+    ],
+    "modelTypes": [
+      "fno",
+      "sfno",
+      "f_fno"
+    ],
+    "architectures": [
+      "FNOModel",
+      "SFNOModel"
+    ],
+    "configKeys": [
+      "modes",
+      "n_modes_height"
+    ],
+    "tensorPatterns": [
+      "spectral_conv",
+      "rfft",
+      "spconv",
+      "mlp_skip"
+    ],
+    "repoKeywords": [
+      "fno",
+      "sfno",
+      "fourier-neural-operator"
+    ],
     "stages": [
       {
         "id": "fno_lift",
-        "label": "Pointwise Channel Lifting Operator P(x, a(x))",
-        "badge": "LIFTING P",
+        "label": "Pointwise Spatial Coordinate + Physical Field Channel Lifting P",
+        "badge": "CHANNEL LIFT P(x)",
         "opKind": "embed",
-        "shapeExpr": "[B, C_width, H, W]",
-        "formula": "v_0(x) = P([a(x), x, y])  (coordinate-augmented linear/MLP lift)",
-        "summary": "Lifts low-dimensional physical initial conditions and grid coordinates pointwise into high-dimensional operator channel space.",
-        "subModules": ["Coordinate Mesh Append (x, y)", "Pointwise Lifting Projection P"],
-        "tensorPatterns": ["lifting", "fc0", "p_proj"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, D_v, X_1..X_d]",
+        "formula": "v_0(x) = Linear_Lift([a(x), grid_coords(x)])",
+        "summary": "Concatenates physical grid coordinates with initial PDE boundary fields and lifts pointwise to high-dimensional functional width D_v.",
+        "subModules": [
+          "Grid Coordinate Mesh",
+          "Pointwise Linear P",
+          "Channel Expansion"
+        ],
+        "tensorPatterns": [
+          "p",
+          "lift",
+          "fc0"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "fno_spec",
-        "label": "FFT Spectral Convolution + Pointwise Linear Bypass W*v",
-        "badge": "FFT SPECTRAL",
-        "opKind": "spectral",
+        "label": "Spectral Fourier Kernel Integral Convolution + Local Linear Bypass",
+        "badge": "FFT SPECTRAL CONV",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[B, D_v, X_1..X_d]",
+        "formula": "v_{l+1}(x) = sigma(W_l v_l(x) + IFFT(R_l * TruncFFT_k(v_l)))",
+        "summary": "Transforms fields into k-mode frequency space via d-dimensional FFT, learns complex tensor contractions R_l over low-frequency modes, and adds pointwise linear bypass W_l.",
+        "subModules": [
+          "d-D Fast Fourier (rFFT)",
+          "Low-Mode Tensor Mult R_k",
+          "Pointwise Linear Skip W"
+        ],
+        "tensorPatterns": [
+          "spectral_layers",
+          "convs",
+          "w"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, C_width, K_modes] <-> Spatial",
-        "formula": "v_{l+1}(x) = GeLU( W_l v_l(x) + iFFT( R_l * Truncate_k(FFT(v_l)) )(x) )",
-        "summary": "Evaluates global Green's function integral kernels in O(N log N) by multiplying truncated lowest k Fourier modes (or Spherical Harmonics in SFNO) plus local linear W bypasses.",
-        "subModules": ["Real FFT / Spherical Harmonic Transform", "Truncated Low-Mode Complex Weight R_l", "Inverse FFT + Pointwise Linear Skip W_l"],
-        "tensorPatterns": ["spectral_conv", "convs", "w_layers"],
-        "previewKind": "ffn",
-        "edgesFrom": ["fno_lift"]
+        "edgesFrom": [
+          "fno_lift"
+        ]
+      },
+      {
+        "id": "fno_res",
+        "label": "Resolution-Invariant Nonlinear Spectral Refinement & Normalization",
+        "badge": "INVARIANT REFINE",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, D_v, X_1..X_d]",
+        "formula": "v_L = LayerNorm(GELU(v_{L-1}) + SpectralResidual)",
+        "summary": "Combines fine-scale spatial residuals with global smooth Fourier operators so one trained checkpoint evaluates cleanly on arbitrary finer meshes.",
+        "subModules": [
+          "Zero-Shot Mesh Scaling",
+          "Local Bias Bypass",
+          "Activation Smoothness"
+        ],
+        "tensorPatterns": [
+          "mlps",
+          "norms"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "fno_spec"
+        ]
       },
       {
         "id": "fno_proj",
         "label": "Resolution-Invariant Operator Output Projection Q(v_L)",
-        "badge": "PROJ Q",
+        "badge": "OPERATOR PROJ Q",
         "opKind": "head",
-        "shapeExpr": "[B, C_out, H_any, W_any]",
-        "formula": "u(x) = Q_2(GeLU(Q_1(v_L(x))))",
-        "summary": "Zero-shot evaluates trained PDE solution operators on arbitrary finer spatial grids without retraining.",
-        "subModules": ["Pointwise Projection MLP Q"],
-        "tensorPatterns": ["projection", "fc1", "fc2", "q_proj"],
-        "previewKind": "head",
-        "edgesFrom": ["fno_spec"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C_out, X_1..X_d]",
+        "formula": "u_hat(x) = Linear_2(GELU(Linear_1(v_L(x))))",
+        "summary": "Projects spectral function representations pointwise down to physical solution quantities (velocity, pressure, vorticity, wavefields).",
+        "subModules": [
+          "Two-Layer Pointwise Q",
+          "Physical Units Readout",
+          "PDE Solution Field"
+        ],
+        "tensorPatterns": [
+          "q",
+          "fc1",
+          "fc2"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "fno_res"
+        ]
       }
     ]
   },
@@ -117,55 +279,118 @@
     "title": "Dual Branch-Trunk Operator Learner (DeepONet / POD-DeepONet)",
     "priority": "P5",
     "status": "supported",
-    "taskHeads": ["head.forecast_point"],
-    "modelTypes": ["deeponet", "pod_deeponet"],
-    "architectures": ["DeepONetModel", "PODDeepONetModel"],
-    "tensorPatterns": ["branch_net", "trunk_net", "bias_last"],
-    "repoKeywords": ["deeponet", "operator-network"],
+    "taskHeads": [
+      "head.forecast_point"
+    ],
+    "modelTypes": [
+      "deeponet",
+      "pod_deeponet"
+    ],
+    "architectures": [
+      "DeepONetModel",
+      "PODDeepONetModel"
+    ],
+    "tensorPatterns": [
+      "branch_net",
+      "trunk_net",
+      "bias_last"
+    ],
+    "repoKeywords": [
+      "deeponet",
+      "operator-network"
+    ],
     "stages": [
       {
         "id": "don_branch",
-        "label": "Branch Net: Input Function Sensor Samples u(x_1..m)",
+        "label": "Branch Net: Discretized Input Function Sensors [u(x_1)..u(x_m)]",
         "badge": "BRANCH NET",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, p_basis]",
+        "formula": "b_k = BranchMLP_or_CNN([u(x_1), ..., u(x_m)])",
+        "summary": "Encodes discrete boundary or forcing measurements sampled at m fixed sensor locations into p basis coefficient weights b_k.",
+        "subModules": [
+          "Sensor Sample Vector",
+          "Branch MLP / ConvNet",
+          "p Basis Coefficients b_k"
+        ],
+        "tensorPatterns": [
+          "branch_net",
+          "branch"
+        ],
+        "previewKind": "bidirectional",
         "column": "left",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[B_funcs, p_basis]",
-        "formula": "b(u) = BranchMLP_or_CNN([u(x_1), ..., u(x_m)]) in R^p",
-        "summary": "Encodes boundary/initial condition input function evaluations across fixed sensor locations into basis weights b_k.",
-        "subModules": ["Discrete Sensor Function Input", "Branch Residual / Conv Encoder"],
-        "tensorPatterns": ["branch"],
-        "previewKind": "embed"
+        "defaultRepeatCount": 4
       },
       {
         "id": "don_trunk",
-        "label": "Trunk Net: Continuous Output Query Coordinates y = (x, t)",
+        "label": "Trunk Net: Continuous Output Query Coordinate Basis [y = (x, t)]",
         "badge": "TRUNK NET",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[N_query, p_basis]",
+        "formula": "t_k(y) = TrunkMLP_Smooth([x, y, z, t])",
+        "summary": "Evaluates an analytic set of p continuous basis functions t_k(y) at any queried spacetime point without fixed output grids.",
+        "subModules": [
+          "Continuous Query (x, t)",
+          "Fourier Coordinate Emb",
+          "p Basis Functions t_k(y)"
+        ],
+        "tensorPatterns": [
+          "trunk_net",
+          "trunk"
+        ],
+        "previewKind": "bidirectional",
         "column": "right",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "[N_queries, p_basis]",
-        "formula": "t(y) = TrunkMLP([x, y, t]) in R^p  (or POD eigenbasis modes)",
-        "summary": "Transforms continuous arbitrary output domain query coordinates y=(x,y,t) into smooth spatial basis functions t_k(y).",
-        "subModules": ["Query Coordinate Fourier / MLP", "Basis Functions / POD Modes"],
-        "tensorPatterns": ["trunk"],
-        "previewKind": "embed"
+        "defaultRepeatCount": 4
+      },
+      {
+        "id": "don_merge",
+        "label": "OptionalPOD-Basis Coupling & Modal Normalization",
+        "badge": "BASIS COUPLING",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, N_query, p]",
+        "formula": "b_tilde, t_tilde = OperatorNorm(b_k, t_k(y))",
+        "summary": "Aligns branch coefficients and spatial trunk eigenfunctions (supporting POD-DeepONet precomputed empirical modes).",
+        "subModules": [
+          "Modal Normalization",
+          "POD Eigenmode Combine",
+          "Coordinate Alignment"
+        ],
+        "tensorPatterns": [
+          "bias",
+          "pod_basis"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "don_branch",
+          "don_trunk"
+        ]
       },
       {
         "id": "don_dot",
-        "label": "Universal Inner-Product Operator Basis Contraction",
-        "badge": "G(u)(y) DOT",
-        "column": "center",
+        "label": "Universal Inner-Product Operator Basis Contraction Head",
+        "badge": "INNER PRODUCT OP",
         "opKind": "head",
-        "shapeExpr": "[B_funcs, N_queries, C_out]",
-        "formula": "G(u)(y) = Sum_{k=1}^p b_k(u) * t_k(y) + b_0",
-        "summary": "Constructs mesh-free functional mappings G: u -> G(u)(y) grounded cleanly in Chen & Chen's universal operator approximation theorem.",
-        "subModules": ["Latent Basis Inner Product <b, t>", "Learnable Offset Bias b_0"],
-        "tensorPatterns": ["bias", "b0"],
-        "previewKind": "head",
-        "edgesFrom": ["don_branch", "don_trunk"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, N_query, C_out]",
+        "formula": "G(u)(y) = sum_{k=1}^{p} b_k(u) * t_k(y) + b_0",
+        "summary": "Contracts branch coefficients against continuous trunk basis functions via inner product to solve arbitrary parametric PDEs.",
+        "subModules": [
+          "Bilinear Dot Contraction",
+          "Continuous Mesh Query",
+          "PDE Operator Field"
+        ],
+        "tensorPatterns": [
+          "output_bias",
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "don_merge"
+        ]
       }
     ]
   },
@@ -175,51 +400,121 @@
     "title": "Irregular Mesh Graph Integral Operator (MeshGraphNets / GNO / Geo-FNO)",
     "priority": "P5",
     "status": "supported",
-    "trainingObjectives": ["objective.physics_residual", "objective.reconstruction"],
-    "modelTypes": ["gno", "geo_fno", "meshgraphnets"],
-    "architectures": ["MeshGraphNetsModel", "GNOModel", "GeoFNOModel"],
-    "tensorPatterns": ["mesh_edges", "world_edges", "kernel_mlp", "node_processor"],
-    "repoKeywords": ["meshgraphnets", "gno", "geo-fno", "cfd-gnn"],
+    "trainingObjectives": [
+      "objective.physics_residual",
+      "objective.reconstruction"
+    ],
+    "modelTypes": [
+      "gno",
+      "geo_fno",
+      "meshgraphnets"
+    ],
+    "architectures": [
+      "MeshGraphNetsModel",
+      "GNOModel",
+      "GeoFNOModel"
+    ],
+    "tensorPatterns": [
+      "mesh_edges",
+      "world_edges",
+      "kernel_mlp",
+      "node_processor"
+    ],
+    "repoKeywords": [
+      "meshgraphnets",
+      "gno",
+      "geo-fno",
+      "cfd-gnn"
+    ],
     "stages": [
       {
         "id": "gno_enc",
-        "label": "Eulerian + Lagrangian Mesh & World Proximity Edge Graph",
-        "badge": "MESH+WORLD EDGES",
+        "label": "Irregular Mesh Graph + World Proximity Edge Builder (MeshGraphNets)",
+        "badge": "MESH + PROXIMITY",
         "opKind": "embed",
-        "shapeExpr": "Mesh Nodes [N, D] + 2 Edge Sets",
-        "formula": "e_mesh = RelMeshCoords(u_i - u_j); e_world = RadiusGraph(x_i - x_j)",
-        "summary": "Builds irregular finite-element/fluid meshes with both intrinsic material edges and dynamic collision/world proximity edges.",
-        "subModules": ["Node State Feature Embed", "Intrinsic Mesh Edge Encoder", "Dynamic World-Space Edge Encoder"],
-        "tensorPatterns": ["node_encoder", "edge_encoder"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[|V|, D], [|E_M|+|E_W|, D]",
+        "formula": "V_0 = NodeMLP(state_t), E_M = EdgeMLP(dx_mesh), E_W = EdgeMLP(dx_world < r)",
+        "summary": "Constructs dual edge sets: fixed Lagrangian mesh edges (stress/strain) AND dynamic radius-based proximity collision edges.",
+        "subModules": [
+          "Mesh Topology Edges",
+          "Radius Contact Edges",
+          "Relative Coords +Norm"
+        ],
+        "tensorPatterns": [
+          "node_encoder",
+          "edge_encoder"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "gno_proc",
-        "label": "K-Step Multi-Edge Integral Kernel Processor",
-        "badge": "GNO PROCESSOR",
-        "opKind": "graph_mp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 15,
-        "shapeExpr": "[|V_mesh|, D]",
-        "formula": "e_ij' = MLP_e(h_i, h_j, e_ij); h_i' = MLP_v(h_i, Sum_j Kernel(e_ij') h_j)",
-        "summary": "Discretizes continuous Nystrom / Monte-Carlo integral kernels directly over arbitrary boundary-conforming irregular meshes.",
-        "subModules": ["Edge-Set Independent MLPs", "Radius Kernel Integration Sum", "Node Residual Update MLP"],
-        "tensorPatterns": ["processor", "blocks"],
+        "label": "K-Step Multi-Edge Integral Kernel Processor (Edge + Node MPNN)",
+        "badge": "INTEGRAL MPNN",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[|V|, D]",
+        "formula": "e' = e + MLP(e, h_u, h_v); h_v' = h_v + MLP(h_v, sum_u e')",
+        "summary": "Iteratively evaluates non-linear kernel integrations across irregular geometries and deforming triangular/tetrahedral meshes.",
+        "subModules": [
+          "Edge Residual Update",
+          "Node Scatter Agg",
+          "K-Step Kernel Integration"
+        ],
+        "tensorPatterns": [
+          "processor"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["gno_enc"]
+        "repeatCountKey": "num_message_passing_steps",
+        "defaultRepeatCount": 15,
+        "edgesFrom": [
+          "gno_enc"
+        ]
+      },
+      {
+        "id": "gno_sci",
+        "label": "Momentum, Boundary & Stress Field Consistency Block",
+        "badge": "PHYSICS BOUNDARY",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[|V|, D]",
+        "formula": "h_v = BoundaryCond(h_v, node_type=wall_or_inflow)",
+        "summary": "Enforces rigid boundary nodes, inflow Dirichlet constraints, and physical scale invariance.",
+        "subModules": [
+          "Boundary Type Mask",
+          "Galilean Invariance Check",
+          "Latent Stress State"
+        ],
+        "tensorPatterns": [
+          "boundary"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "gno_proc"
+        ]
       },
       {
         "id": "gno_dec",
-        "label": "Velocity / Stress / Acceleration Delta Integrator Head",
-        "badge": "ACCELERATION HEAD",
+        "label": "Next-Step Velocity / Acceleration / Stress Delta Integrator Head",
+        "badge": "EULER INTEGRATOR",
         "opKind": "head",
-        "shapeExpr": "[|V_mesh|, D_phys]",
-        "formula": "v_{t+1} = v_t + DecoderMLP(h_i^{(L)}) * dt",
-        "summary": "Outputs nodal physical accelerations, pressures, or structural Cauchy stress fields across deformable geometries.",
-        "subModules": ["Node Physics Readout MLP", "Euler Time-Step State Integration"],
-        "tensorPatterns": ["decoder", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["gno_proc"]
+        "componentKind": "task_head",
+        "shapeExpr": "[|V|, D_state]",
+        "formula": "x_{t+1} = x_t + dt * v_t + 0.5*dt^2 * DecoderMLP(h_v^{(K)})",
+        "summary": "Predicts second-order accelerations and rolls out realistic cloth, airfoil aerodynamics, or structural solid mechanics.",
+        "subModules": [
+          "Decoder Acceleration MLP",
+          "Symplectic Time Step",
+          "Irregular Mesh Rollout"
+        ],
+        "tensorPatterns": [
+          "decoder"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "gno_sci"
+        ]
       }
     ]
   },
@@ -229,51 +524,122 @@
     "title": "Autodiff PDE Residual Coordinate Network (PINN / XPINN / FBPINN)",
     "priority": "P5",
     "status": "supported",
-    "trainingObjectives": ["objective.physics_residual"],
-    "modelTypes": ["pinn", "xpinn", "fbpinn"],
-    "architectures": ["PINNModel", "FBPINNModel"],
-    "tensorPatterns": ["fourier_embed", "pde_net", "residual_loss"],
-    "repoKeywords": ["pinn", "xpinn", "fbpinn", "modulus"],
+    "trainingObjectives": [
+      "objective.physics_residual"
+    ],
+    "modelTypes": [
+      "pinn",
+      "xpinn",
+      "fbpinn"
+    ],
+    "architectures": [
+      "PINNModel",
+      "FBPINNModel"
+    ],
+    "tensorPatterns": [
+      "fourier_embed",
+      "pde_net",
+      "residual_loss"
+    ],
+    "repoKeywords": [
+      "pinn",
+      "xpinn",
+      "fbpinn",
+      "modulus"
+    ],
     "stages": [
       {
         "id": "pinn_in",
-        "label": "Collocation Spacetime Point (x, y, z, t) + Random Fourier Features",
-        "badge": "FOURIER COORD",
+        "label": "Continuous Spacetime Collocation Points (x, t) + Fourier Features",
+        "badge": "FOURIER COORDS",
         "opKind": "embed",
-        "shapeExpr": "[N_colloc, 2*M_freq]",
-        "formula": "gamma(x) = [cos(2*pi*B*x), sin(2*pi*B*x)]   (mitigates spectral bias)",
-        "summary": "Maps continuous interior, boundary, and initial collocation points into tuned Fourier frequency bases.",
-        "subModules": ["Collocation & Boundary Samplers", "Multi-Scale Random Fourier Basis B"],
-        "tensorPatterns": ["rff", "fourier", "window"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[N_colloc, D_rff]",
+        "formula": "gamma(x) = [cos(2*pi*B*x), sin(2*pi*B*x)] (with grad_x enabled)",
+        "summary": "Samples continuous PDE interior, initial, and boundary collocation coordinates with Random Fourier encodings to avoid spectral bias.",
+        "subModules": [
+          "Interior & BC Points",
+          "Random Fourier Basis",
+          "Autodiff Input Graph"
+        ],
+        "tensorPatterns": [
+          "fourier",
+          "input_layer"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "pinn_mlp",
-        "label": "Smooth C^infty Modified ResNet Coordinate Field u_theta(x, t)",
-        "badge": "SMOOTH C^INF MLP",
-        "opKind": "mlp",
+        "label": "Smooth C^infty Modified ResNet / SIREN Coordinate Field Net",
+        "badge": "SMOOTH FIELD MLP",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[N_colloc, W]",
+        "formula": "h_0 = sigma(W*gamma); h_{l+1} = (1 - Z_l)*U + Z_l*V (tanh/SiLU)",
+        "summary": "Passes coordinates cleanly through smooth C^infty activations (tanh, SiLU, sin) so high-order partial derivatives remain well-behaved.",
+        "subModules": [
+          "C^infty Tanh / Sine Act",
+          "PirateNet / Modified ResNet",
+          "U/V Skip Gates"
+        ],
+        "tensorPatterns": [
+          "layers",
+          "net",
+          "u_net",
+          "v_net"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 6,
-        "shapeExpr": "[N_colloc, D_field]",
-        "formula": "h = (1 - sigma(U*h + b))*Z_1 + sigma(...)*Z_2  (Tanh/SiLU/GELU for 2nd+ derivs)",
-        "summary": "Evaluates infinitely differentiable solution fields supporting exact higher-order automatic differentiation wrt input coordinates.",
-        "subModules": ["Smooth Activation Layers (Tanh / SiLU / Sin)", "Wang Modified Multiplicative Gated MLP"],
-        "tensorPatterns": ["layers\\.", "net\\."],
-        "previewKind": "ffn",
-        "edgesFrom": ["pinn_in"]
+        "edgesFrom": [
+          "pinn_in"
+        ]
+      },
+      {
+        "id": "pinn_bc",
+        "label": "Exact Hard/Soft Boundary & Initial Condition Enforcement",
+        "badge": "BOUNDARY ANSATZ",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[N_colloc, C_u]",
+        "formula": "u_theta(x, t) = u_bc(x) + D_wall(x) * MLP(h_L)",
+        "summary": "Optionally enforces Dirichlet geometry bounds exactly via smooth distance ansatz functions D_wall(x).",
+        "subModules": [
+          "Distance Weight D(x)",
+          "Initial Cond t=0 Blend",
+          "Smooth Solution Field"
+        ],
+        "tensorPatterns": [
+          "boundary_layer"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "pinn_mlp"
+        ]
       },
       {
         "id": "pinn_pde",
         "label": "Exact Autodiff Strong-Form PDE Differential Operator Residuals",
         "badge": "AUTODIFF PDE LOSS",
         "opKind": "head",
-        "shapeExpr": "R_pde [N_colloc] -> min ||R_pde||^2 + ||R_BC||^2",
-        "formula": "R(x, t) = du/dt + N[u; grad_x u, grad_x^2 u] - f(x)  via reverse-mode AD",
-        "summary": "Computes analytic time/spatial partial derivatives (Navier-Stokes, Maxwell, Burgers) via autodiff and penalizes conservation residuals everywhere.",
-        "subModules": ["Reverse-Mode Jacobian / Laplacian AD", "Interior PDE + Boundary/Initial Loss Weighting"],
-        "tensorPatterns": ["out", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["pinn_mlp"]
+        "componentKind": "task_head",
+        "shapeExpr": "[N_colloc, R_pde]",
+        "formula": "r_pde = du/dt + u*(du/dx) - nu*(d^2 u/dx^2) == 0 via backward_grad",
+        "summary": "Computes exact analytical spatial/temporal Jacobian & Hessian derivatives via reverse-mode autodiff to enforce Navier-Stokes, Wave, or Heat equations.",
+        "subModules": [
+          "Exact Autodiff du/dx, d2u/dt2",
+          "Strong-Form PDE Residual",
+          "Physical Solution u_hat"
+        ],
+        "tensorPatterns": [
+          "output_layer",
+          "head"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "pinn_bc"
+        ]
       }
     ]
   },
@@ -283,51 +649,113 @@
     "title": "Hybrid Data + Exact PDE Residual Neural Operator (PINO)",
     "priority": "P5",
     "status": "supported",
-    "trainingObjectives": ["objective.physics_residual", "objective.reconstruction"],
-    "modelTypes": ["pino"],
-    "architectures": ["PINOModel"],
-    "tensorPatterns": ["fno_blocks", "exact_fourier_grad"],
-    "repoKeywords": ["pino", "physics-informed-operator"],
+    "trainingObjectives": [
+      "objective.physics_residual",
+      "objective.reconstruction"
+    ],
+    "modelTypes": [
+      "pino"
+    ],
+    "architectures": [
+      "PINOModel"
+    ],
+    "tensorPatterns": [
+      "fno_blocks",
+      "exact_fourier_grad"
+    ],
+    "repoKeywords": [
+      "pino",
+      "physics-informed-operator"
+    ],
     "stages": [
       {
         "id": "pino_in",
-        "label": "Initial Condition Function Field + Instance Grid Coords",
-        "badge": "FIELD OPERATOR IN",
+        "label": "Initial Condition Function Field + Grid Coordinates",
+        "badge": "INIT COND + COORDS",
         "opKind": "embed",
-        "shapeExpr": "[B, C_init, H, W, T]",
-        "formula": "v_0 = Lift([a(x), x, y, t])",
-        "summary": "Combines observed solution snapshots and continuous coordinates into unified space-time operator grids.",
-        "subModules": ["Spatiotemporal Pointwise Lift", "Boundary Pad Stem"],
-        "tensorPatterns": ["lifting", "fc0"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, D_v, X, Y, T]",
+        "formula": "v_0 = Lift([u_0(x), coords(x, t)])",
+        "summary": "Pairs arbitrary initial PDE states with full spatiotemporal discretization grids for zero-shot multi-instance solving.",
+        "subModules": [
+          "Initial Field Sample",
+          "Spacetime Coords",
+          "Channel Lift"
+        ],
+        "tensorPatterns": [
+          "fc0"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "pino_fno",
-        "label": "Spatiotemporal Spectral Operator Blocks (FNO / SFNO)",
-        "badge": "SPECTRAL OP",
-        "opKind": "spectral",
+        "label": "Spatiotemporal Fourier Neural Operator Backbone (FNO / SFNO)",
+        "badge": "3D SPECTRAL FNO",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[B, D_v, X, Y, T]",
+        "formula": "v_{l+1} = sigma(W v_l + IFFT3(R_l * FFT3(v_l)))",
+        "summary": "Evolves candidate solution fields simultaneously across all spatial and temporal Fourier modes in one parallel forward sweep.",
+        "subModules": [
+          "3D Space-Time FFT",
+          "Complex Tensor Weights",
+          "Linear Grid Bypass"
+        ],
+        "tensorPatterns": [
+          "convs",
+          "ws"
+        ],
+        "previewKind": "bidirectional",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 4,
-        "shapeExpr": "[B, C_width, H, W, T]",
-        "formula": "v_{l+1} = FNO_Step(v_l)  producing global parametric PDE trajectories",
-        "summary": "Learns coarse parametric mappings across whole families of PDE coefficients without per-instance optimization.",
-        "subModules": ["3D Space-Time FFT Spectral Convs", "Linear Pointwise Residuals"],
-        "tensorPatterns": ["spectral_conv", "convs"],
-        "previewKind": "ffn",
-        "edgesFrom": ["pino_in"]
+        "edgesFrom": [
+          "pino_in"
+        ]
+      },
+      {
+        "id": "pino_proj",
+        "label": "Operator Solution Projection Head",
+        "badge": "SOLUTION FIELD Q",
+        "opKind": "conv",
+        "componentKind": "conv_pyramid",
+        "shapeExpr": "[B, C_out, X, Y, T]",
+        "formula": "u_hat(x, t) = Proj_Q(v_L)",
+        "summary": "Projects smooth operator feature grids back to physical quantities (pressure, velocity, vorticity).",
+        "subModules": [
+          "Pointwise Linear Q",
+          "Smooth Spatial Grid",
+          "Boundary Padding Check"
+        ],
+        "tensorPatterns": [
+          "fc1",
+          "fc2"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "pino_fno"
+        ]
       },
       {
         "id": "pino_grad",
         "label": "Exact Pseudo-Spectral / Fourier Derivative Physics Residual Head",
-        "badge": "FOURIER DERIV PDE",
+        "badge": "FOURIER PDE LOSS",
         "opKind": "head",
-        "shapeExpr": "Loss = L_data + L_PDE(u_hat, du/dx = i*k*FFT(u))",
-        "formula": "du_hat / dx_d = iFFT( i * 2*pi * k_d * FFT(u_hat) )  (zero AD memory blowup)",
-        "summary": "Evaluates exact spatial derivatives analytically in Fourier frequency space alongside finite-difference / AD steps, enabling fine test-time refinement.",
-        "subModules": ["Fourier Multiplier Analytical Derivative", "Coupled Coarse Data + Fine PDE Residual Loss"],
-        "tensorPatterns": ["projection", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["pino_fno"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, R_pde, X, Y, T]",
+        "formula": "du_dx = IFFT(i * k_x * FFT(u_hat)); R = PDE(u_hat, du_dt, du_dx)",
+        "summary": "Computes exact machine-precision spatial derivatives in Fourier space without finite-difference truncation error, combining data loss with PDE constraints.",
+        "subModules": [
+          "Spectral i*k Derivatives",
+          "Data + Physics Dual Loss",
+          "Fine-Mesh Test Refine"
+        ],
+        "tensorPatterns": [
+          "physics_loss"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "pino_proj"
+        ]
       }
     ]
   },
@@ -337,50 +765,118 @@
     "title": "Continuous-Time Neural ODE / CDE / SDE Integrator",
     "priority": "P5",
     "status": "supported",
-    "modelTypes": ["neural_ode", "neural_cde", "latent_sde"],
-    "architectures": ["NeuralODEModel", "NeuralCDEModel", "LatentSDEModel"],
-    "tensorPatterns": ["odefunc", "vector_field", "diffusion_net", "adjoint"],
-    "repoKeywords": ["neural-ode", "neural-cde", "latent-sde", "torchdiffeq"],
+    "modelTypes": [
+      "neural_ode",
+      "neural_cde",
+      "latent_sde"
+    ],
+    "architectures": [
+      "NeuralODEModel",
+      "NeuralCDEModel",
+      "LatentSDEModel"
+    ],
+    "tensorPatterns": [
+      "odefunc",
+      "vector_field",
+      "diffusion_net",
+      "adjoint"
+    ],
+    "repoKeywords": [
+      "neural-ode",
+      "neural-cde",
+      "latent-sde",
+      "torchdiffeq"
+    ],
     "stages": [
       {
         "id": "node_in",
-        "label": "Initial Physical Latent State z(t_0) + Cubic Path Spline X_t",
-        "badge": "STATE z(t0)",
+        "label": "Initial Latent State z(t_0) + Continuous Control Path Spline",
+        "badge": "STATE + PATH SPLINE",
         "opKind": "embed",
-        "shapeExpr": "[B, D_state] + Continuous Path X(t)",
-        "formula": "z(t_0) = EncoderMLP(obs_{t_0});  (or CDE cubic spline dX_t/dt)",
-        "summary": "Initializes continuous latent dynamics states and optional continuous-time interpolated control paths for irregular sensor streams.",
-        "subModules": ["Initial State Encoder", "Natural Cubic Spline Path (Neural CDE)"],
-        "tensorPatterns": ["initial_net", "enc"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, D_z]",
+        "formula": "z_0 = Enc(x_0); X_t = CubicHermiteSpline(obs_irregular)",
+        "summary": "Constructs differentiable continuous path splines over irregularly sampled measurements to anchor the continuous dynamical state.",
+        "subModules": [
+          "State Encoder",
+          "Hermite Control Spline",
+          "Continuous Time Index"
+        ],
+        "tensorPatterns": [
+          "encoder",
+          "spline"
+        ],
+        "previewKind": "causal"
       },
       {
         "id": "node_vf",
-        "label": "Autonomous Vector Field f_theta(z, t) + Drift/Diffusion SDE Nets",
+        "label": "Autonomous / Controlled Vector Field f_theta(z, t) & Diffusion SDE",
         "badge": "VECTOR FIELD f(z,t)",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "dz/dt [B, D_state]",
-        "formula": "dz = f_theta(z, t) dt [+ g_phi(z, t) dW_t]  (or F_theta(z) dX_t)",
-        "summary": "Parameterizes instantaneous continuous derivatives dz/dt as continuous weight-tied dynamics.",
-        "subModules": ["Time-Concatenated Vector Field f_theta", "Brownian Diffusion Scale g_phi (SDE)", "Matrix-Vector Control Operator (CDE)"],
-        "tensorPatterns": ["odefunc", "func", "drift", "diffusion"],
-        "previewKind": "ffn",
-        "edgesFrom": ["node_in"]
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[B, D_z]",
+        "formula": "dz = f_theta(z, t) dt + g_theta(z, t) dW_t [or f_cde(z) dX_t]",
+        "summary": "Parameterizes instantaneous continuous state velocity dz/dt (or stochastic Brownian drift/diffusion for Neural SDEs).",
+        "subModules": [
+          "Drift Net f_theta(z,t)",
+          "Optional Diffusion g_theta",
+          "Lipschitz Bounded Net"
+        ],
+        "tensorPatterns": [
+          "func",
+          "vector_field"
+        ],
+        "previewKind": "causal",
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "node_in"
+        ]
       },
       {
         "id": "node_solve",
-        "label": "Adaptive Runge-Kutta (Dopri5) / Adjoint Sensitivity Solver",
-        "badge": "ODE SOLVER + ADJOINT",
-        "opKind": "sampler",
-        "shapeExpr": "z(t_1..t_K) in [B, K_times, D]",
-        "formula": "z(t_1) = ODESolve(f_theta, z(t_0), [t_0, t_1]); dL/dtheta via O(1)-Mem Adjoint ODE",
-        "summary": "Integrates trajectories using adaptive error-controlled solvers (Dopri5/Tsit5) and backpropagates via reverse-time Adjoint ODE integration.",
-        "subModules": ["Adaptive Step Dopri5 / Euler Integrator", "Constant-Memory Reverse Adjoint Backprop"],
-        "tensorPatterns": ["solver", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["node_vf"]
+        "label": "Adaptive Runge-Kutta (Dopri5) ODE Solver Loop",
+        "badge": "ADAPTIVE DOPRI5",
+        "opKind": "attention",
+        "componentKind": "dit_block",
+        "shapeExpr": "[B, T_eval, D_z]",
+        "formula": "z(t_1) = z(t_0) + integral_{t_0}^{t_1} f_theta(z(s), s) ds",
+        "summary": "Takes adaptive Runge-Kutta step sizes matching local stiffness and computes exact gradients in O(1) memory via the reverse Adjoint method.",
+        "subModules": [
+          "4th/5th-Order Tableau",
+          "Error-Controlled dt Step",
+          "Reverse Adjoint Sensitivities"
+        ],
+        "tensorPatterns": [
+          "odesolver",
+          "adjoint"
+        ],
+        "previewKind": "causal",
+        "defaultRepeatCount": 5,
+        "edgesFrom": [
+          "node_vf"
+        ]
+      },
+      {
+        "id": "node_out",
+        "label": "Continuous Trajectory Observation Decoder Head",
+        "badge": "TRAJECTORY OUT",
+        "opKind": "head",
+        "componentKind": "task_head",
+        "shapeExpr": "[B, T_eval, D_obs]",
+        "formula": "y_hat(t_i) = Decoder(z(t_i))",
+        "summary": "Queries latent continuous trajectory z(t) at arbitrary timestamps t_i to predict measurements or clinical dynamics.",
+        "subModules": [
+          "Arbitrary-t Query",
+          "Decoder Proj",
+          "Irregular Trajectory Out"
+        ],
+        "tensorPatterns": [
+          "decoder"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "node_solve"
+        ]
       }
     ]
   },
@@ -390,51 +886,119 @@
     "title": "Amortized Autoregressive Physics Rollout Surrogate (UNet / GNN / ViT Surrogate)",
     "priority": "P5",
     "status": "supported",
-    "trainingObjectives": ["objective.reconstruction", "objective.physics_residual"],
-    "modelTypes": ["physics_surrogate", "cfd_surrogate"],
-    "architectures": ["PhysicsSurrogateModel", "MPPDESolver"],
-    "tensorPatterns": ["time_bundle", "pushforward", "rollout_net"],
-    "repoKeywords": ["mppde", "physics-surrogate", "arena", "well"],
+    "trainingObjectives": [
+      "objective.reconstruction",
+      "objective.physics_residual"
+    ],
+    "modelTypes": [
+      "physics_surrogate",
+      "cfd_surrogate"
+    ],
+    "architectures": [
+      "PhysicsSurrogateModel",
+      "MPPDESolver"
+    ],
+    "tensorPatterns": [
+      "time_bundle",
+      "pushforward",
+      "rollout_net"
+    ],
+    "repoKeywords": [
+      "mppde",
+      "physics-surrogate",
+      "arena",
+      "well"
+    ],
     "stages": [
       {
         "id": "sur_in",
-        "label": "Multi-Field History Stack + Noise-Injected Rollout Stabilization",
-        "badge": "STATE STACK + NOISE",
+        "label": "Multi-Field Physical History Stack + Rollout Noise Stabilization",
+        "badge": "HISTORY + NOISE",
         "opKind": "embed",
-        "shapeExpr": "[B, T_hist * C_fields, H, W] + Params",
-        "formula": "u_in = Concat(u_{t-k..t} + N(0, sigma_stab^2), PDE_params)",
-        "summary": "Combines multi-step physical state history, governing PDE parameters (Re, Mach), and random walk stabilization noise.",
-        "subModules": ["History Temporal Bundling", "Random-Walk Rollout Noise Injector", "Reynolds / Viscosity Param Conditioning"],
-        "tensorPatterns": ["param_embed", "in_conv"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, T_hist*C, H, W]",
+        "formula": "X_in = Concat(u_{t-k:t} + N(0, sigma_train), GeometryMask, Constants)",
+        "summary": "Conditions on past field snapshots with training-time pushforward noise injection to keep multi-hundred-step rollouts stable.",
+        "subModules": [
+          "History Frame Stack",
+          "Geometry / Obstacle Mask",
+          "Pushforward Stabilization"
+        ],
+        "tensorPatterns": [
+          "input_conv",
+          "stem"
+        ],
+        "previewKind": "causal"
       },
       {
         "id": "sur_core",
-        "label": "Message-Passing PDE Solver / Multi-Scale Conv-Attention Backbone",
-        "badge": "TEMPORAL BUNDLE",
-        "opKind": "conv",
+        "label": "Multi-Scale U-Net / FNO / ViT PDE Surrogate Backbone",
+        "badge": "SURROGATE CORE",
+        "opKind": "unet",
+        "componentKind": "unet_down",
+        "shapeExpr": "[B, D, H/8, W/8]",
+        "formula": "H = SurrogateBackbone(X_in, dt_cond, Re_param)",
+        "summary": "Predicts multi-scale PDE state transitions across turbulent wakes, plasma tokamaks, or heat diffusion in milliseconds.",
+        "subModules": [
+          "Conditioned Conv / ViT",
+          "Multi-Scale Skip Bridges",
+          "Time-Step Conditioning"
+        ],
+        "tensorPatterns": [
+          "down_blocks",
+          "blocks"
+        ],
+        "previewKind": "causal",
         "repeatCountKey": "num_layers",
         "defaultRepeatCount": 8,
-        "shapeExpr": "[B, T_bundle * C_fields, H, W]",
-        "formula": "Delta_U_{t+1..t+K} = SolverBackbone(u_in)  with Pushforward multi-step unroll",
-        "summary": "Predicts multi-step temporal bundles jointly (Brandstetter pushforward trick) slashing error accumulation over 100+ step autoregressive rollouts.",
-        "subModules": ["Multi-Scale U-Net / Axial ViT / MP-PDE", "Pushforward Unrolled Trajectory Gradient"],
-        "tensorPatterns": ["backbone", "unet", "mp_blocks"],
-        "previewKind": "windowed_vision",
-        "edgesFrom": ["sur_in"]
+        "edgesFrom": [
+          "sur_in"
+        ]
+      },
+      {
+        "id": "sur_up",
+        "label": "Physics-Conserving Spatial Decoder & Divergence Check",
+        "badge": "DECODER U-NET",
+        "opKind": "conv",
+        "componentKind": "unet_up",
+        "shapeExpr": "[B, C, H, W]",
+        "formula": "Delta_u = UpDecoder(H) -> FluxLimiter(Delta_u)",
+        "summary": "Restores full grid resolution via multi-scale upsampling skips and enforces conservative boundary flux or divergence conditions.",
+        "subModules": [
+          "Up-Block Skip Merge",
+          "Flux / Boundary Check",
+          "Residual State Delta"
+        ],
+        "tensorPatterns": [
+          "up_blocks"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 4,
+        "edgesFrom": [
+          "sur_core"
+        ]
       },
       {
         "id": "sur_out",
-        "label": "Conservative Next-Step Field Trajectory Rollout",
-        "badge": "TRAJECTORY OUT",
+        "label": "Autoregressive Next-Step Physical Trajectory Head",
+        "badge": "ROLLOUT STEP",
         "opKind": "head",
-        "shapeExpr": "[B, T_horizon, C_fields, H, W]",
-        "formula": "u_{t+1:t+K} = u_t + Delta_U_{t+1..t+K}",
-        "summary": "Advances high-dimensional fluid/plasma/FEA fields orders of magnitude faster than classical numerical solvers.",
-        "subModules": ["Residual Time Bundle Output", "Boundary Enforcement Mask"],
-        "tensorPatterns": ["out_conv", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["sur_core"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, C, H, W]",
+        "formula": "u_{t+dt} = u_t + Delta_u",
+        "summary": "Steps simulated PDE state forward by delta_t cleanly, enabling 1000x faster interactive digital twins.",
+        "subModules": [
+          "State Delta Residual",
+          "Clamped Boundary",
+          "Interactive Next-Step Frame"
+        ],
+        "tensorPatterns": [
+          "out_conv"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "sur_up"
+        ]
       }
     ]
   },
@@ -444,66 +1008,114 @@
     "title": "Hybrid Analytic Physics Engine + Neural Corrector (DiffTaichi / Warp / Brax)",
     "priority": "P5",
     "status": "supported",
-    "modelTypes": ["diff_simulator", "difftaichi", "solver_in_loop"],
-    "architectures": ["DifferentiablePhysicsModel"],
-    "tensorPatterns": ["physics_solver", "neural_corrector", "residual_force"],
-    "repoKeywords": ["difftaichi", "solver-in-the-loop", "differentiable-physics"],
+    "modelTypes": [
+      "diff_simulator",
+      "difftaichi",
+      "solver_in_loop"
+    ],
+    "architectures": [
+      "DifferentiablePhysicsModel"
+    ],
+    "tensorPatterns": [
+      "physics_solver",
+      "neural_corrector",
+      "residual_force"
+    ],
+    "repoKeywords": [
+      "difftaichi",
+      "solver-in-the-loop",
+      "differentiable-physics"
+    ],
     "stages": [
       {
         "id": "dsim_st",
-        "label": "Physical State (Position, Velocity, Contacts, Fluid Grid) + Controls",
-        "badge": "STATE q, q_dot",
-        "opKind": "io",
-        "shapeExpr": "q [N_dof], q_dot [N_dof], u_ctrl [D_u]",
-        "formula": "s_t = (q_t, v_t, boundary_geometry, external_ctrl)",
-        "summary": "Tracks exact rigid-body generalized coordinates, soft FEM strain, or incompressible fluid states.",
-        "subModules": ["Articulated Generalized Coords", "Contact / Boundary Geometry"],
-        "tensorPatterns": ["state_in"],
-        "previewKind": "embed"
+        "label": "Physical State (Coords, Velocity, Contacts, Fluid Grid) + Controls",
+        "badge": "SIM STATE + CTRL",
+        "opKind": "embed",
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, N_dof]",
+        "formula": "s_t = [q_pos, q_vel, field_vars], a_t = Controls",
+        "summary": "Represents exact physical rigid/soft-body degrees of freedom and external motor/actuator inputs inside a differentiable computation tape.",
+        "subModules": [
+          "Generalized Coords q",
+          "Velocities + Contacts",
+          "Control Inputs a_t"
+        ],
+        "tensorPatterns": [
+          "state_in"
+        ],
+        "previewKind": "causal"
       },
       {
         "id": "dsim_ana",
-        "label": "Analytic Symplectic / XPBD / Navier-Stokes Solver Step (Differentiable)",
-        "badge": "ANALYTIC STEP",
+        "label": "Analytic Symplectic / XPBD / Navier-Stokes Physics Solver Kernel",
+        "badge": "ANALYTIC SOLVER",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[B, N_dof]",
+        "formula": "s_{t+dt}^{phys} = SymplecticEuler_or_XPBD(s_t, a_t, theta_phys)",
+        "summary": "Executes exact differentiable classical mechanics (contacts, collisions, gravity, rigid inertia) with analytical adjoint derivatives.",
+        "subModules": [
+          "Symplectic Time Integrator",
+          "Diff LCP Contact Solve",
+          "Conservation Prior"
+        ],
+        "tensorPatterns": [
+          "analytic_step"
+        ],
+        "previewKind": "causal",
         "column": "left",
-        "opKind": "sampler",
-        "shapeExpr": "s_coarse_{t+1}",
-        "formula": "(q_{t+1}^ana, v_{t+1}^ana) = DifferentiablePhysicsStep(q_t, v_t, tau + tau_NN)",
-        "summary": "Executes hard-coded conservation laws, rigid collision impulses, and symplectic integration with automatic gradient tapes.",
-        "subModules": ["Analytic Momentum & Mass Solver", "Autodiff Contact/Collision Kernel"],
-        "tensorPatterns": ["analytic_step"],
-        "previewKind": "ffn",
-        "edgesFrom": ["dsim_st"]
+        "defaultRepeatCount": 3,
+        "edgesFrom": [
+          "dsim_st"
+        ]
       },
       {
         "id": "dsim_nn",
-        "label": "Neural Subgrid Friction / Unmodeled Residual Force Net",
-        "badge": "NN CORRECTOR",
+        "label": "Neural Subgrid Friction / Unmodeled Residual Force Corrector",
+        "badge": "RESIDUAL FORCE NN",
+        "opKind": "graph",
+        "componentKind": "graph_mp",
+        "shapeExpr": "[B, N_dof]",
+        "formula": "f_res = ResidualGNN_or_MLP(s_t, a_t)",
+        "summary": "Predicts complex aerodynamics, non-linear friction, or unmodeled fluid turbulence forces that rigid analytical equations miss.",
+        "subModules": [
+          "Subgrid Friction MLP",
+          "Deformable Residual",
+          "Data-Driven Correction"
+        ],
+        "tensorPatterns": [
+          "residual_net"
+        ],
+        "previewKind": "causal",
         "column": "right",
-        "opKind": "mlp",
-        "repeatCountKey": "num_layers",
-        "defaultRepeatCount": 4,
-        "shapeExpr": "Delta_force [N_dof]",
-        "formula": "Delta_s_t = ResidualNet_theta(q_t, v_t, s_coarse_{t+1})",
-        "summary": "Captures unmodeled subgrid turbulence, complex surface tire friction, and soft tissue deformation end-to-end.",
-        "subModules": ["Residual Force / Drag Network", "Subgrid Eddy Correction Conv/GNN"],
-        "tensorPatterns": ["corrector", "residual_net"],
-        "previewKind": "ffn",
-        "edgesFrom": ["dsim_st"]
+        "defaultRepeatCount": 2,
+        "edgesFrom": [
+          "dsim_st"
+        ]
       },
       {
         "id": "dsim_out",
-        "label": "End-to-End Trajectory Rollout & System ID / Policy Gradient",
-        "badge": "UNIFIED ROLLOUT",
-        "column": "center",
+        "label": "Hybrid Coupled Rollout & Analytical System-ID Gradient Head",
+        "badge": "HYBRID ROLLOUT",
         "opKind": "head",
-        "shapeExpr": "s_{t+1} + exact d(Loss)/d(policy_or_params)",
-        "formula": "s_{t+1} = s_{t+1}^ana + Delta_s_t  -> exact backprop through N solver steps",
-        "summary": "Propagates analytical physics + learned corrections stably across long horizons for policy optimization and inverse system ID.",
-        "subModules": ["Coupled State Update", "Analytic Policy Gradient Head"],
-        "tensorPatterns": ["head"],
-        "previewKind": "head",
-        "edgesFrom": ["dsim_ana", "dsim_nn"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, H_steps, N_dof]",
+        "formula": "s_{t+1} = s_{t+dt}^{phys} + dt * M^{-1} * f_res -> Backprop(theta, pi)",
+        "summary": "Flows exact end-to-end physics gradients backward through time to tune unknown mass/friction parameters or train fast optimal control policies.",
+        "subModules": [
+          "Hybrid Physics + NN Combine",
+          "Trajectory Loss Tape",
+          "Analytical Policy Grads"
+        ],
+        "tensorPatterns": [
+          "out_proj"
+        ],
+        "previewKind": "causal",
+        "edgesFrom": [
+          "dsim_ana",
+          "dsim_nn"
+        ]
       }
     ]
   },
@@ -513,51 +1125,121 @@
     "title": "Parameterized Variational Quantum Circuit Hybrid (VQC / QNN)",
     "priority": "P6",
     "status": "supported",
-    "modelTypes": ["vqc_quantum", "qnn_hybrid"],
-    "architectures": ["VariationalQuantumClassifier", "HybridQNNModel"],
-    "configKeys": ["num_qubits", "ansatz_layers"],
-    "tensorPatterns": ["theta_ansatz", "q_layer", "classical_pre"],
-    "repoKeywords": ["qnn", "vqc", "pennylane", "qiskit"],
+    "modelTypes": [
+      "vqc_quantum",
+      "qnn_hybrid"
+    ],
+    "architectures": [
+      "VariationalQuantumClassifier",
+      "HybridQNNModel"
+    ],
+    "configKeys": [
+      "num_qubits",
+      "ansatz_layers"
+    ],
+    "tensorPatterns": [
+      "theta_ansatz",
+      "q_layer",
+      "classical_pre"
+    ],
+    "repoKeywords": [
+      "qnn",
+      "vqc",
+      "pennylane",
+      "qiskit"
+    ],
     "stages": [
       {
         "id": "qnn_pre",
-        "label": "Classical Neural Feature Compressor -> Quantum Angle/Amplitude Map",
-        "badge": "ANGLE ENCODING",
+        "label": "Classical Neural Feature Compressor -> Quantum Rotation Angles",
+        "badge": "CLASSICAL -> ANGLES",
         "opKind": "embed",
-        "shapeExpr": "x_angles in [0, 2*pi]^{n_qubits}",
-        "formula": "|psi_in> = TensorProd_{i=1}^n RY(theta_i(ClassicalMLP(x))) |0>",
-        "summary": "Compresses classical inputs via small MLP into single-qubit Pauli rotation angles initializing the quantum Hilbert state.",
-        "subModules": ["Classical Compression Linear/CNN", "Angle/IQP Feature Map Rotations"],
-        "tensorPatterns": ["classical_pre", "feature_map"],
-        "previewKind": "embed"
+        "componentKind": "token_embed",
+        "shapeExpr": "[B, Q_qubits]",
+        "formula": "phi = pi * tanh(MLP(x_in)) in [-pi, pi]^{Q}",
+        "summary": "Reduces classical images, molecules, or time series down to Q compact Pauli rotation angles prepared for qubit state encoding.",
+        "subModules": [
+          "Classical Feature Net",
+          "Scaled Angle Map [-pi, pi]",
+          "Angle / Amplitude Encode"
+        ],
+        "tensorPatterns": [
+          "classical_pre",
+          "fc_in"
+        ],
+        "previewKind": "bidirectional"
       },
       {
         "id": "qnn_pqc",
-        "label": "Entangling Variational Ansatz Unitary U(theta_l) Stack",
-        "badge": "PQC ANSATZ",
-        "opKind": "spectral",
-        "repeatCountKey": "ansatz_layers",
-        "defaultRepeatCount": 6,
-        "shapeExpr": "Hilbert Space C^{2^{n_qubits}}",
-        "formula": "U(theta) = Prod_{l=1}^L (CNOT_entangler * Rot_XYZ(theta_l))",
-        "summary": "Applies trainable single-qubit SU(2) rotation gates interleaved with multi-qubit CNOT/CZ entangling rings inside exponentially large quantum state space.",
-        "subModules": ["Parameterized RX/RY/RZ Rotation Gates", "Circular CNOT/CRZ Entangling Cascade"],
-        "tensorPatterns": ["theta_ansatz", "q_layer"],
+        "label": "Parameterized Entangling Variational Quantum Ansatz U(theta)",
+        "badge": "VARIATIONAL ANSATZ",
+        "opKind": "field",
+        "componentKind": "scientific_field",
+        "shapeExpr": "[2^Q] Complex Hilb",
+        "formula": "|psi(theta)> = prod_l [CNOT_ring * R_Y(theta_{l,2}) * R_Z(theta_{l,1})] U_enc(phi)|0>^Q",
+        "summary": "Evolves quantum superposition states across Q qubits via alternating learnable single-qubit SU(2) rotations and entangling CNOT/CZ ladder gates.",
+        "subModules": [
+          "Data Re-Uploading R_X/R_Z",
+          "Entangling CNOT/CZ Ladder",
+          "Unitary U(theta) Layers"
+        ],
+        "tensorPatterns": [
+          "qnode",
+          "ansatz",
+          "qlayer"
+        ],
         "previewKind": "bidirectional",
-        "edgesFrom": ["qnn_pre"]
+        "repeatCountKey": "n_layers",
+        "defaultRepeatCount": 6,
+        "edgesFrom": [
+          "qnn_pre"
+        ]
+      },
+      {
+        "id": "qnn_meas",
+        "label": "Observable Pauli Expectation Readout & Parameter-Shift Grads",
+        "badge": "PAULI EXPECTATION",
+        "opKind": "attention",
+        "componentKind": "attention_block",
+        "shapeExpr": "[B, Q_qubits]",
+        "formula": "z_k = <psi(theta) | Z_k | psi(theta)>; dL/dtheta via f(theta +/- pi/2)",
+        "summary": "Measures expectation values across local Pauli-Z/X/Y observables and computes exact quantum gradients on simulators or real QPUs via Parameter-Shift.",
+        "subModules": [
+          "Pauli-<Z_k> Measurement",
+          "Shot Noise Estimation",
+          "Parameter-Shift Rule"
+        ],
+        "tensorPatterns": [
+          "observables"
+        ],
+        "previewKind": "bidirectional",
+        "defaultRepeatCount": 1,
+        "edgesFrom": [
+          "qnn_pqc"
+        ]
       },
       {
         "id": "qnn_obs",
-        "label": "Pauli-Z Expectation Measurement & Parameter-Shift Gradient Head",
-        "badge": "<Z> EXPECTATION",
+        "label": "Classical Post-Processing Classifier / Ground-State Energy Head",
+        "badge": "CLASSICAL POST HEAD",
         "opKind": "head",
-        "shapeExpr": "<Z_k> in [-1, +1]^{n_qubits} -> Class",
-        "formula": "y = W_post * [<psi| Z_i |psi>];  dL/dtheta via Parameter-Shift 0.5*(f(theta+pi/2)-f(theta-pi/2))",
-        "summary": "Measures Pauli observable expectation values driving downstream classical classification or quantum chemistry VQE energies.",
-        "subModules": ["Multi-Qubit Pauli-<Z> Measurement", "Classical Post-Processing Linear Layer"],
-        "tensorPatterns": ["classical_post", "head"],
-        "previewKind": "head",
-        "edgesFrom": ["qnn_pqc"]
+        "componentKind": "task_head",
+        "shapeExpr": "[B, K_out]",
+        "formula": "y_hat = ClassicalPostMLP(z_1..z_Q) [or E = sum_j c_j <H_j>]",
+        "summary": "Combines quantum measurement statistics linearly or through a tiny classical head for VQE ground-state chemistry or QML classification.",
+        "subModules": [
+          "Hamiltonian Energy Sum",
+          "Classical Post Linear",
+          "Hybrid Output Pred"
+        ],
+        "tensorPatterns": [
+          "classical_post",
+          "classifier"
+        ],
+        "previewKind": "bidirectional",
+        "edgesFrom": [
+          "qnn_meas"
+        ]
       }
     ]
   }

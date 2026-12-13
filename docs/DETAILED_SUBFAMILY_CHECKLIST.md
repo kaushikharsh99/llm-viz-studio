@@ -1,4 +1,4 @@
-# Detailed Animation, Card & Explanation Subfamily Checklist (`138 / 268`)
+# Detailed Animation, Card & Explanation Subfamily Checklist (`176 / 268`)
 
 >Companion quality checklist alongside [ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](./ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md). While the taxonomy roadmap tracks basic 18-family routing and initial stage registration (`268 / 268`), **this checklist tracks LLM-grade depth, animations, and explanations for every single subfamily starting from `0 / 268`**.
 
@@ -22,11 +22,11 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `audio` | Audio, Speech & Music | 25 | 25 | Complete (25/25) |
 | `multimodal` | Multimodal & Vision-Language Systems | 23 | 23 | Complete (23/23) |
 | `spatial_3d` | Spatial 3D, Geometry & Reconstruction | 15 | 0 | Pending |
-| `time_series` | Time Series & Temporal Forecasting | 15 | 1 | In Progress (1/15) |
-| `graph` | Graph & Geometric Relational Learning | 14 | 0 | Pending |
+| `time_series` | Time Series & Temporal Forecasting | 15 | 15 | Complete (15/15) |
+| `graph` | Graph & Geometric Relational Learning | 14 | 14 | Complete (14/14) |
 | `tabular` | Tabular & Structured Data | 8 | 0 | Pending |
 | `recommendation` | Recommendation, Retrieval & Ranking | 9 | 0 | Pending |
-| `science_physics` | Scientific ML & Physics Operators | 10 | 0 | Pending |
+| `science_physics` | Scientific ML & Physics Operators | 10 | 10 | Complete (10/10) |
 | `bio_omics` | Biology, Proteins, Genomics & Omics | 12 | 0 | Pending |
 | `robotics_control` | Robotics, Control & Embodied Policies | 13 | 0 | Pending |
 | `world_models` | World Models & Latent Environment Simulators | 7 | 0 | Pending |
@@ -34,7 +34,7 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `medical` | Medical Imaging & Clinical Systems | 8 | 0 | Pending |
 | `biosignal` | Physiological Biosignals (ECG / EEG / EMG) | 6 | 0 | Pending |
 | `classical_ml` | Classical & Non-Neural Statistical ML | 8 | 0 | Pending |
-| **TOTAL** | **All 18 Domain Families** | **268** | **138** | **`138 / 268` (`51.5%`)** |
+| **TOTAL** | **All 18 Domain Families** | **268** | **176** | **`176 / 268` (`65.7%`)** |
 
 ---
 
@@ -220,44 +220,44 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[ ]` | `P5` | `spatial_3d.dynamic_4d_scene` | 4D Dynamic Scene HexPlane & Deformed Gaussians (D-NeRF / 4D-GS) | 3 stages -> Upgrade to reusable animated primitives | Pending |
 | `[ ]` | `P5` | `spatial_3d.neural_rendering` | Differentiable Inverse & Neural Shader Pipeline (Nvdiffrast / Neural Shading) | 3 stages -> Upgrade to reusable animated primitives | Pending |
 
-## `time_series` — Time Series & Temporal Forecasting (`1 / 15`)
+## `time_series` — Time Series & Temporal Forecasting (`15 / 15`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
 | `[x]` | `P1` | `time_series.encoder_forecaster` | Time-Series Patch Encoder Forecaster (Chronos-2 / Moirai) | Native Patch Encoder + Forecast Distribution | Batch 1 verified (20 steps, Patch/MoE/Norm) |
-| `[ ]` | `P4` | `time_series.seq2seq_forecaster` | Foundation Patched Seq2Seq / Decoder Forecaster (TimesFM / Lag-Llama / TTM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.patch_transformer_forecaster` | Channel-Independent Patch Transformer (PatchTST) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.vanilla_probabilistic` | Lagged Probabilistic Time-Series Transformer (HF TimeSeriesTransformer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.informer_probsparse` | ProbSparse Top-u Distilling Transformer (Informer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.autoformer_decomp` | Series Decomposition & FFT Auto-Correlation (Autoformer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.mlp_mixer_forecaster` | All-MLP & Linear Decomposition Forecaster (PatchTSMixer / N-BEATS / DLinear) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.inverted_transformer` | Variate-Token Inverted Transformer (iTransformer) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.temporal_cnn` | Dilated Causal Temporal ConvNet (TCN / WaveNet Forecaster / TimesNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.recurrent_forecaster` | Autoregressive Probabilistic RNN (DeepAR / LSTM Forecaster) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.state_space_forecaster` | Structured & Selective SSM Forecaster (S4 / SpaceTime / Time-Mamba) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.imputation_reconstruction` | Masked Self-Attention & Diffusion Imputer (SAITS / CSDI) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.anomaly_detection` | Association-Discrepancy & Reconstruction Anomaly Net (AnomalyTransformer / TranAD) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.event_point_process` | Irregular-Time Neural Hawkes Point Process (THP / Neural Hawkes) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `time_series.spatiotemporal_graph` | Spatio-Temporal Graph Forecaster (STGCN / GraphWaveNet / DCRNN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P4` | `time_series.seq2seq_forecaster` | Foundation Patched Seq2Seq / Decoder Forecaster (TimesFM / Lag-Llama / TTM) | token_embed + attention_block + cross_attention + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.patch_transformer_forecaster` | Channel-Independent Patch Transformer (PatchTST) | token_embed + conv_pyramid + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.vanilla_probabilistic` | Lagged Probabilistic Time-Series Transformer (HF TimeSeriesTransformer) | token_embed + attention_block + cross_attention + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.informer_probsparse` | ProbSparse Top-u Distilling Transformer (Informer) | conv_pyramid + attention_block + cross_attention + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.autoformer_decomp` | Series Decomposition & FFT Auto-Correlation (Autoformer) | conv_pyramid + attention_block + cross_attention + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.mlp_mixer_forecaster` | All-MLP & Linear Decomposition Forecaster (PatchTSMixer / N-BEATS / DLinear) | token_embed + conv_pyramid + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.inverted_transformer` | Variate-Token Inverted Transformer (iTransformer) | token_embed + attention_block + conv_pyramid + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.temporal_cnn` | Dilated Causal Temporal ConvNet (TCN / WaveNet Forecaster / TimesNet) | token_embed + conv_pyramid + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.recurrent_forecaster` | Autoregressive Probabilistic RNN (DeepAR / LSTM Forecaster) | token_embed + linear_rnn + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.state_space_forecaster` | Structured & Selective SSM Forecaster (S4 / SpaceTime / Time-Mamba) | token_embed + ssm_scan + conv_pyramid + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.imputation_reconstruction` | Masked Self-Attention & Diffusion Imputer (SAITS / CSDI) | token_embed + timestep_schedule + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.anomaly_detection` | Association-Discrepancy & Reconstruction Anomaly Net (AnomalyTransformer / TranAD) | token_embed + attention_block + scientific_field + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.event_point_process` | Irregular-Time Neural Hawkes Point Process (THP / Neural Hawkes) | token_embed + attention_block + ssm_scan + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `time_series.spatiotemporal_graph` | Spatio-Temporal Graph Forecaster (STGCN / GraphWaveNet / DCRNN) | token_embed + conv_pyramid + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
 
-## `graph` — Graph & Geometric Relational Learning (`0 / 14`)
+## `graph` — Graph & Geometric Relational Learning (`14 / 14`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P4` | `graph.message_passing_gnn` | Generic Message Passing Neural Network (MPNN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.graph_convolution` | Spectral & Normalized Graph Convolution (GCN / ChebNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.graph_attention` | Edge-Masked Graph Attention Network (GAT / GATv2) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.inductive_neighborhood` | Inductive Neighborhood Sampler & Aggregator (GraphSAGE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.graph_isomorphism` | WL-Expressive Sum-MLP GNN (GIN / GINE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.graph_transformer` | Structural Graph Transformer (Graphormer / GraphGPS / TokenGT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.heterogeneous_gnn` | Heterogeneous Meta-Path & Relational GNN (HGT / HAN / R-GCN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.temporal_dynamic_gnn` | Continuous-Time Dynamic Graph Memory (TGN / TGAT / DyRep) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.geometric_equivariant_gnn` | SE(3)/E(3)-Equivariant Geometric GNN (EGNN / TFN / MACE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.knowledge_graph_embedding` | Relational Knowledge Graph Scoring (TransE / RotatE / ComplEx) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.graph_autoencoder` | Variational & Link-Reconstruction Graph AE (GAE / VGAE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.graph_generation` | Discrete Graph Diffusion & AR Generation (DiGress / GraphRNN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.hierarchical_graph_pooling` | Differentiable Hierarchical Graph Coarsening (DiffPool / TopKPool) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `graph.hypergraph_network` | High-Order Hypergraph Incidence Network (HGNN / HyperGCN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P4` | `graph.message_passing_gnn` | Generic Message Passing Neural Network (MPNN) | token_embed + graph_mp + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.graph_convolution` | Spectral & Normalized Graph Convolution (GCN / ChebNet) | token_embed + graph_mp + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.graph_attention` | Edge-Masked Graph Attention Network (GAT / GATv2) | token_embed + graph_mp + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.inductive_neighborhood` | Inductive Neighborhood Sampler & Aggregator (GraphSAGE) | token_embed + graph_mp + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.graph_isomorphism` | WL-Expressive Sum-MLP GNN (GIN / GINE) | token_embed + graph_mp + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.graph_transformer` | Structural Graph Transformer (Graphormer / GraphGPS / TokenGT) | token_embed + graph_mp + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.heterogeneous_gnn` | Heterogeneous Meta-Path & Relational GNN (HGT / HAN / R-GCN) | token_embed + graph_mp + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.temporal_dynamic_gnn` | Continuous-Time Dynamic Graph Memory (TGN / TGAT / DyRep) | token_embed + linear_rnn + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.geometric_equivariant_gnn` | SE(3)/E(3)-Equivariant Geometric GNN (EGNN / TFN / MACE) | token_embed + graph_mp + scientific_field + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.knowledge_graph_embedding` | Relational Knowledge Graph Scoring (TransE / RotatE / ComplEx) | token_embed + token_embed + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.graph_autoencoder` | Variational & Link-Reconstruction Graph AE (GAE / VGAE) | token_embed + graph_mp + vae_encoder + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.graph_generation` | Discrete Graph Diffusion & AR Generation (DiGress / GraphRNN) | token_embed + timestep_schedule + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.hierarchical_graph_pooling` | Differentiable Hierarchical Graph Coarsening (DiffPool / TopKPool) | graph_mp + attention_block + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `graph.hypergraph_network` | High-Order Hypergraph Incidence Network (HGNN / HyperGCN) | token_embed + graph_mp + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
 
 ## `tabular` — Tabular & Structured Data (`0 / 8`)
 
@@ -286,20 +286,20 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[ ]` | `P4` | `recommendation.graph_recommender` | Light Bipartite Collaborative Filtering GNN (LightGCN / PinSage / NGCF) | 3 stages -> Upgrade to reusable animated primitives | Pending |
 | `[ ]` | `P4` | `recommendation.generative_recommendation` | RQ-VAE Semantic ID + Generative Recommender (TIGER) | 3 stages -> Upgrade to reusable animated primitives | Pending |
 
-## `science_physics` — Scientific ML & Physics Operators (`0 / 10`)
+## `science_physics` — Scientific ML & Physics Operators (`10 / 10`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P5` | `science_physics.weather_climate_model` | Icosahedral Mesh Weather & Climate Model (GraphCast / WeatherNext2 / Pangu / Aurora) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `science_physics.fourier_neural_operator` | Fourier Neural Operator (FNO / SFNO / Factorized FNO) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `science_physics.deep_operator_network` | Dual Branch-Trunk Operator Learner (DeepONet / POD-DeepONet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `science_physics.graph_neural_operator` | Irregular Mesh Graph Integral Operator (MeshGraphNets / GNO / Geo-FNO) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `science_physics.physics_informed_network` | Autodiff PDE Residual Coordinate Network (PINN / XPINN / FBPINN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `science_physics.physics_informed_operator` | Hybrid Data + Exact PDE Residual Neural Operator (PINO) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `science_physics.neural_differential_equation` | Continuous-Time Neural ODE / CDE / SDE Integrator | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `science_physics.learned_dynamics_surrogate` | Amortized Autoregressive Physics Rollout Surrogate (UNet / GNN / ViT Surrogate) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `science_physics.differentiable_simulator` | Hybrid Analytic Physics Engine + Neural Corrector (DiffTaichi / Warp / Brax) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `science_physics.quantum_classical_hybrid` | Parameterized Variational Quantum Circuit Hybrid (VQC / QNN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P5` | `science_physics.weather_climate_model` | Icosahedral Mesh Weather & Climate Model (GraphCast / WeatherNext2 / Pangu / Aurora) | graph_mp + scientific_field + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `science_physics.fourier_neural_operator` | Fourier Neural Operator (FNO / SFNO / Factorized FNO) | token_embed + scientific_field + conv_pyramid + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `science_physics.deep_operator_network` | Dual Branch-Trunk Operator Learner (DeepONet / POD-DeepONet) | conv_pyramid + scientific_field + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `science_physics.graph_neural_operator` | Irregular Mesh Graph Integral Operator (MeshGraphNets / GNO / Geo-FNO) | token_embed + graph_mp + scientific_field + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `science_physics.physics_informed_network` | Autodiff PDE Residual Coordinate Network (PINN / XPINN / FBPINN) | token_embed + scientific_field + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `science_physics.physics_informed_operator` | Hybrid Data + Exact PDE Residual Neural Operator (PINO) | token_embed + scientific_field + conv_pyramid + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `science_physics.neural_differential_equation` | Continuous-Time Neural ODE / CDE / SDE Integrator | token_embed + scientific_field + dit_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `science_physics.learned_dynamics_surrogate` | Amortized Autoregressive Physics Rollout Surrogate (UNet / GNN / ViT Surrogate) | token_embed + unet_down + unet_up + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `science_physics.differentiable_simulator` | Hybrid Analytic Physics Engine + Neural Corrector (DiffTaichi / Warp / Brax) | token_embed + scientific_field + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `science_physics.quantum_classical_hybrid` | Parameterized Variational Quantum Circuit Hybrid (VQC / QNN) | token_embed + scientific_field + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
 
 ## `bio_omics` — Biology, Proteins, Genomics & Omics (`0 / 12`)
 
