@@ -104,6 +104,39 @@ function fitFontSize(text: string, maxWidth: number, idealSize: number, bold = f
   return Math.min(idealSize, maxWidth / w)
 }
 
+function wrapLinesToWidth(
+  text: string,
+  maxWidth: number,
+  fontSize: number,
+  maxLines = 2,
+  bold = false
+): string[] {
+  const words = text.trim().split(/\s+/)
+  if (words.length <= 1) return [text.trim()]
+  const lines: string[] = []
+  let cur = ''
+  for (const w of words) {
+    const candidate = cur ? `${cur} ${w}` : w
+    if (!cur || textWidth(candidate, fontSize, bold) <= maxWidth) {
+      cur = candidate
+    } else {
+      lines.push(cur)
+      cur = w
+      if (lines.length === maxLines - 1) {
+        continue
+      }
+    }
+  }
+  if (cur) {
+    if (lines.length < maxLines) {
+      lines.push(cur)
+    } else {
+      lines[lines.length - 1] = `${lines[lines.length - 1]} ${cur}`
+    }
+  }
+  return lines.length ? lines : [text.trim()]
+}
+
 export interface RenderOptions {
   interactive?: boolean
   camera?: DiagramCamera
@@ -311,11 +344,32 @@ export function renderSemanticDiagram(
         }
         g.raw(`<circle cx="${inset.x}" cy="${insetMidY}" r="3.5" fill="${accent}" />`)
       } else {
-        g.raw(
-          `<polygon points="${inset.sourceX},${inset.sourceTopY} ${inset.x},${inset.y} ${inset.x},${inset.y + inset.height} ${inset.sourceX},${inset.sourceBottomY}" fill="rgba(15,23,42,0.022)" stroke="none" />`
+        const srcNode = layout.rootNodes.find(n => n.id === inset.sourceNodeId)
+        const blocker = layout.rootNodes.find(
+          other =>
+            other.id !== inset.sourceNodeId &&
+            other.leftX >= inset.sourceX - 4 &&
+            other.rightX <= inset.x + 4 &&
+            other.topY < inset.sourceBottomY &&
+            other.bottomY > inset.sourceTopY
         )
-        g.leader(inset.sourceX, inset.sourceTopY, inset.x, inset.y)
-        g.leader(inset.sourceX, inset.sourceBottomY, inset.x, inset.y + inset.height)
+        if (srcNode && blocker) {
+          const corridorY = Math.min(srcNode.topY, blocker.topY) - 18
+          const laneX = inset.x - 18
+          const cr = 10
+          const signY = insetMidY < corridorY ? -1 : 1
+          g.raw(
+            `<path d="M ${srcNode.cx} ${srcNode.topY} L ${srcNode.cx} ${corridorY + cr} Q ${srcNode.cx} ${corridorY} ${srcNode.cx + cr} ${corridorY} L ${laneX - cr} ${corridorY} Q ${laneX} ${corridorY} ${laneX} ${corridorY + signY * cr} L ${laneX} ${insetMidY - signY * cr} Q ${laneX} ${insetMidY} ${laneX + cr} ${insetMidY} L ${inset.x} ${insetMidY}" class="leader" fill="none" stroke-dasharray="6 5" />`
+          )
+          g.raw(`<circle cx="${srcNode.cx}" cy="${srcNode.topY}" r="3.5" fill="#64748b" />`)
+          g.raw(`<circle cx="${inset.x}" cy="${insetMidY}" r="3.5" fill="${accent}" />`)
+        } else {
+          g.raw(
+            `<polygon points="${inset.sourceX},${inset.sourceTopY} ${inset.x},${inset.y} ${inset.x},${inset.y + inset.height} ${inset.sourceX},${inset.sourceBottomY}" fill="rgba(15,23,42,0.022)" stroke="none" />`
+          )
+          g.leader(inset.sourceX, inset.sourceTopY, inset.x, inset.y)
+          g.leader(inset.sourceX, inset.sourceBottomY, inset.x, inset.y + inset.height)
+        }
       }
 
       g.rect(inset.x, inset.y, inset.width, inset.height, 22, 'inset-accent')
@@ -638,43 +692,83 @@ function renderNode(
 
   const isDarkComposable = pillCls === 'attnbox' || pillCls === 'crossattnbox' || pillCls === 'visionbox'
   g.rect(n.x, n.y, n.width, n.height, 14, pillCls)
-  const ideal = n.height < 42 ? 15 : 18
+  const ideal = n.height < 48 ? 14.5 : 16.5
+  const boldTitle = Boolean(isDarkComposable || n.kind === 'mm_fusion')
   const pillSub = n.sublabel || n.shape_str
-  const showSub = Boolean(pillSub) && n.height >= 44 && !n.isExpanded && n.kind !== 'tokenized_text' && n.kind !== 'image_input'
+  const showSub = Boolean(pillSub) && n.height >= 58 && n.kind !== 'tokenized_text' && n.kind !== 'image_input'
   const labelTextCls = isDarkComposable ? 'white' : ''
   const subTextCls = isDarkComposable ? 'accent-dark mono' : 'mono'
   const plusCls = isDarkComposable ? 'white' : 'accent'
   const plusSignCls = isDarkComposable ? 'white' : 'black'
+  const weightAttr = boldTitle ? 600 : 600
+
+  const renderWrappedTitle = (
+    textCenterX: number,
+    availW: number,
+    topY: number,
+    bottomY: number,
+    baseFontSize: number
+  ) => {
+    const singleSize = fitFontSize(n.label, availW, baseFontSize, boldTitle)
+    if (singleSize >= 12.5 || bottomY - topY < 34) {
+      const midY = (topY + bottomY) / 2
+      g.text(textCenterX, midY + singleSize * 0.35, n.label, singleSize, labelTextCls, 'middle', weightAttr)
+      return
+    }
+    const lineSize = Math.max(11.5, Math.min(14.5, baseFontSize - 1.5))
+    const lines = wrapLinesToWidth(n.label, availW, lineSize, 2, boldTitle)
+    const fittedLineSize = Math.min(
+      lineSize,
+      ...lines.map(l => fitFontSize(l, availW, lineSize, boldTitle))
+    )
+    const lh = fittedLineSize * 1.24
+    const startY = (topY + bottomY) / 2 - ((lines.length - 1) * lh) / 2 + fittedLineSize * 0.34
+    lines.forEach((line, idx) => {
+      g.text(textCenterX, startY + idx * lh, line, fittedLineSize, labelTextCls, 'middle', weightAttr)
+    })
+  }
+
   if (n.isExpanded) {
     const tagW = 68
-    const tagX = n.rightX - tagW - 8
-    const textLeft = n.leftX + 12
-    const textRight = tagX - (isInteractive ? 20 : 8)
-    const availW = Math.max(40, textRight - textLeft)
-    const labelSize = fitFontSize(n.label, availW, ideal, Boolean(isDarkComposable))
-    g.text((textLeft + textRight) / 2, n.y + n.height / 2 + labelSize * 0.34, n.label, labelSize, labelTextCls, 'middle', isDarkComposable || n.kind === 'mm_fusion' ? 600 : undefined)
-    g.rect(tagX, n.y + (n.height - 18) / 2, tagW, 18, 5, 'pill')
-    g.text(tagX + tagW / 2, n.y + n.height / 2 + 3, 'DETAIL ▶', 9, 'accent', 'middle', 700)
+    const tagX = n.rightX - tagW - 10
+    const minusX = tagX - 13
+    const textLeft = n.leftX + 16
+    const textRight = (isInteractive ? minusX - 14 : tagX - 12)
+    const availW = Math.max(80, textRight - textLeft)
+    const textCx = (textLeft + textRight) / 2
+    const titleBot = showSub && pillSub ? n.y + n.height * 0.64 : n.y + n.height - 8
+    renderWrappedTitle(textCx, availW, n.y + 8, titleBot, ideal)
+
+    if (showSub && pillSub) {
+      const subAvailW = Math.max(80, availW)
+      const subSize = Math.max(9.5, Math.min(11, fitFontSize(pillSub, subAvailW, 11, false)))
+      g.text(textCx, n.y + n.height * 0.82, pillSub, subSize, subTextCls, 'middle', 500)
+    }
+
+    g.rect(tagX, n.y + (n.height - 20) / 2, tagW, 20, 5, 'pill')
+    g.text(tagX + tagW / 2, n.y + n.height / 2 + 3.5, 'DETAIL ▶', 9, 'accent', 'middle', 700)
     if (isInteractive) {
-      g.text(tagX - 10, n.y + n.height / 2 + 5, '−', 16, plusSignCls, 'middle', 700)
+      g.text(minusX, n.y + n.height / 2 + 5, '−', 16, plusSignCls, 'middle', 700)
     }
   } else if (showSub && pillSub) {
-    const padX = n.is_expandable && isInteractive ? 34 : 22
-    const availW = Math.max(60, n.width - padX)
-    const labelSize = fitFontSize(n.label, availW, n.height < 48 ? 14.5 : 16, Boolean(isDarkComposable))
-    g.text(n.cx, n.y + n.height * 0.42, n.label, labelSize, labelTextCls, 'middle', isDarkComposable || n.kind === 'mm_fusion' ? 600 : undefined)
-    const subSize = fitFontSize(pillSub, availW, 10.5, false)
-    if (subSize >= 7.5) {
-      g.text(n.cx, n.y + n.height * 0.77, pillSub, Math.min(10.5, subSize), subTextCls, 'middle', 500)
-    }
+    const textLeft = n.leftX + 16
+    const textRight = n.is_expandable && isInteractive ? n.rightX - 34 : n.rightX - 16
+    const availW = Math.max(80, textRight - textLeft)
+    const textCx = (textLeft + textRight) / 2
+    renderWrappedTitle(textCx, availW, n.y + 8, n.y + n.height * 0.64, n.height < 58 ? 14 : 16)
+    const subSize = Math.max(9.5, Math.min(11, fitFontSize(pillSub, availW, 11, false)))
+    g.text(textCx, n.y + n.height * 0.82, pillSub, subSize, subTextCls, 'middle', 500)
     if (n.is_expandable && isInteractive) {
-      g.text(n.rightX - 16, n.y + 18, '+', 14, plusCls, 'middle', 700)
+      g.text(n.rightX - 16, n.y + 20, '+', 15, plusCls, 'middle', 700)
     }
   } else {
-    const labelSize = fitFontSize(n.label, n.width - 34, ideal, Boolean(isDarkComposable))
-    g.text(n.cx, n.y + n.height / 2 + labelSize * 0.34, n.label, labelSize, labelTextCls, 'middle', isDarkComposable || n.kind === 'mm_fusion' ? 600 : undefined)
+    const textLeft = n.leftX + 16
+    const textRight = n.is_expandable && isInteractive ? n.rightX - 34 : n.rightX - 16
+    const availW = Math.max(80, textRight - textLeft)
+    const textCx = (textLeft + textRight) / 2
+    renderWrappedTitle(textCx, availW, n.y + 6, n.y + n.height - 6, ideal)
     if (n.is_expandable && isInteractive) {
-      g.text(n.rightX - 16, n.y + 18, '+', 14, plusCls, 'middle', 700)
+      g.text(n.rightX - 16, n.y + 20, '+', 15, plusCls, 'middle', 700)
     }
   }
 }
@@ -732,12 +826,12 @@ function renderChildPill(
   if (hasSub) {
     const labelFontSize = ch.width < 220 ? 11.5 : 13.5
     const subFontSize = ch.width < 220 ? 10 : 11
-    const labelY = ch.y + 18
-    const subY = ch.y + 34
+    const labelY = ch.y + (ch.height >= 50 ? 20 : 18)
+    const subY = ch.y + (ch.height >= 50 ? 38 : 34)
 
     const summary = ch.shape_str || ch.sublabel || ''
     const combined = ch.shape_str && ch.sublabel ? `${ch.shape_str} · ${ch.sublabel}` : summary
-    const availSubW = Math.max(40, textRight - textLeft - 8)
+    const availSubW = Math.max(60, textRight - textLeft - 8)
     const fitCombined = textWidth(combined, subFontSize, false) <= availSubW
     const baseSub = fitCombined
       ? combined
@@ -746,14 +840,14 @@ function renderChildPill(
         : `${summary.slice(0, Math.max(8, Math.floor(availSubW / (subFontSize * 0.54))) - 1)}…`
     const visibleSub = baseSub
     const maxSubSize = availSubW / Math.max(0.1, textWidth(visibleSub, 1, false))
-    const finalSubSize = Math.max(8.5, Math.min(subFontSize, maxSubSize))
+    const finalSubSize = Math.max(9.5, Math.min(subFontSize, maxSubSize))
     g.raw(`<title>${escapeHtml(`${ch.label} — ${combined}`)}</title>`)
 
     if (ch.width < 220) {
-      g.text(textLeft, labelY, displayLabel, Math.min(labelFontSize, maxLabelSize), '', 'start', 600)
+      g.text(textLeft, labelY, displayLabel, Math.max(10.5, Math.min(labelFontSize, maxLabelSize)), '', 'start', 600)
       g.text(textLeft, subY, visibleSub, finalSubSize, 'mono', 'start', 400)
     } else {
-      g.text(textCenterX, labelY, displayLabel, Math.min(labelFontSize, maxLabelSize), '', 'middle', 600)
+      g.text(textCenterX, labelY, displayLabel, Math.max(10.5, Math.min(labelFontSize, maxLabelSize)), '', 'middle', 600)
       g.text(textCenterX, subY, visibleSub, finalSubSize, 'mono', 'middle', 400)
     }
   } else {

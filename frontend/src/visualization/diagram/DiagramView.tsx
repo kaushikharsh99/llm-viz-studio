@@ -1566,6 +1566,16 @@ export default function DiagramView({ model }: { model: string }) {
 
         {/* Right: Viewport Controls, Compare, Share & Export Menu */}
         <div className="toolbar-right-group">
+          {spec && !(spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) && (
+            <button
+              type="button"
+              className="toolbar-btn btn-report-error"
+              onClick={() => setShowCustomRequestModal(true)}
+              title="Report an error or incorrectness in this custom model"
+            >
+              Report Error
+            </button>
+          )}
           <button
             ref={shortcutButtonRef}
             type="button"
@@ -2445,6 +2455,14 @@ export default function DiagramView({ model }: { model: string }) {
         onClose={() => setShowCustomRequestModal(false)}
         modelId={model}
         spec={spec}
+        mode={spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) ? 'request' : 'report'}
+        initialScope={
+          spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph))
+            ? 'Custom Watch Live Explanation'
+            : spatial
+              ? 'Incorrect 3D View'
+              : 'Incorrect 2D Diagram'
+        }
       />
     </div>
   )

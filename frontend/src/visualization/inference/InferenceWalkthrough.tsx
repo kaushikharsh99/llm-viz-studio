@@ -443,6 +443,16 @@ export default function InferenceWalkthrough({
             </p>
           </div>
           <div className="inference-header-actions">
+            {spec && !(spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) && (
+              <button
+                type="button"
+                className="btn-report-error"
+                onClick={() => setShowRequestModal(true)}
+                title="Report an error or incorrectness in this custom live explanation"
+              >
+                Report Error / Incorrectness
+              </button>
+            )}
             <div className="inference-tabs" role="tablist" aria-label="Tour view">
               <button
                 type="button"
@@ -645,7 +655,12 @@ export default function InferenceWalkthrough({
         onClose={() => setShowRequestModal(false)}
         modelId={spec?.name ?? 'Unknown model'}
         spec={spec}
-        initialScope="Custom Watch Live Explanation"
+        mode={spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) ? 'request' : 'report'}
+        initialScope={
+          spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph))
+            ? 'Custom Watch Live Explanation'
+            : 'Incorrect Watch Live Explanation'
+        }
       />
     </dialog>
   )

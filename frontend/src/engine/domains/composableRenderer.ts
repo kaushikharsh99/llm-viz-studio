@@ -74,10 +74,35 @@ function mapOpKindToSemanticKind(opKind: ConcreteTopologyNode['opKind']): Semant
   }
 }
 
+const SHORT_OP_BADGE: Record<string, string> = {
+  CROSS_ATTENTION: 'X-ATTN',
+  ATTENTION: 'ATTN',
+  TIMESTEP_SCHEDULE: 'TIME',
+  RENDERER: 'RENDER',
+  SAMPLER: 'SAMPLE',
+  PROJECTOR: 'PROJ',
+  CONDITION: 'COND',
+  SPATIAL: '3D',
+  FIELD: 'FIELD',
+  GRAPH: 'GRAPH',
+  EMBEDDING: 'EMBED',
+  LINEAR_RNN: 'RNN',
+  SSM_SCAN: 'SSM',
+  VOCODER: 'AUDIO',
+  POLICY: 'ACTION',
+  DYNAMICS: 'WORLD',
+}
+
+function compactOpBadge(opKind: string): string {
+  const up = opKind.toUpperCase()
+  return SHORT_OP_BADGE[up] || (up.length > 8 ? up.slice(0, 7) : up)
+}
+
 function buildModuleChildNodes(
   node: ConcreteTopologyNode,
   matchedTensors: TensorInfo[]
 ): SemanticNode[] {
+  const badge = compactOpBadge(node.opKind)
   const children: SemanticNode[] = node.subModules.map((subName, idx) => {
     const matched = matchedTensors[idx]
     const subId = `${node.id}__mod_${idx}`
@@ -87,7 +112,7 @@ function buildModuleChildNodes(
       kind: 'structural_module',
       label: subName,
       sublabel: matched?.shape ? `[${matched.shape.join(' x ')}]` : idx === 0 ? node.shapeStr : undefined,
-      badge: node.opKind.toUpperCase(),
+      badge,
       shape_str: matched?.shape ? `[${matched.shape.join(' x ')}]` : node.shapeStr,
       dtype: matched?.dtype ?? null,
       params: matched?.numel ?? null,
@@ -328,8 +353,12 @@ function wrapLines(text: string, maxChars = 28): string[] {
   return lines.length ? lines : [text.slice(0, maxChars).replace(/[,:;\s]+$/, '')]
 }
 
-function compactContainerTitle(title: string, maxChars = 22): string {
-  const stripped = title.replace(/\s*\([^)]*\)/g, '').trim()
+function compactContainerTitle(title: string, maxChars = 26): string {
+  const stripped = title
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/\bSelective State-Space Scan Block\b/i, 'Selective SSM Block')
+    .replace(/\bDual-Stream & Single-Stream\b/i, 'Dual/Single-Stream')
+    .trim()
   if (stripped.length <= maxChars) return stripped
   const words = stripped.split(/\s+/)
   let acc = ''
@@ -368,7 +397,7 @@ function layoutComposableInsetContent(
   const fullW = insetW - innerPadX * 2
   const halfW = (fullW - 22) / 2
   const thirdW = (fullW - 36) / 3
-  const childH = 44
+  const childH = 54
 
   // Place top-to-bottom vertically (matching native inset direction & Raschka's top-to-bottom sub-diagrams or bottom-to-top;
   // Raschka's MoE/SwiGLU/GQA insets flow bottom-to-top just like the main spine!). Let's lay them cleanly bottom-to-top or structured top-to-bottom rows:
@@ -557,8 +586,8 @@ export function computeComposableDiagramLayout(
   const callouts: DiagramLayout['callouts'] = []
 
   const hasBranches = nodes.some(n => n.details?.column === 'left' || n.details?.column === 'right')
-  // Generous left gutter (>= 360px) so right-aligned callouts, curly braces, and side-pills NEVER collide
-  const baseCx = hasBranches ? 690 : 640
+  // Generous left gutter (>= 440px) so right-aligned callouts, curly braces, and side-pills NEVER collide
+  const baseCx = hasBranches ? 860 : 740
 
   // Group into bottom-to-top rows (left/right side-by-side when both appear sequentially)
   type RowGroup = { items: SemanticNode[]; isDual: boolean }
@@ -582,13 +611,13 @@ export function computeComposableDiagramLayout(
 
   // Render bottom-to-top: top row is final stage (head/output)
   const reversedRows = [...rows].reverse()
-  const boxH = 66
-  const rowGap = 92
-  let y = 204
+  const boxH = 94
+  const rowGap = 104
+  let y = 216
   const detailed = state.preset >= 2
   let autoExpandedCount = 0
-  const insetW = 540
-  const maxContentRight = hasBranches ? baseCx + 360 : baseCx + 275
+  const insetW = 620
+  const maxContentRight = hasBranches ? baseCx + 515 : baseCx + 350
   const insetX = maxContentRight + 135
   let nextInsetY = 148
 
@@ -601,9 +630,9 @@ export function computeComposableDiagramLayout(
 
     if (row.isDual && row.items.length === 2) {
       const [leftN, rightN] = row.items
-      const w = 286
-      const lx = baseCx - 170
-      const rx = baseCx + 170
+      const w = 410
+      const lx = baseCx - 226
+      const rx = baseCx + 226
       const lAuto =
         state.preset >= 3
           ? (leftN.children?.length ?? 0) > 0
@@ -666,8 +695,8 @@ export function computeComposableDiagramLayout(
     } else {
       const node = row.items[0]
       const col = node.details?.column
-      const cx = col === 'left' ? baseCx - 130 : col === 'right' ? baseCx + 130 : baseCx
-      const w = node.kind === 'structural_repeat' ? 430 : 390
+      const cx = col === 'left' ? baseCx - 165 : col === 'right' ? baseCx + 165 : baseCx
+      const w = node.kind === 'structural_repeat' ? 520 : 480
       const autoExp =
         state.preset >= 3
           ? (node.children?.length ?? 0) > 0
@@ -762,12 +791,12 @@ export function computeComposableDiagramLayout(
   const contentMaxX = Math.max(...rootNodes.map(n => n.rightX))
   const contentMinY = Math.min(...rootNodes.map(n => n.topY))
   const contentMaxY = Math.max(...rootNodes.map(n => n.bottomY))
-  const outerPadX = 68
+  const outerPadX = 76
   const outerContainer = {
     x: contentMinX - outerPadX,
-    y: contentMinY - 48,
+    y: contentMinY - 54,
     w: contentMaxX - contentMinX + outerPadX * 2,
-    h: contentMaxY - contentMinY + 94,
+    h: contentMaxY - contentMinY + 106,
   }
 
   // Group consecutive repeated stages into nested block container(s) with left curly brace `{ N x`
@@ -809,7 +838,7 @@ export function computeComposableDiagramLayout(
       w: gxMax - gxMin,
       h: gyMax - gyMin,
       numLayers: g.count,
-      label: `${g.count} × ${compactContainerTitle(g.title, 20)}`,
+      label: `${g.count} × ${compactContainerTitle(g.title, 25)}`,
     }
   } else if (repGroups.length > 1) {
     for (const g of repGroups) {
@@ -822,7 +851,7 @@ export function computeComposableDiagramLayout(
         y: gyMin,
         w: gxMax - gxMin,
         h: gyMax - gyMin,
-        label: `${g.count} × ${compactContainerTitle(g.title, 20)}`,
+        label: `${g.count} × ${compactContainerTitle(g.title, 25)}`,
         repeatCount: g.count,
       })
     }
@@ -894,7 +923,7 @@ export function computeComposableDiagramLayout(
     ...(sidePills.length ? sidePills.map(s => s.x) : [outerContainer.x]),
     repeatedBlockContainer ? repeatedBlockContainer.x - 52 : outerContainer.x
   )
-  const calloutX = Math.max(255, leftObstacleMinX - 34)
+  const calloutX = leftObstacleMinX - 36
   const topAnchor = topRowItems[0]
   const midAnchor = rowLayoutItems[Math.floor(rowLayoutItems.length / 2)]?.items[0]
   const botAnchor = botRowItems[0]

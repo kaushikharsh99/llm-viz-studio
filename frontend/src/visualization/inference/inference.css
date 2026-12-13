@@ -557,12 +557,12 @@
 .tour-play-btn {
   height: 36px; min-width: 104px; padding: 0 16px; border-radius: 999px; border: 0; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
-  background: linear-gradient(180deg, #0f766e, #0a625d); color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .01em;
-  box-shadow: 0 6px 16px rgba(10, 98, 93, .28), inset 0 1px 0 rgba(255,255,255,.18); transition: transform .1s ease, box-shadow .15s ease;
+  background: #0f766e; color: #fff; font-size: 13px; font-weight: 800; letter-spacing: .01em;
+  box-shadow: 0 4px 12px rgba(10, 98, 93, .22); transition: transform .1s ease, background .15s ease;
 }
-.tour-play-btn:hover { box-shadow: 0 8px 20px rgba(10, 98, 93, .36), inset 0 1px 0 rgba(255,255,255,.18); }
+.tour-play-btn:hover { background: #0d9488; box-shadow: 0 6px 16px rgba(10, 98, 93, .28); }
 .tour-play-btn:active { transform: scale(0.97); }
-.tour-play-btn.is-playing { background: linear-gradient(180deg, #334155, #1e293b); box-shadow: 0 6px 16px rgba(15, 23, 42, .25); }
+.tour-play-btn.is-playing { background: #1e293b; box-shadow: 0 4px 12px rgba(15, 23, 42, .22); }
 .tour-scrub { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
 .tour-scrubber { -webkit-appearance: none; appearance: none; width: 100%; height: 6px; border-radius: 999px; cursor: pointer;
   background: linear-gradient(90deg, #0d9488 0 var(--tour-pct, 0%), light-dark(#dbe4ea, #354b5a) var(--tour-pct, 0%) 100%); outline: none; }
@@ -638,7 +638,7 @@
 }
 .sc-hero { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 22px; align-items: stretch; min-width: 0; }
 .sc-visual {
-  min-width: 0; overflow: hidden; border-radius: 12px; border: 1px solid var(--border-subtle, #e2e8f0); background: radial-gradient(circle at 30% 20%, var(--bg-surface, #ffffff) 0%, light-dark(#f6f8fb, #1c2a40) 70%);
+  min-width: 0; overflow: hidden; border-radius: 12px; border: 1px solid var(--border-subtle, #e2e8f0); background: var(--bg-app, #f8fafc);
   display: flex; align-items: center; justify-content: center; min-height: 300px; padding: 6px;
 }
 .tsv-svg { width: 100%; height: auto; max-height: 340px; display: block; font-family: Inter, "Segoe UI", Roboto, Arial, sans-serif; }

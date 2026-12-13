@@ -1079,17 +1079,17 @@ code {
   font-weight: 700;
   letter-spacing: 0.01em;
   border-radius: 8px;
-  background: linear-gradient(135deg, #0f4c63 0%, #0e7490 100%);
+  background: #0f4c63;
   border: 1px solid #155e75;
   color: #ffffff;
-  box-shadow: 0 2px 8px rgba(14, 116, 144, 0.28);
+  box-shadow: 0 2px 8px rgba(14, 116, 144, 0.24);
 }
 
 .toolbar-btn-tour:hover {
-  background: linear-gradient(135deg, #155e75 0%, #0284c7 100%);
-  border-color: #0369a1;
+  background: #155e75;
+  border-color: #0e7490;
   color: #ffffff;
-  box-shadow: 0 4px 12px rgba(14, 116, 144, 0.35);
+  box-shadow: 0 4px 12px rgba(14, 116, 144, 0.3);
 }
 
 .toolbar-btn-tour:active {
@@ -2585,21 +2585,22 @@ code {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  background: rgba(15, 23, 42, 0.56);
+  padding: 12px;
+  background: rgba(20, 37, 54, 0.67);
   backdrop-filter: blur(4px);
 }
 .inference-skeleton-window {
-  width: min(1100px, 94vw);
-  height: min(680px, 84vh);
-  border-radius: 16px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-surface);
+  width: min(1560px, calc(100vw - 24px));
+  max-width: calc(100vw - 24px);
+  height: calc(100dvh - 24px);
+  border-radius: 14px;
+  border: 1px solid light-dark(#d5dee6, #35485a);
+  background: var(--bg-app, #f5f7fb);
   display: flex;
   flex-direction: column;
   padding: 20px 24px;
   gap: 18px;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  box-shadow: 0 24px 100px rgba(16, 36, 55, 0.35);
 }
 .inference-skeleton-header {
   display: flex;
@@ -2684,6 +2685,23 @@ code {
 }
 .btn-request-custom:hover {
   background: light-dark(#fef3c7, #453511);
+}
+
+.btn-report-error {
+  padding: 5px 11px;
+  border-radius: 7px;
+  border: 1px solid light-dark(#fca5a5, #7f1d1d);
+  background: light-dark(#fef2f2, #311215);
+  color: light-dark(#991b1b, #fca5a5);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-report-error:hover {
+  background: light-dark(#fee2e2, #451a1e);
+  border-color: light-dark(#ef4444, #dc2626);
 }
 
 .custom-request-backdrop {

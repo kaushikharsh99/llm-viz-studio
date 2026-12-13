@@ -7,20 +7,34 @@ export type CustomRequestScope =
   | 'Custom Watch Live Explanation'
   | 'Custom 2D Diagram'
   | 'Fix Formula / Accuracy'
+  | 'Incorrect 2D Diagram'
+  | 'Incorrect 3D View'
+  | 'Incorrect Watch Live Explanation'
+  | 'Wrong Parameter / Shape'
+  | 'Config / Tokenizer Bug'
 
 export interface CustomModelRequestModalProps {
   open: boolean
   onClose: () => void
   modelId: string
   spec: ArchSpec | null
+  mode?: 'request' | 'report'
   initialScope?: CustomRequestScope
 }
 
-const ALL_SCOPES: CustomRequestScope[] = [
+const REQUEST_SCOPES: CustomRequestScope[] = [
   'Custom 3D Model',
   'Custom Watch Live Explanation',
   'Custom 2D Diagram',
   'Fix Formula / Accuracy',
+]
+
+const REPORT_SCOPES: CustomRequestScope[] = [
+  'Incorrect 2D Diagram',
+  'Incorrect 3D View',
+  'Incorrect Watch Live Explanation',
+  'Wrong Parameter / Shape',
+  'Config / Tokenizer Bug',
 ]
 
 export default function CustomModelRequestModal({
@@ -28,20 +42,26 @@ export default function CustomModelRequestModal({
   onClose,
   modelId,
   spec,
-  initialScope = 'Custom Watch Live Explanation',
+  mode = 'request',
+  initialScope,
 }: CustomModelRequestModalProps) {
+  const isReport = mode === 'report'
+  const scopesList = isReport ? REPORT_SCOPES : REQUEST_SCOPES
+  const resolvedInitial: CustomRequestScope =
+    initialScope ?? (isReport ? 'Incorrect Watch Live Explanation' : 'Custom Watch Live Explanation')
+
   const [selectedScopes, setSelectedScopes] = useState<Set<CustomRequestScope>>(
-    () => new Set([initialScope, 'Custom 3D Model'])
+    () => new Set(isReport ? [resolvedInitial] : [resolvedInitial, 'Custom 3D Model'])
   )
   const [notes, setNotes] = useState('')
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     if (!open) return
-    setSelectedScopes(new Set([initialScope, 'Custom 3D Model']))
+    setSelectedScopes(new Set(isReport ? [resolvedInitial] : [resolvedInitial, 'Custom 3D Model']))
     setNotes('')
     setCopied(false)
-  }, [open, initialScope, modelId])
+  }, [open, resolvedInitial, isReport, modelId])
 
   useEffect(() => {
     if (!open) return
@@ -57,27 +77,39 @@ export default function CustomModelRequestModal({
 
   if (!open) return null
 
-  const subfamily = spec?.domainClassification?.subfamilyId || spec?.subfamilyGraph?.subfamilyId || 'structural_only'
-  const domainLabel = spec?.domainClassification?.domainLabel || spec?.subfamilyGraph?.domainLabel || 'Structural SafeTensors'
+  const subfamily = spec?.domainClassification?.subfamilyId || spec?.subfamilyGraph?.subfamilyId || spec?.modality || 'custom'
+  const domainLabel = spec?.domainClassification?.domainLabel || spec?.subfamilyGraph?.domainLabel || (isReport ? 'Custom-Made Template' : 'Structural SafeTensors')
   const archName = spec?.architecture || spec?.structural?.pipelineClass || spec?.model_type || 'Unknown'
-  const scopeList = selectedScopes.size > 0 ? Array.from(selectedScopes) : [initialScope]
+  const scopeList = selectedScopes.size > 0 ? Array.from(selectedScopes) : [resolvedInitial]
 
-  const issueTitle = `[Custom Model Request]: ${modelId} (${subfamily})`
-  const issueBody = [
-    '## Custom Model / Explanation Request',
-    `- **Model ID:** \`${modelId}\``,
-    `- **Detected Domain / Subfamily:** \`${domainLabel}\` / \`${subfamily}\``,
-    `- **Architecture / Pipeline:** \`${archName}\``,
-    `- **Current Mode:** ${spec?.modality === 'structural' ? 'Structural SafeTensors Auto-Discovery' : 'Composable Subfamily Auto-Discovery'}`,
-    `- **Requested Upgrades:** ${scopeList.map(s => `\`${s}\``).join(', ')}`,
-    '',
-    '## Notes / Specific Details',
-    notes.trim() || '_Requested custom hand-tuned 2D/3D architecture diagram and Watch Live Explanation._',
-  ].join('\n')
+  const issueTitle = isReport
+    ? `[Bug / Inaccuracy]: ${modelId} (${archName})`
+    : `[Custom Model Request]: ${modelId} (${subfamily})`
+  const issueBody = isReport
+    ? [
+        '## Custom Model Inaccuracy / Error Report',
+        `- **Model ID:** \`${modelId}\``,
+        `- **Modality / Architecture:** \`${spec?.modality ?? 'unknown'}\` / \`${archName}\``,
+        `- **Affected Areas:** ${scopeList.map(s => `\`${s}\``).join(', ')}`,
+        '',
+        '## What Looks Incorrect',
+        notes.trim() || '_Reported an inaccuracy in the custom model visualization, specs, or live explanation._',
+      ].join('\n')
+    : [
+        '## Custom Model / Explanation Request',
+        `- **Model ID:** \`${modelId}\``,
+        `- **Detected Domain / Subfamily:** \`${domainLabel}\` / \`${subfamily}\``,
+        `- **Architecture / Pipeline:** \`${archName}\``,
+        `- **Current Mode:** ${spec?.modality === 'structural' ? 'Structural SafeTensors Auto-Discovery' : 'Composable Subfamily Auto-Discovery'}`,
+        `- **Requested Upgrades:** ${scopeList.map(s => `\`${s}\``).join(', ')}`,
+        '',
+        '## Notes / Specific Details',
+        notes.trim() || '_Requested custom hand-tuned 2D/3D architecture diagram and Watch Live Explanation._',
+      ].join('\n')
 
   const githubIssueUrl =
     `https://github.com/kaushikharsh99/llm-viz-studio/issues/new` +
-    `?labels=${encodeURIComponent('model-support,enhancement')}` +
+    `?labels=${encodeURIComponent(isReport ? 'bug,model-accuracy' : 'model-support,enhancement')}` +
     `&title=${encodeURIComponent(issueTitle)}` +
     `&body=${encodeURIComponent(issueBody)}`
 
@@ -119,9 +151,13 @@ export default function CustomModelRequestModal({
       >
         <div className="custom-request-header">
           <div>
-            <h3 id="custom-request-title">Request Custom Model &amp; Live Explanation</h3>
+            <h3 id="custom-request-title">
+              {isReport ? 'Report Error or Incorrectness' : 'Request Custom Model & Live Explanation'}
+            </h3>
             <p className="custom-request-subtitle">
-              This view uses structural auto-discovery from model metadata and SafeTensors.
+              {isReport
+                ? 'Flag an incorrect parameter, tensor shape, diagram connection, or live explanation step on this custom model.'
+                : 'This view uses structural auto-discovery from model metadata and SafeTensors.'}
             </p>
           </div>
           <button
@@ -136,9 +172,13 @@ export default function CustomModelRequestModal({
 
         <div className="custom-request-body">
           <div className="custom-request-notice-box">
-            <strong>Why auto-discovered diagrams may have minor errors:</strong>
+            <strong>
+              {isReport ? 'Help verify this custom-made model:' : 'Why auto-discovered diagrams may have minor errors:'}
+            </strong>
             <p>
-              For newly supported or non-standard Hugging Face checkpoints, LLMViz Studio generates 2D/3D blocks and Watch Live Explanation steps automatically using subfamily templates (`{subfamily}`) and SafeTensors shapes. Requesting a custom implementation lets maintainers hand-verify every formula, tensor connection, 3D mesh flow, and narration step.
+              {isReport
+                ? `This model uses a custom-authored architecture template (\`${archName}\`). Any discrepancy you spot in tensor shapes, layer parameters, 2D/3D topology, or Watch Live Explanation steps helps maintainers fix it rapidly.`
+                : `For newly supported or non-standard Hugging Face checkpoints, LLMViz Studio generates 2D/3D blocks and Watch Live Explanation steps automatically using subfamily templates (\`${subfamily}\`) and SafeTensors shapes. Requesting a custom implementation lets maintainers hand-verify every formula, tensor connection, 3D mesh flow, and narration step.`}
             </p>
           </div>
 
@@ -148,15 +188,15 @@ export default function CustomModelRequestModal({
               <code className="meta-v">{modelId}</code>
             </div>
             <div>
-              <span className="meta-k">Detected Subfamily</span>
-              <code className="meta-v">{subfamily}</code>
+              <span className="meta-k">{isReport ? 'Architecture / Modality' : 'Detected Subfamily'}</span>
+              <code className="meta-v">{isReport ? `${archName} (${spec?.modality ?? 'custom'})` : subfamily}</code>
             </div>
           </div>
 
           <div className="custom-request-field">
-            <span className="field-label">What are you requesting?</span>
+            <span className="field-label">{isReport ? 'Where did you notice the issue?' : 'What are you requesting?'}</span>
             <div className="custom-request-scopes">
-              {ALL_SCOPES.map(scope => {
+              {scopesList.map(scope => {
                 const active = selectedScopes.has(scope)
                 return (
                   <button
@@ -174,12 +214,20 @@ export default function CustomModelRequestModal({
           </div>
 
           <label className="custom-request-field">
-            <span className="field-label">Instructions / what looks wrong or needs customization (optional)</span>
+            <span className="field-label">
+              {isReport
+                ? 'Describe the error or incorrectness (expected vs shown)'
+                : 'Instructions / what looks wrong or needs customization (optional)'}
+            </span>
             <textarea
               rows={3}
               value={notes}
               onChange={e => setNotes(e.target.value)}
-              placeholder="e.g., Missing custom audio cross-attention bridge, layer count should be 32, or request dedicated 3D step narration for this model..."
+              placeholder={
+                isReport
+                  ? 'e.g., Layer norm type is shown as LayerNorm instead of RMSNorm, or Step 4 tensor shape shows [B, 1024] instead of [B, 3072]...'
+                  : 'e.g., Missing custom audio cross-attention bridge, layer count should be 32, or request dedicated 3D step narration for this model...'
+              }
             />
           </label>
         </div>
@@ -187,7 +235,7 @@ export default function CustomModelRequestModal({
         <div className="custom-request-footer">
           <button type="button" className="toolbar-btn" onClick={handleCopy}>
             {copied ? <CheckIcon size={13} /> : null}
-            <span>{copied ? 'Copied Details' : 'Copy Request Text'}</span>
+            <span>{copied ? 'Copied Details' : isReport ? 'Copy Error Report' : 'Copy Request Text'}</span>
           </button>
           <a
             href={githubIssueUrl}
@@ -195,7 +243,7 @@ export default function CustomModelRequestModal({
             rel="noopener noreferrer"
             className="btn-submit-request"
           >
-            <span>Submit Request on GitHub</span>
+            <span>{isReport ? 'Report Issue on GitHub' : 'Submit Request on GitHub'}</span>
             <ExternalLinkIcon size={12} />
           </a>
         </div>

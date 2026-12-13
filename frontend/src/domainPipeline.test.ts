@@ -1161,6 +1161,14 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
       expect(svg).not.toContain('<radialGradient')
       expect(svg).not.toContain('skip:skip')
       expect(svg).not.toMatch(/class="[^"]*\b(?:fusionbox|projectorbox|moepill|pill)\b[^"]*"[^>]*\/>\s*<text[^>]*class="[^"]*\bwhite\b/)
+      if (spec.model_type === 'whisper') {
+        const enc = layout.rootNodes.find(n => n.id === 'aud_enc')
+        const ins = layout.magnifiedInsets?.find(i => i.sourceNodeId === 'aud_enc')
+        expect(enc && ins).toBeTruthy()
+        if (enc && ins) {
+          expect(svg).toContain(`<circle cx="${enc.cx}" cy="${enc.topY}"`)
+        }
+      }
     }
   })
 })

@@ -848,6 +848,7 @@ describe('unified interactive diagram viewer test', () => {
       container.querySelector<HTMLButtonElement>('.btn-request-custom')
     )
     expect(container.querySelector('.autodiscovery-notice-bar')?.textContent).toContain('Structural Auto-Discovery')
+    expect(container.querySelector('.btn-report-error')).toBeNull()
 
     await act(async () => {
       triggerBtn.click()
@@ -862,6 +863,80 @@ describe('unified interactive diagram viewer test', () => {
       modal.querySelector<HTMLButtonElement>('button[aria-label="Close request window"]')?.click()
     })
     expect(container.querySelector('.custom-request-modal')).toBeNull()
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+    globalThis.fetch = origFetch
+    delete (window as any).location
+    ;(window as any).location = originalLocation
+  })
+
+  it('shows Report Error button on custom-made models and opens Report modal with bug template', async () => {
+    const originalLocation = window.location
+    delete (window as any).location
+    window.location = {
+      ...originalLocation,
+      search: '?model=Qwen/Qwen3-0.6B',
+      href: 'http://localhost:5173/?model=Qwen/Qwen3-0.6B',
+      pathname: '/',
+    } as any
+
+    const qwenConfig = {
+      model_type: 'qwen3',
+      architectures: ['Qwen3ForCausalLM'],
+      hidden_size: 1024,
+      num_hidden_layers: 28,
+      num_attention_heads: 16,
+      num_key_value_heads: 8,
+      intermediate_size: 3072,
+      vocab_size: 151936,
+    }
+    const origFetch = globalThis.fetch
+    globalThis.fetch = (async (url: any) => {
+      const s = String(url)
+      if (s.includes('/raw/main/config.json')) {
+        return { ok: true, status: 200, json: async () => qwenConfig }
+      }
+      if (s.includes('/api/models/')) {
+        return { ok: true, status: 200, json: async () => [] }
+      }
+      return { ok: false, status: 404, json: async () => ({}) }
+    }) as any
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const waitForEl = async <T extends Element>(fn: () => T | null, tries = 40): Promise<T> => {
+      for (let i = 0; i < tries; i++) {
+        const hit = fn()
+        if (hit) return hit
+        await act(async () => {
+          await new Promise(r => setTimeout(r, 25))
+        })
+      }
+      throw new Error('Timed out waiting for element')
+    }
+
+    const reportBtn = await waitForEl(() =>
+      container.querySelector<HTMLButtonElement>('.btn-report-error')
+    )
+    expect(container.querySelector('.autodiscovery-notice-bar')).toBeNull()
+
+    await act(async () => {
+      reportBtn.click()
+    })
+
+    const modal = await waitForEl(() => container.querySelector<HTMLDivElement>('.custom-request-modal'))
+    expect(modal.textContent).toContain('Report Error or Incorrectness')
+    expect(modal.textContent).toContain('Qwen/Qwen3-0.6B')
+    const ghLink = modal.querySelector<HTMLAnchorElement>('a[href*="issues/new"]')
+    expect(ghLink?.getAttribute('href')).toContain('bug')
 
     await act(async () => {
       root.unmount()
