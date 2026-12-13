@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { getWalkthroughSteps, type WalkthroughStep } from '../../engine/semantic/tensorScene'
+import { getWalkthroughSteps, type WalkthroughStep } from '../../engine/semantic/walkthroughSteps'
 import type { DetailPreset, DiagramLayout, SemanticNode } from '../../engine/semantic/types'
 import type { ArchSpec } from '../../engine/spec'
 import {

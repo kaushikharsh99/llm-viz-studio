@@ -1,0 +1,91 @@
+{
+  "qkNormModelTypes": [
+    "qwen3",
+    "qwen3_moe",
+    "qwen4_moe",
+    "qwen4_moe_text",
+    "qwen3_next",
+    "qwen3_5",
+    "qwen3_5_text",
+    "qwen3_5_moe",
+    "qwen3_5_moe_text",
+    "qwen3.5",
+    "qwen3_vl",
+    "qwen3_vl_text",
+    "qwen3_vl_moe",
+    "qwen3_vl_moe_text",
+    "olmo2",
+    "olmo3",
+    "gemma3",
+    "gemma3_text"
+  ],
+  "postNormModelTypes": [
+    "olmo2",
+    "olmo3"
+  ],
+  "sandwichNormModelTypes": [
+    "gemma2",
+    "gemma3",
+    "gemma3_text"
+  ],
+  "encoderOnlyModelTypes": [
+    "bert",
+    "roberta",
+    "xlm-roberta",
+    "xlm_roberta",
+    "mpnet",
+    "modernbert",
+    "nomic_bert",
+    "gte",
+    "deberta",
+    "deberta-v2",
+    "deberta_v2",
+    "distilbert",
+    "camembert",
+    "albert",
+    "electra",
+    "ernie"
+  ],
+  "visionModelTypes": [
+    "vit",
+    "clip_vision_model",
+    "siglip_vision_model",
+    "siglip2_vision_model",
+    "dinov2",
+    "dinov2_with_registers",
+    "pixtral",
+    "intern_vit_6b",
+    "internvl_vision"
+  ],
+  "visionArchitectures": [
+    "ViTModel",
+    "ViTForImageClassification",
+    "CLIPVisionModel",
+    "CLIPVisionModelWithProjection",
+    "SiglipVisionModel",
+    "Siglip2VisionModel",
+    "Dinov2Model",
+    "Dinov2ForImageClassification",
+    "Dinov2WithRegistersModel",
+    "PixtralVisionModel",
+    "InternVisionModel"
+  ],
+  "dualEncoderArchitectures": [
+    "CLIPModel",
+    "SiglipModel",
+    "Siglip2Model"
+  ],
+  "moeTypes": [
+    "deepseek_v3",
+    "deepseek_v2",
+    "qwen3_moe",
+    "qwen3_vl_moe",
+    "qwen4_moe",
+    "qwen4_moe_text",
+    "qwen3_next",
+    "mixtral",
+    "glm4_moe",
+    "dbrx",
+    "arctic"
+  ]
+}
