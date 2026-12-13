@@ -188,25 +188,25 @@ def infer_task_heads(cfg: dict[str, Any], model_id: str = "") -> list[str]:
     arch_str = " ".join(archs)
     low_id = model_id.lower()
     heads: list[str] = []
-    if re.search(r"ForSequenceClassification", arch_str, re.I):
+    if re.search(r"ForSequenceClassification", arch_str, re.IGNORECASE):
         heads.append("head.cross_encoder_score" if re.search(r"rerank|cross[-_]?encoder", low_id) else "head.sequence_classification")
-    if re.search(r"ForTokenClassification|ForQuestionAnswering", arch_str, re.I):
+    if re.search(r"ForTokenClassification|ForQuestionAnswering", arch_str, re.IGNORECASE):
         heads.append("head.token_classification")
-    if re.search(r"ForCTC", arch_str, re.I):
+    if re.search(r"ForCTC", arch_str, re.IGNORECASE):
         heads.append("head.asr_ctc")
-    if re.search(r"ForXVector|ForAudioFrameClassification|Embedding|SentenceTransformer", arch_str, re.I):
+    if re.search(r"ForXVector|ForAudioFrameClassification|Embedding|SentenceTransformer", arch_str, re.IGNORECASE):
         heads.append("head.embedding_pooling")
-    if re.search(r"ForObjectDetection", arch_str, re.I):
+    if re.search(r"ForObjectDetection", arch_str, re.IGNORECASE):
         heads.append("head.object_detection")
-    if re.search(r"ForInstanceSegmentation|ForMaskGeneration|Sam.*Model", arch_str, re.I):
+    if re.search(r"ForInstanceSegmentation|ForMaskGeneration|Sam.*Model", arch_str, re.IGNORECASE):
         heads.append("head.instance_segmentation")
-    if re.search(r"ForSemanticSegmentation|ForUniversalSegmentation", arch_str, re.I):
+    if re.search(r"ForSemanticSegmentation|ForUniversalSegmentation", arch_str, re.IGNORECASE):
         heads.append("head.semantic_segmentation")
-    if re.search(r"ForDepthEstimation", arch_str, re.I):
+    if re.search(r"ForDepthEstimation", arch_str, re.IGNORECASE):
         heads.append("head.depth_normal")
-    if re.search(r"ForProteinFolding|ESMFold", arch_str, re.I):
+    if re.search(r"ForProteinFolding|ESMFold", arch_str, re.IGNORECASE):
         heads.append("head.molecular_coordinates")
-    if re.search(r"ForForecasting|Chronos", arch_str, re.I):
+    if re.search(r"ForForecasting|Chronos", arch_str, re.IGNORECASE):
         heads.append("head.forecast_distribution")
     return list(dict.fromkeys(heads))
 
@@ -341,7 +341,7 @@ def classify_domain_architecture(
     if tnames:
         for entry in subfamilies:
             pats = entry.get("tensorPatterns") or []
-            if pats and any(re.search(p, t, re.I) for p in pats for t in tnames):
+            if pats and any(re.search(p, t, re.IGNORECASE) for p in pats for t in tnames):
                 return finalize(entry, entry["domainFamily"], "tensor_signature", [f"tensor pattern matched {entry['domainFamily']}"], force_structural=True)
 
     if ptag:

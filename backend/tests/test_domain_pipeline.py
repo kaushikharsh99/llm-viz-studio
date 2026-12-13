@@ -4,11 +4,8 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-import sys
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-
-from app.engine.domains import (  # noqa: E402
+from app.engine.domains import (
     DOMAIN_FAMILY_MAP,
     classify_domain_architecture,
     collapse_subconfig_model_type,
@@ -17,7 +14,7 @@ from app.engine.domains import (  # noqa: E402
     infer_task_heads,
     unwrap_composite_config,
 )
-from app.engine.spec import parse_config  # noqa: E402
+from app.engine.spec import parse_config
 
 
 def test_python_catalog_matches_frontend_18_families() -> None:
