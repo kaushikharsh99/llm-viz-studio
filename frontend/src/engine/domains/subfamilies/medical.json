@@ -1,0 +1,55 @@
+[
+  {
+    "id": "medical.medical_segmentation",
+    "domainFamily": "medical",
+    "title": "Medical 2D/3D Volumetric & Clinical Model",
+    "priority": "P6",
+    "status": "planned",
+    "taskHeads": ["head.semantic_segmentation", "head.survival_hazard"],
+    "modelTypes": ["unetr", "swinunetr", "nnunet", "medclip", "biovil", "behrt", "medbert", "radimagenet"],
+    "configKeys": ["voxel_spacing", "spatial_dims", "in_channels", "out_channels"],
+    "repoKeywords": ["biomed", "medclip", "biovil", "unetr", "swinunetr", "nnunet", "chexnet", "radiology", "pathology"],
+    "stages": [
+      {
+        "id": "med_in",
+        "label": "Volumetric CT/MRI or Clinical EHR Stem",
+        "badge": "MEDICAL INPUT",
+        "opKind": "conv",
+        "shapeExpr": "[B, C, D_z, H, W]",
+        "formula": "Z_0 = PatchConv3D(V_CT_MRI, spacing=(s_x, s_y, s_z))",
+        "summary": "Ingests anisotropic 3D CT/MRI volumes, high-res radiology scans, pathology tiles, or longitudinal EHR codes.",
+        "subModules": ["Volumetric Patch / ResNet Stem", "Modality & Voxel Spacing Norm", "Clinical Embedding"],
+        "tensorPatterns": ["swinViT", "patch_embed", "ehr_embed"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "med_enc",
+        "label": "3D Multi-Scale Swin / U-Net Backbone",
+        "badge": "3D ENCODER",
+        "opKind": "conv",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, N_vox, D]",
+        "formula": "F_s = ResBlock(Skip_s, Upsample(ShiftedWindowAttn3D(Z_s)))",
+        "summary": "Extracts hierarchical 3D volumetric features with multi-scale U-Net skip connections or MIL slide attention.",
+        "subModules": ["3D Windowed / Conv Encoder Stages", "Multi-Scale Skip Bridges", "Bottleneck Transformer"],
+        "tensorPatterns": ["layers[1-4]", "encoder", "blocks"],
+        "previewKind": "windowed_vision",
+        "edgesFrom": ["med_in"]
+      },
+      {
+        "id": "med_head",
+        "label": "Organ / Lesion Segmentation / Hazard Head",
+        "badge": "CLINICAL HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, K_organs, D_z, H, W]",
+        "formula": "P_mask = softmax(Conv3D_1x1(Decoder_U_Net))",
+        "summary": "Produces 3D organ/tumor segmentation logits, clinical findings probabilities, or survival hazard curves.",
+        "subModules": ["U-Net Skip Decoder", "Segmentation / Diagnosis Head"],
+        "tensorPatterns": ["decoder", "out\\.conv", "classifier"],
+        "previewKind": "head",
+        "edgesFrom": ["med_enc"]
+      }
+    ]
+  }
+]

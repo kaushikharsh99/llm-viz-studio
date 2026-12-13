@@ -14,6 +14,9 @@ export default defineConfig({
           if (id.includes('/node_modules/react/') || id.includes('/node_modules/react-dom/') || id.includes('\\node_modules\\react\\') || id.includes('\\node_modules\\react-dom\\')) {
             return 'vendor-react'
           }
+          if (id.includes('/engine/domains/') || id.includes('\\engine\\domains\\')) {
+            return 'engine-domains'
+          }
         },
       },
     },

@@ -29,9 +29,26 @@ function parseChronosConfig(cfg: Record<string, any>): EncoderDecoderSpec['chron
   }
 }
 
+const BART_SEQ2SEQ_TYPES = new Set([
+  'bart',
+  'mbart',
+  'marian',
+  'pegasus',
+  'pegasus_x',
+  'bigbird_pegasus',
+  'led',
+  'prophetnet',
+  'plbart',
+  'mvp',
+  'blenderbot',
+  'blenderbot-small',
+  'm2m_100',
+  'fsmt',
+])
+
 export const t5AndSeq2SeqFamily: ArchFamilyPlugin = {
   id: 't5_and_seq2seq',
-  modelTypes: ['t5', 'mt5', 'umt5', 'bart', 'mbart', 'florence2', 'davit'],
+  modelTypes: ['t5', 'mt5', 'umt5', 'longt5', 'bart', 'mbart', 'florence2', 'davit', ...BART_SEQ2SEQ_TYPES],
   architectures: [
     'T5ForConditionalGeneration',
     'T5Model',
@@ -42,6 +59,8 @@ export const t5AndSeq2SeqFamily: ArchFamilyPlugin = {
     'BartForConditionalGeneration',
     'BartModel',
     'MBartForConditionalGeneration',
+    'MarianMTModel',
+    'PegasusForConditionalGeneration',
     'Florence2ForConditionalGeneration',
   ],
   matchesText(mt, outerMt, outerArch, cfg) {
@@ -49,21 +68,23 @@ export const t5AndSeq2SeqFamily: ArchFamilyPlugin = {
       mt === 't5' ||
       mt === 'mt5' ||
       mt === 'umt5' ||
-      mt === 'bart' ||
-      mt === 'mbart' ||
+      mt === 'longt5' ||
+      BART_SEQ2SEQ_TYPES.has(mt) ||
       mt === 'florence2' ||
       outerMt === 'florence2' ||
       outerArch.includes('T5') ||
       outerArch.includes('Chronos') ||
       outerArch.includes('Bart') ||
+      outerArch.includes('Marian') ||
+      outerArch.includes('Pegasus') ||
       outerArch.includes('Florence2') ||
       Boolean(cfg.chronos_config)
     )
   },
   applyTextOverrides({ mt, outerMt, outerArch, modality, cfg }) {
     const ov: TextFamilyOverrides = {}
-    const isT5Like = mt === 't5' || mt === 'mt5' || mt === 'umt5' || outerArch.includes('T5') || outerArch.includes('Chronos')
-    const isFlorenceOrBart = mt === 'florence2' || outerMt === 'florence2' || mt === 'bart' || mt === 'mbart' || outerArch.includes('Bart') || outerArch.includes('Florence2')
+    const isT5Like = mt === 't5' || mt === 'mt5' || mt === 'umt5' || mt === 'longt5' || outerArch.includes('T5') || outerArch.includes('Chronos')
+    const isFlorenceOrBart = mt === 'florence2' || outerMt === 'florence2' || BART_SEQ2SEQ_TYPES.has(mt) || outerArch.includes('Bart') || outerArch.includes('Marian') || outerArch.includes('Pegasus') || outerArch.includes('Florence2')
 
     if (isT5Like) {
       const ffnProj = String(cfg.feed_forward_proj ?? cfg.dense_act_fn ?? 'relu').toLowerCase()

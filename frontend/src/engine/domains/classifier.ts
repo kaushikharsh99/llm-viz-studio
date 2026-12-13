@@ -1,4 +1,22 @@
 import rawCatalog from './catalog.json'
+import textSubfamilies from './subfamilies/text.json'
+import visionSubfamilies from './subfamilies/vision.json'
+import videoSubfamilies from './subfamilies/video.json'
+import audioSubfamilies from './subfamilies/audio.json'
+import multimodalSubfamilies from './subfamilies/multimodal.json'
+import spatial3dSubfamilies from './subfamilies/spatial_3d.json'
+import timeSeriesSubfamilies from './subfamilies/time_series.json'
+import graphSubfamilies from './subfamilies/graph.json'
+import tabularSubfamilies from './subfamilies/tabular.json'
+import recommendationSubfamilies from './subfamilies/recommendation.json'
+import sciencePhysicsSubfamilies from './subfamilies/science_physics.json'
+import bioOmicsSubfamilies from './subfamilies/bio_omics.json'
+import roboticsControlSubfamilies from './subfamilies/robotics_control.json'
+import worldModelsSubfamilies from './subfamilies/world_models.json'
+import geospatialSubfamilies from './subfamilies/geospatial.json'
+import medicalSubfamilies from './subfamilies/medical.json'
+import biosignalSubfamilies from './subfamilies/biosignal.json'
+import classicalMlSubfamilies from './subfamilies/classical_ml.json'
 import type { TensorInfo } from '../../graph/types'
 import type {
   ConcreteTopologyEdge,
@@ -16,7 +34,31 @@ import type {
   TrainingObjectiveId,
 } from './types'
 
-const CATALOG = rawCatalog as DomainCatalogFile
+const baseCatalog = rawCatalog as DomainCatalogFile
+const CATALOG: DomainCatalogFile = {
+  version: baseCatalog.version,
+  families: baseCatalog.families,
+  subfamilies: [
+    ...textSubfamilies,
+    ...visionSubfamilies,
+    ...videoSubfamilies,
+    ...audioSubfamilies,
+    ...multimodalSubfamilies,
+    ...spatial3dSubfamilies,
+    ...timeSeriesSubfamilies,
+    ...graphSubfamilies,
+    ...tabularSubfamilies,
+    ...recommendationSubfamilies,
+    ...sciencePhysicsSubfamilies,
+    ...bioOmicsSubfamilies,
+    ...roboticsControlSubfamilies,
+    ...worldModelsSubfamilies,
+    ...geospatialSubfamilies,
+    ...medicalSubfamilies,
+    ...biosignalSubfamilies,
+    ...classicalMlSubfamilies,
+  ] as SubfamilyCatalogEntry[],
+}
 
 export const DOMAIN_FAMILIES: readonly DomainFamilyMeta[] = CATALOG.families
 export const DOMAIN_FAMILY_MAP: ReadonlyMap<DomainFamilyId, DomainFamilyMeta> = new Map(

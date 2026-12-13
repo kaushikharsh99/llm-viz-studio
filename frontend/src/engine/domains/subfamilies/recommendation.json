@@ -1,0 +1,56 @@
+[
+  {
+    "id": "recommendation.two_tower_retrieval",
+    "domainFamily": "recommendation",
+    "title": "Dual-Tower Retrieval & Ranking Network",
+    "priority": "P4",
+    "status": "planned",
+    "trainingObjectives": ["objective.contrastive_alignment", "objective.next_event_prediction"],
+    "taskHeads": ["head.link_prediction", "head.cross_encoder_score"],
+    "modelTypes": ["two_tower_rec", "dcn", "dcn_v2", "sasrec", "bert4rec", "lightgcn", "mmoe", "tiger"],
+    "configKeys": ["user_embedding_dim", "item_embedding_dim", "num_cross_layers", "num_tasks"],
+    "repoKeywords": ["sasrec", "bert4rec", "lightgcn", "dcn", "two-tower", "recommender"],
+    "stages": [
+      {
+        "id": "rec_user",
+        "label": "User / Session History Tower",
+        "badge": "USER TOWER",
+        "column": "left",
+        "opKind": "embed",
+        "shapeExpr": "[B, D_emb]",
+        "formula": "u = Norm(MLP_user(SeqEnc(items_{1:t})))",
+        "summary": "Encodes sequential clicks, session events, and user context into an L2-normalized query embedding.",
+        "subModules": ["Sparse ID Embeddings", "Sequence Attention / Cross Layers", "User Projection MLP"],
+        "tensorPatterns": ["user_tower", "user_emb"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "rec_item",
+        "label": "Candidate Item Tower",
+        "badge": "ITEM TOWER",
+        "column": "right",
+        "opKind": "embed",
+        "shapeExpr": "[M_items, D_emb]",
+        "formula": "v = Norm(MLP_item(Concat(id_emb, content_feats)))",
+        "summary": "Projects candidate item IDs and side metadata into the shared retrieval vector space for ANN indexing.",
+        "subModules": ["Item ID Table", "Content Feature Encoder", "Item Projection MLP"],
+        "tensorPatterns": ["item_tower", "item_emb"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "rec_score",
+        "label": "Dot-Product / Cross-Network Scorer",
+        "badge": "RANK / ANN",
+        "column": "center",
+        "opKind": "head",
+        "shapeExpr": "[B, K_candidates]",
+        "formula": "score(u, v) = (u^T v) / tau  or  MMoE(DCN(u, v))",
+        "summary": "Computes inner-product retrieval affinity or multi-task CTR/CVR logits across candidate items.",
+        "subModules": ["ANN / Temperature Similarity", "Multi-Task Ranking Head"],
+        "tensorPatterns": ["cross", "gate", "tower", "classifier"],
+        "previewKind": "head",
+        "edgesFrom": ["rec_user", "rec_item"]
+      }
+    ]
+  }
+]

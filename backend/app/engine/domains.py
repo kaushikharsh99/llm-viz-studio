@@ -59,7 +59,16 @@ _COMPOSITE_WRAPPER_TYPES = {
 
 def load_domain_catalog() -> dict[str, Any]:
     if _REPO_CATALOG.exists():
-        return json.loads(_REPO_CATALOG.read_text(encoding="utf-8"))
+        catalog = json.loads(_REPO_CATALOG.read_text(encoding="utf-8"))
+        sub_dir = _REPO_CATALOG.parent / "subfamilies"
+        subs: list[dict[str, Any]] = list(catalog.get("subfamilies") or [])
+        if sub_dir.exists():
+            for path in sorted(sub_dir.glob("*.json")):
+                loaded = json.loads(path.read_text(encoding="utf-8"))
+                if isinstance(loaded, list):
+                    subs.extend(loaded)
+        catalog["subfamilies"] = subs
+        return catalog
     return {"version": 1, "families": _FALLBACK_FAMILIES, "subfamilies": []}
 
 

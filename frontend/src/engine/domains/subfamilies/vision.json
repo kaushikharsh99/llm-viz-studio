@@ -1,0 +1,252 @@
+[
+  {
+    "id": "vision.isotropic_vit",
+    "domainFamily": "vision",
+    "title": "Isotropic Patch Vision Transformer (ViT)",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "trainingObjectives": ["objective.contrastive_alignment", "objective.self_distillation"],
+    "modelTypes": [
+      "vit", "clip_vision_model", "dinov2", "dinov2_with_registers", "pixtral",
+      "intern_vit_6b", "internvl_vision", "deit", "vit_msn", "data2vec-vision"
+    ]
+  },
+  {
+    "id": "vision.siglip_naflex_pooler",
+    "domainFamily": "vision",
+    "title": "SigLIP NaFlex & Attention-Pool Vision Encoder",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "trainingObjectives": ["objective.contrastive_alignment"],
+    "taskHeads": ["head.embedding_pooling"],
+    "modelTypes": ["siglip", "siglip2", "siglip_vision_model", "siglip2_vision_model"]
+  },
+  {
+    "id": "vision.hierarchical_transformer",
+    "domainFamily": "vision",
+    "title": "Hierarchical Spatial Pyramid Vision Transformer",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "taskHeads": ["head.sequence_classification", "head.embedding_pooling"],
+    "modelTypes": ["swinv2", "swin", "davit", "pvt", "pvt_v2", "dinat", "focalnet", "hiera", "coatnet"]
+  },
+  {
+    "id": "vision.windowed_plus_global_vit",
+    "domainFamily": "vision",
+    "title": "Windowed + Periodic Global Vision Transformer",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "taskHeads": ["head.embedding_pooling"],
+    "modelTypes": ["mllama_vision_model", "qwen_vl", "vitdet", "sam_vit_backbone"],
+    "stages": [
+      {
+        "id": "wvit_patch",
+        "label": "High-Res Patch Stem + 2D Pos/RoPE",
+        "badge": "PATCH STEM",
+        "opKind": "conv",
+        "shapeExpr": "[B, H/p * W/p, D_enc]",
+        "formula": "Z_0 = Conv2d(I, kernel=P, stride=P) + Pos_2D",
+        "summary": "Splits high-resolution images into non-overlapping visual patch tokens without coarse downsampling.",
+        "subModules": ["Conv2d Patch Embed", "2D Abs / Rotary Pos Embed"],
+        "tensorPatterns": ["patch_embed", "pos_embed"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "wvit_blocks",
+        "label": "Windowed Self-Attn + Global Checkpoint Blocks",
+        "badge": "WINDOW+GLOBAL",
+        "opKind": "attention",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, N_win, W^2, D_enc]",
+        "formula": "H_{l+1} = GlobalEveryK(WindowedMHSA(H_l, W)) + MLP",
+        "summary": "Alternates quadratic cost-bounded local window self-attention with periodic full-image global attention blocks.",
+        "subModules": ["Non-Overlapping Window MHSA", "Periodic Global Full-Attn", "Rel-Pos Bias + MLP"],
+        "tensorPatterns": ["blocks\\.", "window", "attn"],
+        "previewKind": "windowed_vision",
+        "edgesFrom": ["wvit_patch"]
+      },
+      {
+        "id": "wvit_neck",
+        "label": "Multi-Scale / Output Neck",
+        "badge": "FPN NECK",
+        "opKind": "head",
+        "shapeExpr": "[B, D_out, H/16, W/16]",
+        "formula": "F = Conv1x1(LN(Conv3x3(Reshape2D(H_L))))",
+        "summary": "Projects spatial patch sequences into dense 2D feature maps for detection/segmentation or VLM alignment.",
+        "subModules": ["2D Feature Reshape", "Channel Conv1x1/3x3 Neck"],
+        "tensorPatterns": ["neck", "fpn"],
+        "previewKind": "head",
+        "edgesFrom": ["wvit_blocks"]
+      }
+    ]
+  },
+  {
+    "id": "vision.modern_cnn",
+    "domainFamily": "vision",
+    "title": "Modern Depthwise ConvNet (ConvNeXt / InternImage)",
+    "priority": "P1",
+    "status": "supported",
+    "trainingObjectives": ["objective.contrastive_alignment"],
+    "taskHeads": ["head.sequence_classification", "head.embedding_pooling"],
+    "modelTypes": ["convnext", "convnextv2", "internimage", "swiftformer", "poolformer"],
+    "architectures": ["ConvNextModel", "ConvNextForImageClassification", "ConvNextV2Model", "ConvNextV2ForImageClassification"],
+    "configKeys": ["hidden_sizes", "depths"],
+    "repoKeywords": ["convnext", "poolformer", "swiftformer"],
+    "stages": [
+      {
+        "id": "mcnn_stem",
+        "label": "4x4 Patchify Conv2d Stem + LayerNorm",
+        "badge": "PATCHIFY CONV",
+        "opKind": "conv",
+        "shapeExpr": "[B, C_0, H/4, W/4]",
+        "formula": "Z_0 = LayerNorm(Conv2d_{4x4, s=4}(I))",
+        "summary": "Downsamples input image 4x immediately via non-overlapping patchify convolution replacing classic 7x7 max-pool stems.",
+        "subModules": ["4x4 Stride-4 Conv2d", "Channels-First LayerNorm"],
+        "tensorPatterns": ["embeddings\\.patch_embeddings", "downsample_layers\\.0"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "mcnn_stages",
+        "label": "4-Stage Depthwise ConvNeXt Pyramids",
+        "badge": "7x7 DW-CONV",
+        "opKind": "conv",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 18,
+        "shapeExpr": "[B, C_s, H/2^(s+1), W/2^(s+1)]",
+        "formula": "y = x + gamma * PWConv_1x1(GRN(GELU(PWConv_1x1(LN(DWConv_{7x7}(x))))))",
+        "summary": "Applies large-kernel 7x7 depthwise spatial mixing followed by inverted 4x pointwise expansion, GELU/GRN, and 2x strided downsampling.",
+        "subModules": ["7x7 Depthwise Spatial Conv", "Inverted Bottleneck (4x PW-Conv)", "LayerScale / Global Response Norm (GRN)"],
+        "tensorPatterns": ["dwconv", "pwconv", "stages\\.", "grn"],
+        "previewKind": "ffn",
+        "edgesFrom": ["mcnn_stem"]
+      },
+      {
+        "id": "mcnn_head",
+        "label": "Global Avg Pool + LayerNorm Classifier",
+        "badge": "CONV HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, K_classes]",
+        "formula": "logits = Linear(LN(Mean_{H,W}(H_stage4)))",
+        "summary": "Globally averages final spatial feature maps before linear classification or dense detection necks.",
+        "subModules": ["Spatial Global Average Pool", "Final LayerNorm + Linear Head"],
+        "tensorPatterns": ["classifier", "layernorm", "head"],
+        "previewKind": "head",
+        "edgesFrom": ["mcnn_stages"]
+      }
+    ]
+  },
+  {
+    "id": "vision.residual_cnn",
+    "domainFamily": "vision",
+    "title": "Multi-Stage Residual ConvNet (ResNet / RegNet / BiT)",
+    "priority": "P1",
+    "status": "supported",
+    "taskHeads": ["head.sequence_classification", "head.embedding_pooling"],
+    "modelTypes": ["resnet", "resnext", "bit", "regnet", "hgnet_v2", "rt_detr_resnet", "timm_backbone"],
+    "architectures": ["ResNetForImageClassification", "ResNetModel", "BitModel", "RegNetForImageClassification"],
+    "repoKeywords": ["resnet", "resnext", "regnet"],
+    "stages": [
+      {
+        "id": "rcnn_stem",
+        "label": "7x7 Conv Stem + BatchNorm + MaxPool",
+        "badge": "CONV STEM",
+        "opKind": "conv",
+        "shapeExpr": "[B, 64, H/4, W/4]",
+        "formula": "Z_0 = MaxPool_{3x3, s=2}(ReLU(BN(Conv2d_{7x7, s=2}(I))))",
+        "summary": "Extracts low-level edges with stride-2 7x7 convolutions, batch normalization, and spatial max pooling.",
+        "subModules": ["7x7 Stride-2 Conv2d", "BatchNorm2d + ReLU", "3x3 Stride-2 MaxPool"],
+        "tensorPatterns": ["embedder", "conv1"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "rcnn_stages",
+        "label": "4-Stage Bottleneck Residual Blocks",
+        "badge": "RESIDUAL STAGES",
+        "opKind": "conv",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 16,
+        "shapeExpr": "[B, C_s, H/32, W/32]",
+        "formula": "y = ReLU(F_1x1_3x3_1x1(x) + ProjectionShortcut(x))",
+        "summary": "Stacks 1x1-3x3-1x1 bottleneck convolutions across four resolution stages with identity and 1x1 strided residual skips.",
+        "subModules": ["1x1 Reduce -> 3x3 Group Conv -> 1x1 Expand", "BatchNorm2d + Identity/Proj Skip"],
+        "tensorPatterns": ["stages\\.", "layer[1-4]", "shortcut"],
+        "previewKind": "ffn",
+        "edgesFrom": ["rcnn_stem"]
+      },
+      {
+        "id": "rcnn_head",
+        "label": "Global Avg Pool + Linear Classifier",
+        "badge": "RESNET HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, K_classes]",
+        "formula": "logits = W_cls * AvgPool_{H,W}(H_4) + b",
+        "summary": "Pools 7x7 spatial activation maps into a single descriptor vector for linear classification.",
+        "subModules": ["Adaptive AvgPool2d(1x1)", "FC Linear Head"],
+        "tensorPatterns": ["classifier", "fc"],
+        "previewKind": "head",
+        "edgesFrom": ["rcnn_stages"]
+      }
+    ]
+  },
+  {
+    "id": "vision.mobile_inverted_cnn",
+    "domainFamily": "vision",
+    "title": "Depthwise Separable / Mobile Hybrid CNN (MobileNet / EfficientNet)",
+    "priority": "P1",
+    "status": "supported",
+    "taskHeads": ["head.sequence_classification", "head.embedding_pooling"],
+    "modelTypes": [
+      "mobilenet_v1", "mobilenet_v2", "mobilenet_v3", "mobilenet_v4",
+      "efficientnet", "efficientnetv2", "levit", "cvt", "mobilevit", "mobilevitv2"
+    ],
+    "architectures": ["MobileNetV2ForImageClassification", "EfficientNetForImageClassification", "MobileViTForImageClassification", "LevitForImageClassification"],
+    "repoKeywords": ["mobilenet", "efficientnet", "mobilevit", "levit"],
+    "stages": [
+      {
+        "id": "mb_stem",
+        "label": "Lightweight Strided Conv2d Stem",
+        "badge": "MOBILE STEM",
+        "opKind": "conv",
+        "shapeExpr": "[B, 32, H/2, W/2]",
+        "formula": "Z_0 = HardSwish(BN(Conv2d_{3x3, s=2}(I)))",
+        "summary": "Compact 3x3 convolution stem keeping FLOPs and mobile memory footprint minimal.",
+        "subModules": ["3x3 Conv Stem", "BatchNorm + SiLU / HardSwish"],
+        "tensorPatterns": ["conv_stem", "stem"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "mb_ir",
+        "label": "Inverted Residual MBConv (+ Squeeze-Excite)",
+        "badge": "MBCONV / SE",
+        "opKind": "conv",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 16,
+        "shapeExpr": "[B, C_s, H/32, W/32]",
+        "formula": "y = x + Proj_1x1(SE(DWConv_{k x k}(Expand_1x1(x))))",
+        "summary": "Expands narrow bottlenecks before depthwise convolutions, channel squeeze-and-excitation gating, and linear 1x1 projection.",
+        "subModules": ["1x1 Linear Expansion", "3x3 / 5x5 Depthwise Conv", "Squeeze-and-Excitation Attention + Residual"],
+        "tensorPatterns": ["blocks\\.", "layer\\.", "squeeze_excite", "expand"],
+        "previewKind": "ffn",
+        "edgesFrom": ["mb_stem"]
+      },
+      {
+        "id": "mb_head",
+        "label": "Pointwise Feature Head + Classifier",
+        "badge": "MOBILE HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, K_classes]",
+        "formula": "logits = Linear(Dropout(AvgPool(Conv1x1(H_L))))",
+        "summary": "Projects final mobile stage features into class logits or edge detection pyramids.",
+        "subModules": ["1x1 Final Expansion Conv", "Global Pool + Classifier"],
+        "tensorPatterns": ["classifier", "conv_1x1"],
+        "previewKind": "head",
+        "edgesFrom": ["mb_ir"]
+      }
+    ]
+  }
+]

@@ -996,8 +996,12 @@ def _parse_text_spec(
     modality: str,
 ) -> ArchSpec:
     model_type = str(cfg.get("model_type") or outer_mt or "unknown").lower()
-    is_t5_like = model_type in ("t5", "mt5", "umt5") or outer_mt in ("t5", "mt5", "umt5") or "Chronos" in outer_arch
-    is_florence_or_bart = model_type in ("florence2", "bart", "mbart") or outer_mt in ("florence2", "bart", "mbart") or "Bart" in outer_arch or "Florence2" in outer_arch
+    is_t5_like = model_type in ("t5", "mt5", "umt5", "longt5") or outer_mt in ("t5", "mt5", "umt5", "longt5") or "Chronos" in outer_arch
+    bart_seq2seq_types = (
+        "florence2", "bart", "mbart", "marian", "pegasus", "pegasus_x", "bigbird_pegasus",
+        "led", "prophetnet", "plbart", "mvp", "blenderbot", "blenderbot-small", "m2m_100", "fsmt",
+    )
+    is_florence_or_bart = model_type in bart_seq2seq_types or outer_mt in bart_seq2seq_types or any(k in outer_arch for k in ("Bart", "Marian", "Pegasus", "Florence2"))
 
     hidden = _get(cfg, "hidden_size", "n_embd", "n_embed", "d_model", "dim", "hidden_dim")
     layers = _get(cfg, "num_decoder_layers", "decoder_layers", "num_hidden_layers", "n_layer", "num_layers", "n_layers")
@@ -1377,17 +1381,6 @@ def _build_domain_arch_spec(raw_cfg: dict, name: str, entry: dict, cls: DomainCl
 def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
     _is_wrap, _col, effective_cfg, outer_mt, archs = unwrap_composite_config(cfg)
     outer_arch = archs[0] if archs else "?"
-    if (
-        ("istftnet" in cfg and ("n_mels" in cfg or "plbert" in cfg))
-        or outer_mt in ("omnivoice", "qwen3_tts")
-        or outer_arch in ("OmniVoice", "Qwen3TTSForConditionalGeneration")
-        or ("audio_codebook_weights" in cfg and "audio_vocab_size" in cfg)
-    ):
-        label = outer_mt or (outer_arch if outer_arch != "?" else "audio/tts")
-        raise SystemExit(
-            f"Unsupported TTS / audio-codec architecture ({label!r}) for '{name}': "
-            "speech synthesis and multi-codebook vocoders are not supported yet."
-        )
     domain_cls, domain_entry, domain_sched = classify_domain_architecture(cfg, name)
     if (
         domain_entry is not None

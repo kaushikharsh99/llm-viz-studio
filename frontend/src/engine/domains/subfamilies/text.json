@@ -1,0 +1,132 @@
+[
+  {
+    "id": "text.causal_dense_llm",
+    "domainFamily": "text",
+    "title": "Causal Dense LLM Decoder",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "generativeParadigms": ["generative.autoregressive"],
+    "trainingObjectives": ["objective.causal_next_token"],
+    "modelTypes": [
+      "llama", "qwen2", "qwen3", "gemma2", "gemma3_text", "olmo2", "olmo3", "smollm3",
+      "mistral", "phi3", "phi4", "bloom", "gpt2", "opt",
+      "gpt_neo", "gpt_neox_japanese", "gpt_bigcode", "openai-gpt", "ctrl", "xglm",
+      "mpt", "persimmon", "stablelm", "starcoder2", "biogpt", "gpt-sw3", "cpmant",
+      "glm4", "arcee", "cohere2", "helium", "internlm3", "exaone", "exaone4",
+      "ernie4_5", "hunyuan_v1_dense", "seed_oss", "apertus", "ministral", "ministral3",
+      "jais2", "iquestcoder", "vaultgemma", "gemma3n_text", "cwm", "nanochat",
+      "granite_swa", "solar_open"
+    ]
+  },
+  {
+    "id": "text.causal_parallel_block",
+    "domainFamily": "text",
+    "title": "Causal Parallel-Block LLM",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "generativeParadigms": ["generative.autoregressive"],
+    "trainingObjectives": ["objective.causal_next_token"],
+    "modelTypes": ["falcon", "gpt_neox", "gptj", "codegen", "phi", "cohere"]
+  },
+  {
+    "id": "text.causal_moe",
+    "domainFamily": "text",
+    "title": "Sparse Mixture-of-Experts LLM",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "generativeParadigms": ["generative.autoregressive"],
+    "trainingObjectives": ["objective.causal_next_token"],
+    "modelTypes": [
+      "qwen3_moe", "mixtral", "glm4_moe", "gpt_oss", "minicpm5_moe", "dbrx", "arctic",
+      "qwen2_moe", "olmoe", "flex_olmo", "granitemoe", "granitemoeshared", "phimoe",
+      "ernie4_5_moe", "hunyuan_v1_moe", "hy_v3", "hy_v4", "dots1", "exaone_moe",
+      "minimax_m2", "longcat_flash", "mimo_v2_flash", "param2moe", "glm4_moe_lite",
+      "step3p5", "afmoe", "laguna", "ergo", "flint", "kolibri1", "mellum", "zaya",
+      "cohere2_moe", "doge"
+    ],
+    "configKeys": ["num_local_experts", "num_experts", "n_routed_experts"]
+  },
+  {
+    "id": "text.causal_mla",
+    "domainFamily": "text",
+    "title": "Multi-Head Latent Attention (MLA) MoE LLM",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "generativeParadigms": ["generative.autoregressive"],
+    "trainingObjectives": ["objective.causal_next_token"],
+    "modelTypes": ["deepseek_v2", "deepseek_v3", "minicpm3", "sarvam_mla", "axk1", "youtu"],
+    "configKeys": ["kv_lora_rank", "qk_nope_head_dim"]
+  },
+  {
+    "id": "text.encoder_only_postln",
+    "domainFamily": "text",
+    "title": "Bidirectional Encoder (Post-LN / Classic)",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "trainingObjectives": ["objective.masked_token_prediction"],
+    "modelTypes": [
+      "bert", "roberta", "xlm-roberta", "xlm_roberta", "deberta", "deberta-v2",
+      "deberta_v2", "mpnet", "distilbert", "albert", "electra", "ernie", "camembert"
+    ]
+  },
+  {
+    "id": "text.encoder_only_rope",
+    "domainFamily": "text",
+    "title": "Bidirectional RoPE Encoder",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "trainingObjectives": ["objective.masked_token_prediction"],
+    "modelTypes": [
+      "modernbert", "nomic_bert", "gte",
+      "eurobert", "ultrabert", "modernbert-decoder", "jina_embeddings_v3",
+      "embedding_gemma2", "roberta-prelayernorm", "megatron-bert", "rembert",
+      "flaubert", "roc_bert", "splinter", "data2vec-text"
+    ]
+  },
+  {
+    "id": "text.encoder_decoder",
+    "domainFamily": "text",
+    "title": "Sequence-to-Sequence Encoder-Decoder",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "generativeParadigms": ["generative.autoregressive"],
+    "trainingObjectives": ["objective.span_corruption"],
+    "modelTypes": [
+      "t5", "mt5", "umt5", "bart", "mbart",
+      "pegasus", "pegasus_x", "bigbird_pegasus", "led", "longt5", "prophetnet",
+      "plbart", "mvp", "blenderbot", "blenderbot-small", "marian", "m2m_100",
+      "fsmt", "bert-generation", "seamless_m4t_v2"
+    ]
+  },
+  {
+    "id": "text.sparse_indexer_llm",
+    "domainFamily": "text",
+    "title": "Sparse Indexer & Hyper-Connection LLM",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "generativeParadigms": ["generative.autoregressive"],
+    "trainingObjectives": ["objective.causal_next_token"],
+    "modelTypes": ["deepseek_v32", "deepseek_v4"],
+    "configKeys": ["index_topk", "index_head_dim"]
+  },
+  {
+    "id": "text.hybrid_linear_attention",
+    "domainFamily": "text",
+    "title": "Hybrid Linear Attention + Causal GQA",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "generativeParadigms": ["generative.autoregressive"],
+    "trainingObjectives": ["objective.causal_next_token"],
+    "modelTypes": ["qwen3_5", "qwen3_5_text", "qwen4_moe", "qwen4_moe_text", "qwen3_next", "kimi_linear", "olmo_hybrid", "lara_mini"],
+    "configKeys": ["linear_conv_kernel_dim", "linear_num_value_heads"]
+  }
+]

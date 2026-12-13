@@ -439,8 +439,6 @@ def test_mla_topology_no_double_count_and_exact_dims():
 
 
 def test_batch_a_bloom_siglip_swinv2_and_tts_guard():
-    import pytest
-
     # 1. BLOOM (`n_embed`, ALiBi, fused QKV, biases, SafeTensors mapping)
     bloom = parse_config(
         {
@@ -520,17 +518,22 @@ def test_batch_a_bloom_siglip_swinv2_and_tts_guard():
     assert swinv2.vision.attention.num_heads == 24
     assert swinv2.vision.attention.head_dim == 32
 
-    # 4. Non-LLM TTS / audio-codec rejection
-    with pytest.raises(SystemExit, match="Unsupported TTS"):
-        parse_config(
-            {"istftnet": {}, "plbert": {}, "n_mels": 80, "hidden_dim": 512, "n_layer": 3},
-            name="hexgrad/Kokoro-82M",
-        )
-    with pytest.raises(SystemExit, match="Unsupported TTS"):
-        parse_config(
-            {"architectures": ["OmniVoice"], "model_type": "omnivoice", "llm_config": {"hidden_size": 1024, "num_hidden_layers": 28}},
-            name="k2-fsa/OmniVoice",
-        )
+    # 4. Audio vocoder & codec-TTS routing through domain pipeline
+    kokoro = parse_config(
+        {"istftnet": {}, "plbert": {}, "n_mels": 80, "hidden_dim": 512, "n_layer": 3},
+        name="hexgrad/Kokoro-82M",
+    )
+    assert kokoro.domain_classification is not None
+    assert kokoro.domain_classification.domainFamily == "audio"
+    assert kokoro.domain_classification.subfamilyId == "audio.neural_vocoder"
+
+    omnivoice = parse_config(
+        {"architectures": ["OmniVoice"], "model_type": "omnivoice", "llm_config": {"hidden_size": 1024, "num_hidden_layers": 28}},
+        name="k2-fsa/OmniVoice",
+    )
+    assert omnivoice.domain_classification is not None
+    assert omnivoice.domain_classification.domainFamily == "audio"
+    assert omnivoice.domain_classification.subfamilyId == "audio.ar_codec_tts_music"
 
 
 def test_batch_b_encoder_only_families_and_mapping():

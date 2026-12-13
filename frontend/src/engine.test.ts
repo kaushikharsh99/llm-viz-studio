@@ -1019,12 +1019,21 @@ describe('TypeScript engine validation', () => {
     expect(swinv2.vision?.attention.head_dim).toBe(32)
     expect(Number.isFinite(swinv2.total_params)).toBe(true)
 
-    expect(() =>
-      parseConfig({ istftnet: {}, plbert: {}, n_mels: 80, hidden_dim: 512, n_layer: 3 }, 'hexgrad/Kokoro-82M')
-    ).toThrow(/Unsupported TTS/)
-    expect(() =>
-      parseConfig({ architectures: ['OmniVoice'], model_type: 'omnivoice', llm_config: { hidden_size: 1024, num_hidden_layers: 28 } }, 'k2-fsa/OmniVoice')
-    ).toThrow(/Unsupported TTS/)
+    const kokoro = parseConfig(
+      { istftnet: {}, plbert: {}, n_mels: 80, hidden_dim: 512, n_layer: 3 },
+      'hexgrad/Kokoro-82M'
+    )
+    expect(kokoro.domainClassification?.domainFamily).toBe('audio')
+    expect(kokoro.domainClassification?.subfamilyId).toBe('audio.neural_vocoder')
+    expect(kokoro.subfamilyGraph?.nodes.length).toBeGreaterThanOrEqual(3)
+
+    const omnivoice = parseConfig(
+      { architectures: ['OmniVoice'], model_type: 'omnivoice', llm_config: { hidden_size: 1024, num_hidden_layers: 28 } },
+      'k2-fsa/OmniVoice'
+    )
+    expect(omnivoice.domainClassification?.domainFamily).toBe('audio')
+    expect(omnivoice.domainClassification?.subfamilyId).toBe('audio.ar_codec_tts_music')
+    expect(omnivoice.subfamilyGraph?.nodes.length).toBeGreaterThanOrEqual(3)
 
     // Verify 2D linear patch_embedding + 256 pos_embed from SafeTensors (SigLIP2-NaFlex) without false mismatch
     const naflexSpec = parseConfig({

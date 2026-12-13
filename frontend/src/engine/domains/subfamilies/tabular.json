@@ -1,0 +1,57 @@
+[
+  {
+    "id": "tabular.row_column_pfn",
+    "domainFamily": "tabular",
+    "title": "Tabular Prior-Fitted / Feature-Token Transformer",
+    "priority": "P4",
+    "status": "planned",
+    "taskHeads": ["head.sequence_classification", "head.anomaly_score"],
+    "modelTypes": ["tabpfn", "tabicl", "ft_transformer", "tabnet", "tabtransformer"],
+    "compatibilityAliases": ["science.tabular_icl_pfn"],
+    "configKeys": ["num_features", "max_num_classes", "n_cat_features", "n_num_features"],
+    "pipelineTags": ["tabular-classification", "tabular-regression"],
+    "repoKeywords": ["tabpfn", "tabicl", "ft-transformer", "tabnet"],
+    "stages": [
+      {
+        "id": "tab_tok",
+        "label": "Column & Row Feature Tokenizer",
+        "badge": "FEATURE TOKENS",
+        "opKind": "embed",
+        "shapeExpr": "[N_rows, F_cols, D]",
+        "formula": "E_{r,f} = Embed_num(x_{r,f}) + Embed_col(f)",
+        "summary": "Projects heterogeneous numerical and categorical columns into dense feature tokens with target y conditioning for train rows.",
+        "subModules": ["Numerical Periodic / Linear Embed", "Categorical Embedding Lookup", "Label Conditioning Projection"],
+        "tensorPatterns": ["encoder", "feature_tokenizer", "y_encoder"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "tab_attn",
+        "label": "Alternating Feature × Row Attention",
+        "badge": "2-AXIS ATTN",
+        "opKind": "attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[N_rows, F_cols, D]",
+        "formula": "H = Attn_rows(Attn_features(H)) with train->test ICL mask",
+        "summary": "Performs alternating column interaction attention and row-wise in-context attention from labeled support rows to query rows.",
+        "subModules": ["Feature-Axis Self-Attention", "Sample / Row-Axis In-Context Attention", "Residual MLP"],
+        "tensorPatterns": ["transformer_encoder", "layers\\.", "self_attn"],
+        "previewKind": "prefix_bidirectional",
+        "edgesFrom": ["tab_tok"]
+      },
+      {
+        "id": "tab_head",
+        "label": "Predictive Distribution / Class Head",
+        "badge": "TABULAR HEAD",
+        "opKind": "head",
+        "shapeExpr": "[N_test, K_classes]",
+        "formula": "P(y_test | D_train, x_test) = softmax(MLP(h_test))",
+        "summary": "Decodes query row representations into class posterior probabilities or continuous target distributions.",
+        "subModules": ["Query Pooler", "Decoder MLP Head"],
+        "tensorPatterns": ["decoder", "head", "classifier"],
+        "previewKind": "head",
+        "edgesFrom": ["tab_attn"]
+      }
+    ]
+  }
+]

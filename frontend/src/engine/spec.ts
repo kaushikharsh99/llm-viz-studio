@@ -1367,20 +1367,6 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model', ctx?: P
   const outerArch = String(unwrapped.outerArchitectures[0] || '?')
   const outerMt = unwrapped.outerModelType || 'unknown'
 
-  const isAudioTtsCustom =
-    ('istftnet' in rawCfg && ('n_mels' in rawCfg || 'plbert' in rawCfg)) ||
-    outerMt === 'omnivoice' ||
-    outerMt === 'qwen3_tts' ||
-    outerArch === 'OmniVoice' ||
-    outerArch === 'Qwen3TTSForConditionalGeneration' ||
-    ('audio_codebook_weights' in rawCfg && 'audio_vocab_size' in rawCfg)
-  if (isAudioTtsCustom) {
-    const label = outerMt !== 'unknown' ? outerMt : outerArch !== '?' ? outerArch : 'audio/tts'
-    throw new UnsupportedConfigError(
-      `Unsupported TTS / audio-codec architecture ('${label}') for '${name}': speech synthesis and multi-codebook vocoders are not supported yet.`
-    )
-  }
-
   const domainProbe = classifyDomainArchitecture({
     rawConfig: rawCfg,
     modelIndex: ctx?.modelIndex,

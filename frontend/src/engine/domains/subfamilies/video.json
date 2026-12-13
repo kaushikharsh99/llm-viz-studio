@@ -1,0 +1,58 @@
+[
+  {
+    "id": "video.joint_spatiotemporal_transformer",
+    "domainFamily": "video",
+    "title": "Spatiotemporal Video Transformer (ViViT / TimeSformer / VideoMAE)",
+    "priority": "P3",
+    "status": "planned",
+    "trainingObjectives": ["objective.masked_reconstruction", "objective.contrastive_alignment"],
+    "taskHeads": ["head.sequence_classification", "head.embedding_pooling"],
+    "modelTypes": ["vivit", "timesformer", "videomae", "videomae_v2", "xclip", "tvp", "videoprism", "videomt"],
+    "architectures": ["VivitForVideoClassification", "TimesformerForVideoClassification", "VideoMAEForVideoClassification", "VideoMAEForPreTraining", "XCLIPModel"],
+    "configKeys": ["num_frames", "tubelet_size"],
+    "pipelineTags": ["video-classification", "zero-shot-video-classification", "text-to-video", "image-to-video"],
+    "repoKeywords": ["vivit", "timesformer", "videomae", "xclip"],
+    "stages": [
+      {
+        "id": "vid_input",
+        "label": "3D Spatiotemporal Tubelet Stem",
+        "badge": "3D TUBELET",
+        "opKind": "conv",
+        "shapeExpr": "[B, T/t * H/p * W/p, D]",
+        "formula": "Z_0 = Conv3D(V, kernel=(t, p, p)) + Pos_3D",
+        "summary": "Projects video clip volume [B, C, T, H, W] into 3D spatiotemporal tubelet tokens with temporal + spatial position encodings.",
+        "subModules": ["3D Tubelet Conv3D", "Temporal + Spatial Embeddings", "Optional [CLS] Token"],
+        "tensorPatterns": ["patch_embeddings", "tubelet", "temporal_embeddings"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "vid_blocks",
+        "label": "Spatiotemporal Attention Stack",
+        "badge": "SPACE-TIME ATTN",
+        "opKind": "attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, N_st, D]",
+        "formula": "H_{l+1} = MLP(LN(H' + Attn_spatial_temporal(LN(H_l))))",
+        "summary": "Attends across frame patches jointly or factorized in time-then-space to capture motion and appearance.",
+        "subModules": ["Temporal Attention / Joint MHSA", "Spatial Self-Attention", "LayerNorm + FFN"],
+        "tensorPatterns": ["encoder\\.layer", "temporal_attention", "attention"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["vid_input"]
+      },
+      {
+        "id": "vid_head",
+        "label": "Clip Pooler & Action Head",
+        "badge": "CLIP HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, C_classes]",
+        "formula": "logits = Linear(Pool(H_L))",
+        "summary": "Aggregates spatiotemporal clip embeddings into action class logits or contrastive video features.",
+        "subModules": ["Temporal/Spatial Mean Pool", "Classification / Projection Head"],
+        "tensorPatterns": ["classifier", "fc_norm", "visual_projection"],
+        "previewKind": "head",
+        "edgesFrom": ["vid_blocks"]
+      }
+    ]
+  }
+]

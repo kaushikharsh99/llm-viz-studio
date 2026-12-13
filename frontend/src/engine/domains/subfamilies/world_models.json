@@ -1,0 +1,58 @@
+[
+  {
+    "id": "world_models.joint_embedding_predictive",
+    "domainFamily": "world_models",
+    "title": "World Model & JEPA Latent Dynamics Predictor",
+    "priority": "P5",
+    "status": "planned",
+    "generativeParadigms": ["generative.latent_world_model"],
+    "trainingObjectives": ["objective.joint_embedding_prediction", "objective.reinforcement_learning"],
+    "taskHeads": ["head.reward_value", "head.action_sequence"],
+    "compatibilityAliases": ["control.world_model_jepa", "video.video_jepa"],
+    "modelTypes": ["ijepa", "vjepa", "vjepa2", "dreamerv3", "genie", "diamond", "muzero", "tdmpc2"],
+    "configKeys": ["predictor_embed_dim", "predictor_depth", "rssm_deter_size", "stoch_size"],
+    "repoKeywords": ["jepa", "ijepa", "vjepa", "dreamer", "genie", "diamond", "muzero", "world-model"],
+    "stages": [
+      {
+        "id": "wm_ctx",
+        "label": "Context Encoder (+ EMA Target)",
+        "badge": "CONTEXT ENC",
+        "opKind": "embed",
+        "shapeExpr": "[B, N_vis, D]",
+        "formula": "s_x = Enc_theta(X_visible),  s_y = stopgrad(Enc_ema(X_target))",
+        "summary": "Encodes unmasked image/video context while an EMA target encoder provides abstract prediction targets.",
+        "subModules": ["Online Context Encoder", "Stop-Grad EMA Target Encoder", "Mask Token Specifier"],
+        "tensorPatterns": ["encoder", "target_encoder", "rssm"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "wm_pred",
+        "label": "Action / Mask Latent Dynamics Predictor",
+        "badge": "DYNAMICS PRED",
+        "opKind": "memory",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, N_masked, D_pred]",
+        "formula": "s_hat_{t+1} = Predictor(s_x, a_t, mask_pos)",
+        "summary": "Rolls out abstract latent representations forward in space or action-conditioned time without reconstructing raw pixels.",
+        "subModules": ["Mask Query + Action Conditioning", "Predictor Transformer / RSSM", "Latent Rollout Transition"],
+        "tensorPatterns": ["predictor", "transition", "dynamics"],
+        "previewKind": "causal",
+        "edgesFrom": ["wm_ctx"]
+      },
+      {
+        "id": "wm_head",
+        "label": "Abstract Representation / Value Head",
+        "badge": "LATENT LOSS",
+        "opKind": "head",
+        "shapeExpr": "[B, N_masked, D_target]",
+        "formula": "L = || s_hat_{t+1} - stopgrad(s_y) ||_2^2 (+ Reward/Value)",
+        "summary": "Aligns predicted future latents with target embeddings or emits imagined reward and actor-critic values.",
+        "subModules": ["L2 Latent Prediction Head", "Optional Reward / Continue Head"],
+        "tensorPatterns": ["predictor_proj", "reward", "value"],
+        "previewKind": "head",
+        "edgesFrom": ["wm_pred"]
+      }
+    ]
+  }
+]

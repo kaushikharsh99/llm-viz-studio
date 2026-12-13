@@ -1,0 +1,57 @@
+[
+  {
+    "id": "spatial_3d.point_transformer",
+    "domainFamily": "spatial_3d",
+    "title": "Spatial 3D Point / Voxel / Field Network",
+    "priority": "P5",
+    "status": "planned",
+    "generativeParadigms": ["generative.diffusion_score"],
+    "taskHeads": ["head.depth_normal", "head.semantic_segmentation"],
+    "modelTypes": ["point_transformer", "pointnet", "minkowski", "trellis", "dust3r", "mast3r", "vggt", "gaussian_splatting", "nerf"],
+    "configKeys": ["num_point_features", "voxel_size", "sh_degree", "gaussian_dim"],
+    "tensorPatterns": ["point_encoder", "xyz", "features_dc", "spconv", "gs_head"],
+    "repoKeywords": ["dust3r", "mast3r", "vggt", "trellis", "triposr", "3dgs", "gaussian", "pointnet", "nerf"],
+    "stages": [
+      {
+        "id": "s3d_in",
+        "label": "3D Geometry / Multi-View Encoder",
+        "badge": "3D GEOM IN",
+        "opKind": "embed",
+        "shapeExpr": "[B, N_pts, 3+F]",
+        "formula": "z_i = Embed_coord(p_i, n_i, f_i) + PosEnc_3D(xyz_i)",
+        "summary": "Encodes unordered 3D points, sparse voxel coordinates, or multi-view image patches with geometric positional embeddings.",
+        "subModules": ["Coordinate / Hash-Grid Encoding", "k-NN Neighborhood / Sparse Stem", "Feature Normalization"],
+        "tensorPatterns": ["xyz", "points", "patch_embed", "voxel"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "s3d_proc",
+        "label": "Local/Alternating 3D Attention & Conv",
+        "badge": "3D BACKBONE",
+        "opKind": "graph_mp",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, N_3d, D]",
+        "formula": "h_i' = sum_{j in N(i)} Attn(q_i, k_j + delta_ij) * (v_j + delta_ij)",
+        "summary": "Exchanges local geometric messages or alternating frame/global view attention across 3D neighborhoods.",
+        "subModules": ["Geometric / Cross-View Attention", "Relative 3D Position Bias", "Feed-Forward / Sparse Conv3D"],
+        "tensorPatterns": ["dec_blocks", "frame_blocks", "global_blocks", "blocks"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["s3d_in"]
+      },
+      {
+        "id": "s3d_render",
+        "label": "3D Splat / Pointmap / Mesh Head",
+        "badge": "3D RENDERER",
+        "opKind": "renderer",
+        "shapeExpr": "[B, H, W, 3] or [N_gauss, SH+Cov]",
+        "formula": "C(r) = sum_i c_i * alpha_i * prod_{j<i}(1 - alpha_j)",
+        "summary": "Decodes 3D pointmaps, SDF surfaces, radiance volumes, or anisotropic 3D Gaussians for differentiable rendering.",
+        "subModules": ["Gaussian / Pointmap Head", "Spherical Harmonics / Depth Output", "Differentiable Rasterizer"],
+        "tensorPatterns": ["downstream_head", "dpt_head", "features_dc", "opacity"],
+        "previewKind": "head",
+        "edgesFrom": ["s3d_proc"]
+      }
+    ]
+  }
+]

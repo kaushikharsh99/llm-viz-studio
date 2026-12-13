@@ -1,0 +1,551 @@
+[
+  {
+    "id": "audio.asr_seq2seq",
+    "domainFamily": "audio",
+    "title": "Audio Encoder-Decoder ASR (Whisper / Moonshine / Seamless)",
+    "priority": "P2",
+    "status": "supported",
+    "generativeParadigms": ["generative.autoregressive"],
+    "trainingObjectives": ["objective.causal_next_token"],
+    "taskHeads": ["head.asr_ctc", "head.sequence_classification"],
+    "modelTypes": ["whisper", "whisper-large-v3-turbo", "moonshine", "seamless_m4t", "speech_to_text"],
+    "architectures": ["WhisperForConditionalGeneration", "WhisperModel", "MoonshineForConditionalGeneration", "Speech2TextForConditionalGeneration"],
+    "configKeys": ["num_mel_bins", "encoder_layers", "decoder_layers"],
+    "pipelineTags": ["automatic-speech-recognition"],
+    "repoKeywords": ["whisper", "moonshine"],
+    "stages": [
+      {
+        "id": "aud_front",
+        "label": "Log-Mel + 2x Conv1d Acoustic Stem",
+        "badge": "ACOUSTIC STEM",
+        "opKind": "conv",
+        "shapeExpr": "[B, T/2, D_model]",
+        "formula": "X_0 = GELU(Conv1d_s2(GELU(Conv1d(Mel(wav))))) + Pos_sin",
+        "summary": "Converts 80/128-bin Log-Mel spectrograms via two Conv1d stride-2 subsampling layers into acoustic frame tokens.",
+        "subModules": ["Log-Mel Spectrogram Extractor", "Conv1d Kernel=3 + GELU", "Sinusoidal Frame Positions"],
+        "tensorPatterns": ["conv1", "conv2", "embed_positions"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "aud_enc",
+        "label": "Bidirectional Acoustic Encoder",
+        "badge": "AUDIO ENC",
+        "opKind": "attention",
+        "repeatCountKey": "encoder_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, T/2, D_model]",
+        "formula": "H_enc = EncoderBlocks(X_0)",
+        "summary": "Encodes full-context acoustic frames with non-causal multi-head self-attention.",
+        "subModules": ["Bidirectional Self-Attention", "LayerNorm", "2-Layer GELU FFN"],
+        "tensorPatterns": ["encoder\\.layers"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["aud_front"]
+      },
+      {
+        "id": "aud_dec",
+        "label": "Cross-Attention Text Transcript Decoder",
+        "badge": "ASR DECODER",
+        "opKind": "cross_attention",
+        "repeatCountKey": "decoder_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, S_txt, V_vocab]",
+        "formula": "P(y_t | y_<t, H_enc) = softmax(Dec(SelfAttn(y_<t), CrossAttn(H_enc)))",
+        "summary": "Autoregressively decodes BPE text tokens and timestamps while cross-attending over acoustic encoder states.",
+        "subModules": ["Causal Self-Attention", "Cross-Attention to Audio", "Vocabulary Projection Head"],
+        "tensorPatterns": ["decoder\\.layers", "encoder_attn", "proj_out"],
+        "previewKind": "cross_attention",
+        "edgesFrom": ["aud_enc"]
+      }
+    ]
+  },
+  {
+    "id": "audio.waveform_ssl_encoder",
+    "domainFamily": "audio",
+    "title": "Waveform SSL Acoustic Encoder (Wav2Vec2 / WavLM / HuBERT)",
+    "priority": "P2",
+    "status": "supported",
+    "trainingObjectives": ["objective.masked_token_prediction", "objective.contrastive_alignment"],
+    "taskHeads": ["head.asr_ctc", "head.sequence_classification", "head.embedding_pooling"],
+    "modelTypes": [
+      "wav2vec2", "wavlm", "hubert", "sew", "sew-d", "unispeech",
+      "unispeech-sat", "data2vec-audio", "wav2vec2-bert", "wav2vec2-conformer", "clvp"
+    ],
+    "architectures": ["Wav2Vec2ForCTC", "Wav2Vec2Model", "WavLMModel", "HubertModel"],
+    "configKeys": ["feat_extract_norm", "conv_dim", "conv_stride"],
+    "repoKeywords": ["wav2vec", "wavlm", "hubert"],
+    "stages": [
+      {
+        "id": "w2v_fe",
+        "label": "7-Stage 1D CNN Waveform Feature Extractor",
+        "badge": "RAW WAVE CNN",
+        "opKind": "conv",
+        "shapeExpr": "[B, T_samples/320, 512]",
+        "formula": "Z_lat = Conv1dStack(wav) -> FeatureProj + PosConvEmbed",
+        "summary": "Learns sub-20ms latent acoustic frames straight from raw 16kHz PCM audio without hand-crafted spectrograms.",
+        "subModules": ["Temporal Conv1d Bank (strides 5,2,2,2,2,2,2)", "Feature Projection Linear", "Grouped Relative Pos Conv"],
+        "tensorPatterns": ["feature_extractor", "feature_projection", "pos_conv_embed"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "w2v_tr",
+        "label": "Bidirectional Transformer / Gated RelPos Stack",
+        "badge": "SSL CONTEXT",
+        "opKind": "attention",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, T_frames, D]",
+        "formula": "C_L = Encoder(Mask(Z_lat))",
+        "summary": "Extracts contextual phonetic and speaker representations with gated relative position biases (WavLM).",
+        "subModules": ["Relative Pos Bidirectional MHSA", "LayerNorm", "Feed-Forward"],
+        "tensorPatterns": ["encoder\\.layers"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["w2v_fe"]
+      },
+      {
+        "id": "w2v_head",
+        "label": "CTC Projection / Contrastive Quantizer Head",
+        "badge": "CTC / SSL HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, T_frames, V_phoneme]",
+        "formula": "logP_CTC = log_softmax(Linear(C_L))",
+        "summary": "Produces framewise alignment probabilities for CTC ASR decoding or speaker classification.",
+        "subModules": ["Dropout + Linear CTC Head"],
+        "tensorPatterns": ["lm_head", "classifier"],
+        "previewKind": "head",
+        "edgesFrom": ["w2v_tr"]
+      }
+    ]
+  },
+  {
+    "id": "audio.conformer_transducer",
+    "domainFamily": "audio",
+    "title": "FastConformer / Conformer ASR (CTC / RNN-T / TDT)",
+    "priority": "P2",
+    "status": "supported",
+    "taskHeads": ["head.asr_transducer", "head.asr_ctc"],
+    "modelTypes": [
+      "parakeet_ctc", "parakeet_rnnt", "parakeet_tdt", "lasr_ctc",
+      "nemotron_asr_streaming", "omniasr", "cohere_asr", "moonshine_streaming", "fun_asr_nano"
+    ],
+    "libraryNames": ["nemo", "espnet"],
+    "repoKeywords": ["parakeet", "conformer", "fastconformer"],
+    "stages": [
+      {
+        "id": "conf_sub",
+        "label": "8x Depthwise Conv2d Acoustic Subsampling",
+        "badge": "CONV SUBSAMPLE",
+        "opKind": "conv",
+        "shapeExpr": "[B, T/8, D_conf]",
+        "formula": "X_0 = DepthwiseConvSubsample_8x(Mel(wav))",
+        "summary": "Compresses 10ms mel frames 8x into 80ms FastConformer tokens for ultra-fast streaming inference.",
+        "subModules": ["Strided Depthwise Conv2d", "Linear Projection"],
+        "tensorPatterns": ["pre_encode", "subsampling"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "conf_blk",
+        "label": "Macaron Conformer Blocks (FFN + MHSA + DWConv + FFN)",
+        "badge": "CONFORMER STACK",
+        "opKind": "attention",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 18,
+        "shapeExpr": "[B, T/8, D_conf]",
+        "formula": "x' = FFN_half -> RelMHSA -> DepthwiseConv1d -> FFN_half -> LN",
+        "summary": "Combines global relative-RoPE self-attention with local depthwise convolution and half-step Macaron FFNs.",
+        "subModules": ["Half-Step Macaron FFN", "Relative Self-Attention", "Depthwise Separable Conv Module"],
+        "tensorPatterns": ["feed_forward1", "self_attn", "conv\\.depthwise", "feed_forward2"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["conf_sub"]
+      },
+      {
+        "id": "conf_joint",
+        "label": "CTC / RNN-T / TDT Joint Prediction Head",
+        "badge": "RNNT / TDT JOINT",
+        "opKind": "head",
+        "shapeExpr": "[B, T, U, V_tok + D_dur]",
+        "formula": "logits = Linear(ReLU(W_enc * h_t + W_pred * LSTM(y_{<u})))",
+        "summary": "Combines encoder acoustics with autoregressive label predictor and optional Token-and-Duration skipping.",
+        "subModules": ["LSTM Label Predictor", "Joint Additive Network + TDT Durations"],
+        "tensorPatterns": ["decoder\\.prediction", "joint"],
+        "previewKind": "head",
+        "edgesFrom": ["conf_blk"]
+      }
+    ]
+  },
+  {
+    "id": "audio.fastconformer_aed",
+    "domainFamily": "audio",
+    "title": "FastConformer Attention Encoder-Decoder (Canary)",
+    "priority": "P2",
+    "status": "supported",
+    "generativeParadigms": ["generative.autoregressive"],
+    "modelTypes": ["canary"],
+    "architectures": ["CanaryForConditionalGeneration"],
+    "stages": [
+      {
+        "id": "ca_sub",
+        "label": "8x Conformer Acoustic Subsampling + Task Tokens",
+        "badge": "CONFORMER STEM",
+        "opKind": "conv",
+        "shapeExpr": "[B, T/8, D]",
+        "formula": "X_0 = Subsample8x(Mel(wav))",
+        "summary": "Compresses speech spectrograms cleanly before multi-lingual Conformer encoding.",
+        "subModules": ["Depthwise Conv Subsampling", "Prompted Task/Language Tokens"],
+        "tensorPatterns": ["subsampling"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "ca_enc",
+        "label": "FastConformer Encoder",
+        "badge": "FASTCONFORMER",
+        "opKind": "attention",
+        "repeatCountKey": "encoder_layers",
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, T/8, D]",
+        "formula": "H_enc = ConformerLayers(X_0)",
+        "summary": "Extracts multilingual speech states with Macaron + DepthwiseConv blocks.",
+        "subModules": ["Macaron FFNs", "Relative MHSA + Depthwise Conv"],
+        "tensorPatterns": ["encoder\\.layers"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["ca_sub"]
+      },
+      {
+        "id": "ca_dec",
+        "label": "Transformer Cross-Attention Decoder",
+        "badge": "AED DECODER",
+        "opKind": "cross_attention",
+        "repeatCountKey": "decoder_layers",
+        "defaultRepeatCount": 8,
+        "shapeExpr": "[B, S, V]",
+        "formula": "y_t = Decoder(y_<t, CrossAttn(H_enc))",
+        "summary": "Generates ASR transcriptions or cross-lingual speech translations conditioned on prompt language tags.",
+        "subModules": ["Causal Self-Attn", "Encoder-Decoder Cross-Attn", "Multilingual LM Head"],
+        "tensorPatterns": ["decoder\\.layers"],
+        "previewKind": "cross_attention",
+        "edgesFrom": ["ca_enc"]
+      }
+    ]
+  },
+  {
+    "id": "audio.mel_patch_encoder",
+    "domainFamily": "audio",
+    "title": "Spectrogram 2D Patch Encoder (AST / BEATs / HTSAT)",
+    "priority": "P2",
+    "status": "supported",
+    "taskHeads": ["head.sequence_classification", "head.embedding_pooling"],
+    "modelTypes": ["audio-spectrogram-transformer", "ast", "beats", "htsat"],
+    "architectures": ["ASTForAudioClassification", "ASTModel"],
+    "stages": [
+      {
+        "id": "ast_patch",
+        "label": "Time-Frequency 16x16 Spectrogram Patcher",
+        "badge": "2D MEL PATCH",
+        "opKind": "conv",
+        "shapeExpr": "[B, N_tf, D]",
+        "formula": "Z_0 = [CLS; Distill] + Conv2d_patch(Mel_TxF) + Pos_2D",
+        "summary": "Treats 2D time-frequency Log-Mel spectrograms as image-like patches via ViT convolution.",
+        "subModules": ["2D Conv Patch Embed", "[CLS] + [DIST] Tokens"],
+        "tensorPatterns": ["patch_embeddings"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "ast_enc",
+        "label": "Spectrogram Self-Attention Stack",
+        "badge": "TF-ATTN STACK",
+        "opKind": "attention",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, N_tf+2, D]",
+        "formula": "H_L = TransformerEncoder(Z_0)",
+        "summary": "Captures harmonic, temporal, and environmental event patterns jointly across time and frequency.",
+        "subModules": ["Full Bidirectional MHSA", "LayerNorm + GELU MLP"],
+        "tensorPatterns": ["encoder\\.layer"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["ast_patch"]
+      },
+      {
+        "id": "ast_head",
+        "label": "AudioSet Tagging / Contrastive Pool Head",
+        "badge": "AUDIO HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, C_events]",
+        "formula": "logits = Linear(LN(mean(CLS, DIST)))",
+        "summary": "Emits multi-label acoustic event tags or CLAP contrastive embeddings.",
+        "subModules": ["Dual Token Pooling", "Multi-Label Linear Head"],
+        "tensorPatterns": ["classifier"],
+        "previewKind": "head",
+        "edgesFrom": ["ast_enc"]
+      }
+    ]
+  },
+  {
+    "id": "audio.neural_codec_rvq_fsq",
+    "domainFamily": "audio",
+    "title": "Neural Audio Codec (Mimi / EnCodec / DAC / LiquidCodec)",
+    "priority": "P2",
+    "status": "supported",
+    "generativeParadigms": ["generative.vq_latent"],
+    "modelTypes": ["mimi", "encodec", "dac", "snac", "xcodec", "xcodec2", "neucodec", "liquid_codec", "wavtokenizer"],
+    "architectures": ["EncodecModel", "DacModel", "MimiModel"],
+    "configKeys": ["num_quantizers", "codebook_size", "quantization_levels"],
+    "stages": [
+      {
+        "id": "cod_enc",
+        "label": "Streaming SEANet Conv1d Encoder",
+        "badge": "SEANET ENC",
+        "opKind": "conv",
+        "shapeExpr": "[B, D_lat, T_frames]",
+        "formula": "z = Conv1d_Encoder(wav) with residual dilated blocks",
+        "summary": "Downsamples high-rate PCM waveform cleanly into compact latent acoustic frames.",
+        "subModules": ["Causal / Streaming Conv1d Blocks", "Dilated Residual Units", "Semantic Distillation"],
+        "tensorPatterns": ["encoder\\.layers"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "cod_quant",
+        "label": "RVQ / FSQ Multi-Codebook Vector Quantizer",
+        "badge": "RVQ / FSQ CODEBOOK",
+        "opKind": "latent",
+        "repeatCountKey": "num_quantizers",
+        "defaultRepeatCount": 8,
+        "shapeExpr": "[B, Q_books, T_frames] discrete codes",
+        "formula": "z_q = sum_{q=1}^Q Codebook_q[argmin ||r_q - e_k||]  or  FSQ(proj(z))",
+        "summary": "Quantizes continuous acoustic frames into discrete hierarchical codebooks (RVQ) or bounded scalars (FSQ).",
+        "subModules": ["Residual Vector Quantizer Stack", "VQ Codebook Tables / FSQ Levels"],
+        "tensorPatterns": ["quantizer", "codebook"],
+        "previewKind": "moe",
+        "edgesFrom": ["cod_enc"]
+      },
+      {
+        "id": "cod_dec",
+        "label": "ConvTranspose1d Waveform Decoder",
+        "badge": "WAVE DECODER",
+        "opKind": "conv",
+        "shapeExpr": "[B, 1, T_wav]",
+        "formula": "wav_hat = SEANet_TransposedConvDecoder(z_q)",
+        "summary": "Reconstructs high-fidelity 24kHz/48kHz waveform directly from discrete codec embeddings.",
+        "subModules": ["Upsampling ConvTranspose1d", "ELU/Snake Residual Blocks"],
+        "tensorPatterns": ["decoder\\.layers"],
+        "previewKind": "head",
+        "edgesFrom": ["cod_quant"]
+      }
+    ]
+  },
+  {
+    "id": "audio.ar_codec_tts_music",
+    "domainFamily": "audio",
+    "title": "Autoregressive Codec TTS & Music LM (Qwen3-TTS / MusicGen / OmniVoice)",
+    "priority": "P2",
+    "status": "supported",
+    "compatibilityAliases": ["audio.neural_codec_language_model"],
+    "generativeParadigms": ["generative.autoregressive"],
+    "modelTypes": [
+      "qwen3_tts", "omnivoice", "musicgen", "musicgen_melody", "audiogen",
+      "audiolm", "valle", "bark", "parler_tts", "fish_speech", "chatterbox"
+    ],
+    "architectures": ["MusicgenForConditionalGeneration", "OmniVoice", "Qwen3TTSForConditionalGeneration", "BarkModel"],
+    "configKeys": ["audio_vocab_size", "audio_codebook_weights"],
+    "repoKeywords": ["musicgen", "omnivoice", "qwen3-tts", "parler", "chatterbox", "fish-speech"],
+    "stages": [
+      {
+        "id": "ctts_cond",
+        "label": "Text / Prompt Encoder + Delay-Pattern Codecs",
+        "badge": "TEXT + CODE EMBED",
+        "opKind": "embed",
+        "shapeExpr": "[B, S_txt + K * T_aud, D]",
+        "formula": "E = Concat(TextEnc(prompt), sum_{k=1}^K Emb_k(c_{t-k}))",
+        "summary": "Conditions generation on text descriptions or reference voice audio with delayed multi-codebook alignment.",
+        "subModules": ["Text / Phoneme Conditioning", "K-Codebook Offset Embeddings"],
+        "tensorPatterns": ["text_encoder", "embed_tokens"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "ctts_ar",
+        "label": "Autoregressive Codec Language Model",
+        "badge": "CODEC LM",
+        "opKind": "attention",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, T_aud, D]",
+        "formula": "P(c_{t, 1..K} | c_{<t}, text) = CausalLM(H_l)",
+        "summary": "Predicts discrete acoustic/semantic audio tokens across interleaved parallel or delayed streams.",
+        "subModules": ["Causal Self-Attention / Cross-Attn", "Multi-Head Codec Logit Heads"],
+        "tensorPatterns": ["decoder", "model\\.layers", "linears"],
+        "previewKind": "causal",
+        "edgesFrom": ["ctts_cond"]
+      },
+      {
+        "id": "ctts_voc",
+        "label": "Audio Codec Waveform Synthesizer",
+        "badge": "CODEC DECODE",
+        "opKind": "renderer",
+        "shapeExpr": "[B, 1, T_wav]",
+        "formula": "wav = CodecDecoder(codebook_tokens_{1:K})",
+        "summary": "Converts predicted multi-codebook acoustic tokens cleanly into continuous speech or music.",
+        "subModules": ["EnCodec / DAC / Mimi Decoder"],
+        "tensorPatterns": ["audio_encoder", "codec", "vocoder"],
+        "previewKind": "head",
+        "edgesFrom": ["ctts_ar"]
+      }
+    ]
+  },
+  {
+    "id": "audio.conversational_speech_ar",
+    "domainFamily": "audio",
+    "title": "Backbone + Depth Dual-AR Speech Model (CSM / Dia / Moshi)",
+    "priority": "P2",
+    "status": "supported",
+    "generativeParadigms": ["generative.autoregressive"],
+    "modelTypes": ["csm", "dia", "higgs_audio_v2", "moshi_depth", "gradium_phonon_tts"],
+    "architectures": ["CsmForConditionalGeneration"],
+    "stages": [
+      {
+        "id": "csar_back",
+        "label": "Temporal Backbone Transformer (c_0 + Context)",
+        "badge": "TEMPORAL BACKBONE",
+        "opKind": "attention",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 16,
+        "shapeExpr": "[B, T_frames, D_back]",
+        "formula": "h_t = Backbone(sum_k Emb_k(c_{t-1, k}) + Text_Ctx)",
+        "summary": "Processes coarse zeroth semantic codec tokens plus turn-taking history across long conversational sequences.",
+        "subModules": ["Semantic Zeroth Codebook", "Causal RoPE Backbone"],
+        "tensorPatterns": ["backbone", "model\\.layers"],
+        "previewKind": "causal"
+      },
+      {
+        "id": "csar_depth",
+        "label": "Fast Per-Frame Depth Decoder (c_1 .. c_Q)",
+        "badge": "DEPTH AR DECODER",
+        "opKind": "attention",
+        "repeatCountKey": "depth_decoder_layers",
+        "defaultRepeatCount": 4,
+        "shapeExpr": "[B * T, Q, D_depth]",
+        "formula": "P(c_{t,q} | h_t, c_{t,<q}) = DepthTransformer(h_t, c_{t,0:q-1})",
+        "summary": "Runs a compact autoregressive decoder over Q residual acoustic codebooks within every single temporal frame.",
+        "subModules": ["Hidden Conditioning Linear", "Fast Depth Attention Stack", "Per-Level Codebook Head"],
+        "tensorPatterns": ["depth_decoder", "codebook_head"],
+        "previewKind": "causal",
+        "edgesFrom": ["csar_back"]
+      },
+      {
+        "id": "csar_wav",
+        "label": "Mimi / Neural Codec Decoder",
+        "badge": "SPEECH OUTPUT",
+        "opKind": "renderer",
+        "shapeExpr": "[B, 1, T_wav]",
+        "formula": "wav = MimiDecode(c_{1..T, 0..Q})",
+        "summary": "Synthesizes expressive conversational speech with natural turns and prosody.",
+        "subModules": ["Streaming Codec Decoder"],
+        "tensorPatterns": ["codec_model"],
+        "previewKind": "head",
+        "edgesFrom": ["csar_depth"]
+      }
+    ]
+  },
+  {
+    "id": "audio.flow_diffusion_tts",
+    "domainFamily": "audio",
+    "title": "Flow-Matching / Diffusion TTS (F5-TTS / CosyVoice / VibeVoice)",
+    "priority": "P2",
+    "status": "supported",
+    "generativeParadigms": ["generative.flow_matching", "generative.diffusion_score"],
+    "modelTypes": ["f5_tts", "e2_tts", "matcha_tts", "cosyvoice", "xtts", "vibevoice", "pocket_tts"],
+    "repoKeywords": ["f5-tts", "cosyvoice", "matcha", "xtts", "vibevoice"],
+    "stages": [
+      {
+        "id": "ftts_cond",
+        "label": "Text Aligner + Reference Audio Conditioning",
+        "badge": "TEXT/PROMPT ALIGN",
+        "opKind": "embed",
+        "shapeExpr": "[B, T_mel, D_cond]",
+        "formula": "c = Interpolate(TextEmbed, T_mel) + MaskedMel(ref)",
+        "summary": "Expands character/phoneme tokens or semantic LLM tokens to target acoustic frame duration.",
+        "subModules": ["ConvNeXtV2 Text Refinement", "Zero-Shot Audio Prompt Mask"],
+        "tensorPatterns": ["text_embed", "input_embed"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "ftts_flow",
+        "label": "Conditional Flow-Matching DiT / U-Net",
+        "badge": "FLOW / ODE STEP",
+        "opKind": "sampler",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 22,
+        "shapeExpr": "[B, T_mel, F_mels]",
+        "formula": "dx_t/dt = v_theta(x_t, t, c); ODE_solve(x_0 -> mel_hat)",
+        "summary": "Transports Gaussian noise straight toward target Mel spectrograms or continuous acoustic latents along optimal flow paths.",
+        "subModules": ["AdaLN-Zero Time Conditioning", "RoPE DiT / UNet Blocks", "Euler / Midpoint ODE Solver"],
+        "tensorPatterns": ["transformer_blocks", "dit", "time_embed"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["ftts_cond"]
+      },
+      {
+        "id": "ftts_voc",
+        "label": "Vocos / BigVGAN Vocoder Output",
+        "badge": "VOCODER WAV",
+        "opKind": "renderer",
+        "shapeExpr": "[B, 1, T_wav]",
+        "formula": "wav = Vocoder(mel_hat)",
+        "summary": "Reconstructs phase-coherent waveform from generated Mel spectrograms or latents.",
+        "subModules": ["Mel-to-Waveform Synthesis"],
+        "tensorPatterns": ["vocoder", "bigvgan", "vocos"],
+        "previewKind": "head",
+        "edgesFrom": ["ftts_flow"]
+      }
+    ]
+  },
+  {
+    "id": "audio.neural_vocoder",
+    "domainFamily": "audio",
+    "title": "Neural Vocoder & Harmonic-Plus-iSTFT Synthesis (Kokoro / HiFi-GAN / BigVGAN)",
+    "priority": "P2",
+    "status": "supported",
+    "taskHeads": ["head.vocoder"],
+    "modelTypes": ["hifigan", "bigvgan", "vocos", "istftnet", "styletts2", "speecht5_hifigan"],
+    "configKeys": ["istftnet", "plbert", "upsample_rates"],
+    "repoKeywords": ["kokoro", "hifigan", "bigvgan", "vocos"],
+    "stages": [
+      {
+        "id": "voc_plbert",
+        "label": "Acoustic / Style / PLBERT Duration Conditioning",
+        "badge": "PROSODY / MEL IN",
+        "opKind": "embed",
+        "shapeExpr": "[B, C_mel, T_frames]",
+        "formula": "H_ac = DurationAlign(PLBERT(phonemes), style_vec)",
+        "summary": "Prepares phoneme-aligned acoustic features, style vectors, or Mel frames for waveform synthesis.",
+        "subModules": ["Phoneme / PLBERT Text Encoder", "Prosody & Pitch F0 Predictors"],
+        "tensorPatterns": ["plbert", "predictor", "text_encoder"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "voc_up",
+        "label": "Multi-Scale / Multi-Period Residual Generator (ISTFTNet / BigVGAN)",
+        "badge": "UPSAMPLE CONV",
+        "opKind": "conv",
+        "repeatCountKey": "n_layer",
+        "defaultRepeatCount": 6,
+        "shapeExpr": "[B, C_up, T_hop]",
+        "formula": "h = AntiAliasedSnakeResBlock(UpsampleConvTranspose(H_ac))",
+        "summary": "Upsamples acoustic features across strided transposed convolutions with multi-receptive-field residual blocks.",
+        "subModules": ["ConvTranspose1d Upsamplers", "Multi-Receptive Field Fusion (MRF)", "Snake / LeakyReLU Periodics"],
+        "tensorPatterns": ["istftnet", "ups", "resblocks", "generator"],
+        "previewKind": "ffn",
+        "edgesFrom": ["voc_plbert"]
+      },
+      {
+        "id": "voc_istft",
+        "label": "Inverse STFT / Wave Synthesis Head",
+        "badge": "WAVEFORM OUT",
+        "opKind": "renderer",
+        "shapeExpr": "[B, 1, T_wav]",
+        "formula": "wav = iSTFT(mag * exp(i * phase))  or  tanh(Conv1d_post(h))",
+        "summary": "Synthesizes phase and magnitude Fourier coefficients via inverse STFT or direct convolutional audio output.",
+        "subModules": ["Magnitude + Phase Conv Head", "Inverse Short-Time Fourier Transform"],
+        "tensorPatterns": ["conv_post", "stft", "wave"],
+        "previewKind": "head",
+        "edgesFrom": ["voc_up"]
+      }
+    ]
+  }
+]

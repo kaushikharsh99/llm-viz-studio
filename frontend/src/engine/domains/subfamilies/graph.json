@@ -1,0 +1,58 @@
+[
+  {
+    "id": "graph.graph_transformer",
+    "domainFamily": "graph",
+    "title": "Graph Neural Network & Graph Transformer",
+    "priority": "P4",
+    "status": "planned",
+    "taskHeads": ["head.node_classification", "head.link_prediction", "head.graph_property"],
+    "modelTypes": ["graphormer", "gcn", "gat", "graphsage", "gin", "graphgps", "tokengt"],
+    "architectures": ["GraphormerForGraphClassification", "GraphormerModel"],
+    "compatibilityAliases": ["science.graph_transformer"],
+    "configKeys": ["num_spatial", "num_in_degree", "num_out_degree", "num_edges", "edge_type"],
+    "pipelineTags": ["graph-ml"],
+    "repoKeywords": ["graphormer", "graphgps", "gat", "graphsage"],
+    "stages": [
+      {
+        "id": "gnn_in",
+        "label": "Node, Edge & Structural Encoding",
+        "badge": "GRAPH INPUT",
+        "opKind": "embed",
+        "shapeExpr": "[|V|, D_v], [|E|, D_e]",
+        "formula": "h_i^{(0)} = W_node x_i + Emb_deg(deg^-, deg^+) + Bias_SPD(d_ij)",
+        "summary": "Embeds node features, edge attributes, centrality degrees, and shortest-path distance structural biases.",
+        "subModules": ["Atom / Node Feature Embed", "Degree Centrality Encoding", "Shortest-Path Spatial Bias"],
+        "tensorPatterns": ["graph_node_feature", "spatial_pos", "edge_encoding"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "gnn_mp",
+        "label": "Message Passing / Graph Attention Stack",
+        "badge": "MESSAGE PASS",
+        "opKind": "graph_mp",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[|V|, D]",
+        "formula": "h_v^{(l+1)} = Update(h_v^{(l)}, Aggregate_{u in N(v)} Msg(h_v, h_u, e_uv))",
+        "summary": "Aggregates neighbor messages or structurally biased multi-head self-attention across graph edges.",
+        "subModules": ["Graph Self-Attention / Neighbor Agg", "Edge Bias Injection", "Node Feed-Forward"],
+        "tensorPatterns": ["layers\\.", "self_attn", "graph_attn"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["gnn_in"]
+      },
+      {
+        "id": "gnn_out",
+        "label": "Graph Readout / Link / Node Head",
+        "badge": "GRAPH HEAD",
+        "opKind": "head",
+        "shapeExpr": "[|V|, C] or [1, C_graph]",
+        "formula": "y = Head(Readout([CLS] or sum_{v in V} h_v^{(L)}))",
+        "summary": "Pools node states for whole-graph property prediction, node classification, or edge link scoring.",
+        "subModules": ["Virtual Node / Mean-Sum Readout", "Property / Edge Linear Head"],
+        "tensorPatterns": ["downstream_proj", "lm_head_transform", "classifier"],
+        "previewKind": "head",
+        "edgesFrom": ["gnn_mp"]
+      }
+    ]
+  }
+]

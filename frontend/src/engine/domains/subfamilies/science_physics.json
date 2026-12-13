@@ -1,0 +1,56 @@
+[
+  {
+    "id": "science_physics.weather_climate_model",
+    "domainFamily": "science_physics",
+    "title": "Physics Mesh / Neural Operator (WeatherNext2 / FNO / PINN)",
+    "priority": "P5",
+    "status": "planned",
+    "trainingObjectives": ["objective.physics_residual", "objective.reconstruction"],
+    "taskHeads": ["head.forecast_distribution", "head.forecast_point"],
+    "modelTypes": ["weathernext2", "graphcast", "fno", "sfno", "deeponet", "pinn", "fourcastnet", "aurora", "pangu"],
+    "configKeys": ["mesh_splits", "noise_channels", "latent_levels", "modes"],
+    "repoKeywords": ["weathernext", "graphcast", "fourcastnet", "aurora", "pangu", "fno", "deeponet", "pinn"],
+    "stages": [
+      {
+        "id": "sci_grid2mesh",
+        "label": "Grid-to-Mesh / Spectral Encoder",
+        "badge": "GRID -> MESH",
+        "opKind": "graph_mp",
+        "shapeExpr": "[B, N_latlon, C_vars] -> [N_mesh, D]",
+        "formula": "H_mesh = BipartiteGNN(X_grid, E_{grid->mesh})",
+        "summary": "Maps multi-variable physical grid states or spectral Fourier modes onto a multi-resolution icosahedral mesh or operator space.",
+        "subModules": ["Variable Surface + Pressure Embed", "Grid-to-Mesh / FFT Lift", "Noise / Ensemble Conditioning"],
+        "tensorPatterns": ["grid2mesh", "spectral", "fno", "mesh"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "sci_proc",
+        "label": "Multi-Mesh Processor / Integral Kernel",
+        "badge": "PHYSICS PROC",
+        "opKind": "spectral",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 16,
+        "shapeExpr": "[B, N_mesh, D]",
+        "formula": "u_{l+1} = sigma(W u_l + F^{-1}(R_l * F(u_l)))",
+        "summary": "Propagates dynamics across hierarchical mesh edges, spectral frequency kernels, or coordinate differential operators.",
+        "subModules": ["Multi-Scale Edge Message Passing", "Spectral Convolution / FFT Kernel", "LayerNorm + Residual Update"],
+        "tensorPatterns": ["processor", "mesh_gnn", "fourier", "trunk"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["sci_grid2mesh"]
+      },
+      {
+        "id": "sci_mesh2grid",
+        "label": "Mesh-to-Grid / Rollout Decoder",
+        "badge": "FIELD OUTPUT",
+        "opKind": "head",
+        "shapeExpr": "[B, N_latlon, C_out]",
+        "formula": "X_{t+dt} = X_t + Decoder(H_mesh, E_{mesh->grid})",
+        "summary": "Projects latent physical dynamics back to spatial coordinates to predict residual deltas over dt.",
+        "subModules": ["Mesh-to-Grid Projection", "Delta Residual Update", "Physics Conservation Check"],
+        "tensorPatterns": ["mesh2grid", "decoder", "head"],
+        "previewKind": "head",
+        "edgesFrom": ["sci_proc"]
+      }
+    ]
+  }
+]

@@ -1,0 +1,55 @@
+[
+  {
+    "id": "biosignal.ecg_encoder",
+    "domainFamily": "biosignal",
+    "title": "Physiological Biosignal Encoder (ECG / EEG / EMG)",
+    "priority": "P6",
+    "status": "planned",
+    "taskHeads": ["head.sequence_classification", "head.anomaly_score"],
+    "modelTypes": ["ecg_fm", "eegnet", "eeg_conformer", "bendr", "deepsleepnet"],
+    "configKeys": ["num_leads", "sampling_rate_hz", "montage", "eeg_channels"],
+    "repoKeywords": ["ecg", "eeg", "emg", "biosignal", "polysomnography", "ppg"],
+    "stages": [
+      {
+        "id": "bio_sig_in",
+        "label": "Multi-Lead / Electrode Time-Freq Stem",
+        "badge": "BIO WAVEFORM",
+        "opKind": "conv",
+        "shapeExpr": "[B, C_leads, T_samples]",
+        "formula": "Z_0 = SpatialElectrodeConv(TemporalConv1D(X_sig))",
+        "summary": "Filters noisy ECG leads or EEG scalp electrodes across temporal bandpass convolutions and spatial channel montages.",
+        "subModules": ["Temporal Bandpass Conv1D", "Spatial Electrode / Lead Conv", "Lead Channel Encoding"],
+        "tensorPatterns": ["temporal_conv", "spatial_conv", "feature_extractor"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "bio_sig_enc",
+        "label": "Channel-Temporal Physiological Backbone",
+        "badge": "SIGNAL CORE",
+        "opKind": "attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 8,
+        "shapeExpr": "[B, N_win, D]",
+        "formula": "H' = ConformerBlock(Z_0) with channel-invariant attention",
+        "summary": "Models arrhythmia rhythms, sleep epoch transitions, or evoked brain potentials across multi-channel windows.",
+        "subModules": ["Channel-Temporal Self-Attention", "Depthwise Temporal Conv", "Feed-Forward Network"],
+        "tensorPatterns": ["encoder\\.layers", "conformer", "resblocks"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["bio_sig_in"]
+      },
+      {
+        "id": "bio_sig_head",
+        "label": "Clinical Arrhythmia / Stage Classifier",
+        "badge": "BIO HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, K_events]",
+        "formula": "logits = Linear(StatPool(H_L))",
+        "summary": "Aggregates physiological recordings to classify clinical waveforms, sleep stages, or neural states.",
+        "subModules": ["Mean+Std Temporal Pool", "Multi-Label Clinical Head"],
+        "tensorPatterns": ["classifier", "fc"],
+        "previewKind": "head",
+        "edgesFrom": ["bio_sig_enc"]
+      }
+    ]
+  }
+]

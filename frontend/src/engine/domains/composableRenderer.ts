@@ -399,21 +399,43 @@ export function computeComposableDiagramLayout(
     y += boxH + rowGap
   }
 
-  // Connect bottom-to-top DAG edges in forward execution direction
+  // Connect bottom-to-top DAG edges in forward execution direction; route skip connections via side lane
+  const rowIndexById = new Map<string, number>()
+  reversedRows.forEach((row, rIdx) => {
+    for (const item of row.items) rowIndexById.set(item.id, rIdx)
+  })
+  let skipGutter = 0
   for (const e of ir.edges) {
     const src = allNodes.get(e.from)
     const dst = allNodes.get(e.to)
     if (!src || !dst) continue
-    spineEdges.push({
-      fromId: src.id,
-      toId: dst.id,
-      fromX: src.cx,
-      fromY: src.topY,
-      toX: dst.cx,
-      toY: dst.bottomY + 3,
-      label: e.label,
-      style: e.dashed ? 'dashed' : 'solid',
-    })
+    const srcRow = rowIndexById.get(src.id) ?? 0
+    const dstRow = rowIndexById.get(dst.id) ?? 0
+    const isSkipJump = Math.abs(srcRow - dstRow) > 1
+    if (isSkipJump) {
+      skipGutter++
+      spineEdges.push({
+        fromId: src.id,
+        toId: dst.id,
+        fromX: src.leftX - 2,
+        fromY: src.y + src.height / 2,
+        toX: dst.leftX - 3,
+        toY: dst.y + dst.height / 2,
+        label: e.label ? `skip:${e.label}` : 'skip',
+        style: 'dashed',
+      })
+    } else {
+      spineEdges.push({
+        fromId: src.id,
+        toId: dst.id,
+        fromX: src.cx,
+        fromY: src.topY,
+        toX: dst.cx,
+        toY: dst.bottomY + 3,
+        label: e.label,
+        style: e.dashed ? 'dashed' : 'solid',
+      })
+    }
   }
 
   // Helpful margin callouts (Domain Family + I/O summary)

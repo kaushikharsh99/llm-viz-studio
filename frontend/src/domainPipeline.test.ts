@@ -251,4 +251,88 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
     expect(peftRes.classification.domainFamily).toBe('text')
     expect(peftRes.classification.confidence).toBe('manifest')
   })
+
+  it('Batch 1: renders all 28 P1+P2 Multimodal & Audio subfamilies across 2D, 3D Atlas, and Watch Live Explanation', () => {
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    const batch1Cases: Array<[string, Record<string, any>]> = [
+      // Remaining P1 (10)
+      ['text.sparse_indexer_llm', { model_type: 'deepseek_v32', hidden_size: 4096, num_hidden_layers: 32, num_attention_heads: 32, index_topk: 2048, vocab_size: 129280 }],
+      ['text.hybrid_linear_attention', { model_type: 'olmo_hybrid', hidden_size: 2048, num_hidden_layers: 24, num_attention_heads: 16, layer_types: ['linear_attention', 'full_attention'], vocab_size: 100278 }],
+      ['vision.hierarchical_transformer', { model_type: 'swin', hidden_size: 768, num_hidden_layers: 12, image_size: 224, patch_size: 4, depths: [2, 2, 6, 2], num_heads: [3, 6, 12, 24] }],
+      ['vision.windowed_plus_global_vit', { model_type: 'vitdet', hidden_size: 768, num_hidden_layers: 12, num_attention_heads: 12, image_size: 1024, patch_size: 16 }],
+      ['vision.modern_cnn', { model_type: 'convnextv2', hidden_sizes: [96, 192, 384, 768], depths: [3, 3, 27, 3] }],
+      ['vision.residual_cnn', { model_type: 'resnet', architectures: ['ResNetForImageClassification'], hidden_sizes: [256, 512, 1024, 2048] }],
+      ['vision.mobile_inverted_cnn', { model_type: 'mobilenet_v4', architectures: ['MobileNetV4ForImageClassification'], hidden_size: 960, num_hidden_layers: 16 }],
+      ['multimodal.dual_contrastive', { model_type: 'clap', architectures: ['ClapModel'], hidden_size: 512, num_hidden_layers: 12 }],
+      ['multimodal.early_fusion_moe_vlm', { model_type: 'llama4', architectures: ['Llama4ForConditionalGeneration'], hidden_size: 5120, num_hidden_layers: 48 }],
+      ['time_series.encoder_forecaster', { model_type: 'moirai', hidden_size: 768, num_layers: 12, vocab_size: 10 }],
+      // P2 Multimodal (8)
+      ['multimodal.vision_encoder_decoder', { model_type: 'donut', is_encoder_decoder: true, hidden_size: 768, num_hidden_layers: 4, vocab_size: 57525 }],
+      ['multimodal.audio_language_model', { model_type: 'qwen2_audio', architectures: ['Qwen2AudioForConditionalGeneration'], hidden_size: 4096, num_hidden_layers: 32 }],
+      ['multimodal.thinker_talker_omni', { model_type: 'qwen2_5_omni', architectures: ['Qwen2_5OmniModel'], hidden_size: 3584, num_hidden_layers: 28 }],
+      ['multimodal.unified_any_to_any', { model_type: 'chameleon', architectures: ['ChameleonForConditionalGeneration'], hidden_size: 4096, num_hidden_layers: 32, vocab_size: 65536 }],
+      ['multimodal.multi_vision_backbone', { model_type: 'deepseek_vl_hybrid', hidden_size: 4096, num_hidden_layers: 28 }],
+      ['multimodal.layout_aware_document', { model_type: 'layoutlmv3', architectures: ['LayoutLMv3ForTokenClassification'], hidden_size: 768, num_hidden_layers: 12 }],
+      ['multimodal.qformer_bridge', { model_type: 'blip-2', architectures: ['Blip2ForConditionalGeneration'], num_query_tokens: 32, hidden_size: 768 }],
+      ['multimodal.perceiver_resampler', { model_type: 'idefics2_resampler', resampler_n_latents: 64, resampler_depth: 6, hidden_size: 1024 }],
+      // P2 Audio (10)
+      ['audio.asr_seq2seq', { model_type: 'whisper', architectures: ['WhisperForConditionalGeneration'], d_model: 768, encoder_layers: 12, decoder_layers: 12, num_mel_bins: 80 }],
+      ['audio.waveform_ssl_encoder', { model_type: 'wavlm', architectures: ['WavLMModel'], hidden_size: 768, num_hidden_layers: 12 }],
+      ['audio.conformer_transducer', { model_type: 'parakeet_tdt', hidden_size: 1024, num_hidden_layers: 24 }],
+      ['audio.fastconformer_aed', { model_type: 'canary', architectures: ['CanaryForConditionalGeneration'], hidden_size: 1024, encoder_layers: 24, decoder_layers: 8 }],
+      ['audio.mel_patch_encoder', { model_type: 'beats', architectures: ['ASTForAudioClassification'], hidden_size: 768, num_hidden_layers: 12 }],
+      ['audio.neural_codec_rvq_fsq', { model_type: 'mimi', architectures: ['MimiModel'], hidden_size: 512, num_quantizers: 8 }],
+      ['audio.ar_codec_tts_music', { model_type: 'musicgen', architectures: ['MusicgenForConditionalGeneration'], hidden_size: 1024, num_hidden_layers: 24 }],
+      ['audio.conversational_speech_ar', { model_type: 'csm', architectures: ['CsmForConditionalGeneration'], hidden_size: 1024, num_hidden_layers: 16 }],
+      ['audio.flow_diffusion_tts', { model_type: 'f5_tts', hidden_size: 1024, num_layers: 22 }],
+      ['audio.neural_vocoder', { model_type: 'bigvgan', upsample_rates: [8, 8, 2, 2], n_layer: 6, hidden_size: 512 }],
+    ]
+
+    for (const [expectedSubfamily, cfg] of batch1Cases) {
+      const spec = parseConfig(cfg, `test/${expectedSubfamily}`)
+      expect(spec.domainClassification?.subfamilyId).toBe(expectedSubfamily)
+      const tree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, spec, state)
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).toContain('<svg')
+
+      const atlas = buildModelAtlas(spec, {
+        preset: 2,
+        depth: 'compact',
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        grid: null,
+        tokens: [{ text: '<s>', tokenId: 1 }],
+      })
+      expect(atlas.blocks.length).toBeGreaterThan(0)
+      expect(atlas.sections.length).toBeGreaterThan(0)
+      expect(atlas.flows.size).toBeGreaterThan(0)
+
+      const flow = buildFlowTimeline(spec, tree, layout, {
+        prompt: 'Sample test',
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      expect(flow.length).toBeGreaterThan(0)
+
+      const tour = getWalkthroughSteps(spec, tree, layout, 2, 0, 0)
+      expect(tour.length).toBeGreaterThan(0)
+      expect(tour[0].formula.length).toBeGreaterThan(0)
+    }
+
+    // Verify P1 alias resolution (Qwen2-MoE, EuroBERT, Marian, DeiT, SmolVLM, Aria)
+    expect(parseConfig({ model_type: 'qwen2_moe', hidden_size: 2048, num_hidden_layers: 24, num_attention_heads: 16, num_experts: 60 }, 'qwen2moe').domainClassification?.subfamilyId).toBe('text.causal_moe')
+    expect(parseConfig({ model_type: 'eurobert', hidden_size: 768, num_hidden_layers: 12, num_attention_heads: 12 }, 'eurobert').domainClassification?.subfamilyId).toBe('text.encoder_only_rope')
+    expect(parseConfig({ model_type: 'marian', is_encoder_decoder: true, d_model: 512, encoder_layers: 6, decoder_layers: 6, encoder_attention_heads: 8, decoder_attention_heads: 8, vocab_size: 32000 }, 'marian').domainClassification?.subfamilyId).toBe('text.encoder_decoder')
+  })
 })

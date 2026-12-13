@@ -1,0 +1,57 @@
+[
+  {
+    "id": "time_series.encoder_forecaster",
+    "domainFamily": "time_series",
+    "title": "Time-Series Patch Encoder Forecaster (Chronos-2 / Moirai)",
+    "priority": "P1",
+    "status": "supported",
+    "usesNativeTransformerRenderer": true,
+    "compatibilityAliases": ["text.timeseries_encoder"],
+    "taskHeads": ["head.forecast_distribution"],
+    "modelTypes": ["moirai"],
+    "architectures": ["Chronos2Model", "MoiraiForecast"],
+    "configKeys": ["chronos_config"],
+    "stages": [
+      {
+        "id": "ts_input",
+        "label": "Historical Time Series Context",
+        "badge": "SERIES INPUT",
+        "opKind": "io",
+        "shapeExpr": "[B, C_var, L_ctx]",
+        "formula": "x_{1:L} -> normalize + patchify(P_in)",
+        "summary": "Univariate or multivariate context history normalized per series and sliced into non-overlapping temporal patches.",
+        "subModules": ["Instance RevIN Normalization", "Patch Tokenizer", "Missing Value Mask"],
+        "tensorPatterns": ["input_patch_embedding"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "ts_encoder",
+        "label": "Time + Variate Attention Stack",
+        "badge": "TS ENCODER",
+        "opKind": "attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, N_patches, D]",
+        "formula": "H' = GroupAttn(TimeAttn(H)) + SwiGLU(H)",
+        "summary": "Bidirectional attention alternating across temporal patch positions and variate group channels with RoPE.",
+        "subModules": ["Temporal RoPE Self-Attention", "Group / Variate Cross-Attention", "RMSNorm + Feed-Forward"],
+        "tensorPatterns": ["encoder\\.block", "SelfAttention", "GroupSelfAttention"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["ts_input"]
+      },
+      {
+        "id": "ts_head",
+        "label": "Quantile Patch Output Head",
+        "badge": "QUANTILE HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, H_pred, Q]",
+        "formula": "y_hat_{L+1:L+H}^{(q)} = W_out(H_last)",
+        "summary": "Projects encoded patch states directly into multi-horizon quantile forecast trajectories.",
+        "subModules": ["Output Patch Projection", "Quantile Distribution Head"],
+        "tensorPatterns": ["output_patch_embedding"],
+        "previewKind": "head",
+        "edgesFrom": ["ts_encoder"]
+      }
+    ]
+  }
+]

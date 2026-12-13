@@ -1,0 +1,56 @@
+[
+  {
+    "id": "classical_ml.gradient_boosted_trees",
+    "domainFamily": "classical_ml",
+    "title": "Classical Non-Neural ML (GBDT / Tree / Kernel / GLM)",
+    "priority": "P6",
+    "status": "optional",
+    "taskHeads": ["head.sequence_classification", "head.forecast_point"],
+    "modelTypes": ["xgboost", "lightgbm", "catboost", "random_forest", "decision_tree", "svm", "glm", "hmm", "sklearn"],
+    "libraryNames": ["sklearn", "scikit-learn", "xgboost", "lightgbm", "catboost"],
+    "configKeys": ["n_estimators", "max_depth", "learning_rate", "booster", "kernel"],
+    "repoKeywords": ["xgboost", "lightgbm", "catboost", "sklearn", "random-forest"],
+    "stages": [
+      {
+        "id": "cml_in",
+        "label": "Numeric / Categorical Feature Vector",
+        "badge": "FEATURE IN",
+        "opKind": "io",
+        "shapeExpr": "[N_samples, F_features]",
+        "formula": "x in R^F (optional monotonic constraints / binning)",
+        "summary": "Applies non-neural histogram binning, scaling, or kernel basis preparation over structured feature columns.",
+        "subModules": ["Feature Quantile Binning", "Missing Value Split Direction"],
+        "tensorPatterns": [],
+        "previewKind": "embed"
+      },
+      {
+        "id": "cml_ens",
+        "label": "Additive Tree Ensemble / Kernel Evaluator",
+        "badge": "TREE / KERNEL",
+        "opKind": "pool",
+        "repeatCountKey": "n_estimators",
+        "defaultRepeatCount": 100,
+        "shapeExpr": "T_1 .. T_M (depth d)",
+        "formula": "f_M(x) = sum_{m=1}^M eta * h_m(x; split_thresholds)",
+        "summary": "Evaluates sequential gradient-boosted residual decision trees or support-vector kernel similarities.",
+        "subModules": ["Axis-Aligned Feature Threshold Splits", "Gain / Hessian Leaf Weights", "Additive Shrinkage Ensemble"],
+        "tensorPatterns": [],
+        "previewKind": "ffn",
+        "edgesFrom": ["cml_in"]
+      },
+      {
+        "id": "cml_out",
+        "label": "Link Function / Leaf Aggregation Output",
+        "badge": "ML OUTPUT",
+        "opKind": "head",
+        "shapeExpr": "[N_samples, C_out]",
+        "formula": "y_hat = link^{-1}(f_M(x))",
+        "summary": "Maps aggregated tree leaf scores or kernel margins through logistic, softmax, or identity link.",
+        "subModules": ["Logistic / Softmax / Identity Link", "Feature Importance Attribution"],
+        "tensorPatterns": [],
+        "previewKind": "head",
+        "edgesFrom": ["cml_ens"]
+      }
+    ]
+  }
+]

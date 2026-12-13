@@ -1,0 +1,59 @@
+[
+  {
+    "id": "robotics_control.vla_robotics",
+    "domainFamily": "robotics_control",
+    "title": "Vision-Language-Action (VLA) & Embodied Policy",
+    "priority": "P5",
+    "status": "planned",
+    "generativeParadigms": ["generative.flow_matching", "generative.autoregressive"],
+    "trainingObjectives": ["objective.imitation_learning"],
+    "taskHeads": ["head.action_sequence"],
+    "compatibilityAliases": ["control.rl_decision_policy"],
+    "modelTypes": ["openvla", "pi0", "pi05", "smolvla", "octo", "act", "diffusion_policy", "decision_transformer"],
+    "configKeys": ["chunk_size", "max_action_dim", "action_dim", "n_action_steps", "action_expert"],
+    "libraryNames": ["lerobot", "stable-baselines3"],
+    "repoKeywords": ["openvla", "pi0", "pi05", "smolvla", "lerobot", "octo", "diffusion-policy", "decision-transformer"],
+    "stages": [
+      {
+        "id": "rob_obs",
+        "label": "Multi-Camera + Proprioception + Prompt",
+        "badge": "SENSORY OBS",
+        "opKind": "embed",
+        "shapeExpr": "[B, N_cam, H, W] + [B, D_state] + Task",
+        "formula": "Z_obs = Concat(VisEnc(I_cam), Proj_state(q_t), Emb(task))",
+        "summary": "Fuses camera image observations, robot joint proprioception state, and language task instruction.",
+        "subModules": ["Vision Observation Encoder", "Proprioceptive State Projection", "Instruction Token Stream"],
+        "tensorPatterns": ["vision_tower", "state_proj", "paligemma"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "rob_backbone",
+        "label": "VLM Backbone / Trajectory Transformer",
+        "badge": "POLICY CORE",
+        "opKind": "attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 18,
+        "shapeExpr": "[B, S_obs, D]",
+        "formula": "KV_obs = Backbone(Z_obs)",
+        "summary": "Reasons over physical scene semantics and produces conditioning key/value context for the action policy.",
+        "subModules": ["Multimodal Attention Layers", "Action Conditioning Context", "KV Prefix Cache"],
+        "tensorPatterns": ["language_model", "model\\.layers", "transformer"],
+        "previewKind": "prefix_bidirectional",
+        "edgesFrom": ["rob_obs"]
+      },
+      {
+        "id": "rob_action",
+        "label": "Flow-Matching / Chunk Action Expert",
+        "badge": "ACTION EXPERT",
+        "opKind": "sampler",
+        "shapeExpr": "[B, T_chunk, D_action]",
+        "formula": "da_t / dtau = v_theta(a_t, tau, KV_obs)",
+        "summary": "Integrates continuous flow-matching action velocity or predicts k-step discretized robot motor commands.",
+        "subModules": ["Action Noise / Chunk Embeddings", "Flow / DiT Action Blocks", "Motor DoF Unprojection"],
+        "tensorPatterns": ["action_expert", "action_in_proj", "action_out_proj", "diffusion"],
+        "previewKind": "head",
+        "edgesFrom": ["rob_backbone"]
+      }
+    ]
+  }
+]

@@ -1,0 +1,56 @@
+[
+  {
+    "id": "geospatial.multispectral_encoder",
+    "domainFamily": "geospatial",
+    "title": "Geospatial Earth Observation Foundation Model",
+    "priority": "P6",
+    "status": "planned",
+    "trainingObjectives": ["objective.masked_reconstruction"],
+    "taskHeads": ["head.semantic_segmentation"],
+    "modelTypes": ["satmae", "prithvi", "clay", "changeformer", "earthformer"],
+    "configKeys": ["num_bands", "wavelengths", "gsd", "crs"],
+    "repoKeywords": ["satmae", "prithvi", "clay", "sentinel", "landsat", "geospatial", "remote-sensing"],
+    "stages": [
+      {
+        "id": "geo_bands",
+        "label": "Multispectral / Geo-Coord Stem",
+        "badge": "EO SPECTRAL",
+        "opKind": "conv",
+        "shapeExpr": "[B, N_patches, C_bands, D]",
+        "formula": "E = PatchConv(I_{lat,lon,bands}) + Emb_wavelength(lambda) + TimeCoord",
+        "summary": "Encodes multi-band optical/SAR satellite rasters tagged by spectral wavelength, timestamp, and geo-coordinates.",
+        "subModules": ["Multi-Band Spectral Patch Stem", "Wavelength Encoding", "Lat/Lon + Temporal Position Embed"],
+        "tensorPatterns": ["patch_embed", "wavelength", "pos_embed"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "geo_enc",
+        "label": "Spatial-Spectral EO ViT Backbone",
+        "badge": "EO BACKBONE",
+        "opKind": "attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, N_eo, D]",
+        "formula": "H_{l+1} = FFN(LN(H' + Attn_EO(LN(H_l))))",
+        "summary": "Captures multi-date, multi-band spatial context for flood, crop, biomass, and change-detection analysis.",
+        "subModules": ["Spatial-Temporal EO Self-Attention", "LayerNorm", "MLP"],
+        "tensorPatterns": ["blocks\\.", "encoder\\.layer"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["geo_bands"]
+      },
+      {
+        "id": "geo_head",
+        "label": "Dense Segmentation / MAE / Change Head",
+        "badge": "GEO MAP HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, C_classes, H, W]",
+        "formula": "M_map = UpsampleConv(FeaturePyramid(H_L))",
+        "summary": "Decodes pixelwise land-use segmentation, bi-temporal delta masks, or geophysical maps.",
+        "subModules": ["FPN / UPerNet Neck", "Raster Classification / Change Head"],
+        "tensorPatterns": ["decode_head", "seg_head", "decoder"],
+        "previewKind": "head",
+        "edgesFrom": ["geo_enc"]
+      }
+    ]
+  }
+]

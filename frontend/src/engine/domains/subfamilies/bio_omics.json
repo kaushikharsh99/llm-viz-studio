@@ -1,0 +1,58 @@
+[
+  {
+    "id": "bio_omics.protein_language_model",
+    "domainFamily": "bio_omics",
+    "title": "Protein & Biomolecular Sequence/Folding Model",
+    "priority": "P5",
+    "status": "partial",
+    "compatibilityAliases": ["science.protein_language_model"],
+    "trainingObjectives": ["objective.masked_token_prediction"],
+    "taskHeads": ["head.molecular_coordinates", "head.sequence_classification"],
+    "modelTypes": ["esm", "esm2", "esmc", "esm3", "esmfold", "esmfold2", "progen2", "protbert", "dnabert", "nucleotide_transformer", "evo2", "scgpt", "geneformer", "mace", "equiformerv2"],
+    "architectures": ["EsmForMaskedLM", "EsmForProteinFolding", "EsmModel", "ESMFold2"],
+    "configKeys": ["pairwise_hidden_size", "token_dropout", "mask_token_id", "esmfold_config"],
+    "repoKeywords": ["esm", "esmfold", "alphafold", "boltz", "progen", "dnabert", "nucleotide", "scgpt", "geneformer", "mace"],
+    "stages": [
+      {
+        "id": "bio_embed",
+        "label": "Residue / Nucleotide Sequence Embed",
+        "badge": "BIO TOKENS",
+        "opKind": "embed",
+        "shapeExpr": "[B, L_seq, D]",
+        "formula": "H_0 = Emb(aa_{1:L}) + Scale_dropout(mask)",
+        "summary": "Encodes amino-acid, DNA/RNA nucleotide, or single-cell gene tokens with optional MSA/structure tracks.",
+        "subModules": ["Alphabet Token Embedding", "Optional Multi-Track Structure Embed", "Rotary Position Encoding"],
+        "tensorPatterns": ["esm\\.embeddings", "word_embeddings", "pair_embed"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "bio_trunk",
+        "label": "Protein / Pairformer Backbone",
+        "badge": "BIO TRUNK",
+        "opKind": "attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 33,
+        "shapeExpr": "[B, L, D] (+ [B, L, L, D_pair])",
+        "formula": "s_i, z_ij <- TriangleAttn / BidirectionalMHSA(s_i, z_ij)",
+        "summary": "Models long-range evolutionary residue couplings via bidirectional RoPE attention and optional 2D pairwise triangle updates.",
+        "subModules": ["Bidirectional Residue Self-Attention", "Optional Pairwise / Triangle Track", "Pre-LN SwiGLU / GELU FFN"],
+        "tensorPatterns": ["encoder\\.layer", "trunk\\.blocks", "pairwise"],
+        "previewKind": "bidirectional",
+        "edgesFrom": ["bio_embed"]
+      },
+      {
+        "id": "bio_head",
+        "label": "Masked AA Logits / 3D Folding Head",
+        "badge": "BIO HEAD",
+        "opKind": "head",
+        "shapeExpr": "[B, L, V_aa] or [B, L, 3, 3]",
+        "formula": "logits = LMHead(H_L)  or  xyz = StructureIPA(s_L, z_L)",
+        "summary": "Outputs per-residue likelihoods for masked language modeling or 3D SE(3) atomic backbone coordinates.",
+        "subModules": ["Contact Map / LM Head", "SE(3) Frame / Diffusion Structure Module"],
+        "tensorPatterns": ["lm_head", "structure_module", "distogram"],
+        "previewKind": "head",
+        "edgesFrom": ["bio_trunk"]
+      }
+    ]
+  }
+]
