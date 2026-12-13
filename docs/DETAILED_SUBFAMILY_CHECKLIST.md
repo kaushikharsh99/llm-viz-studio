@@ -1,4 +1,4 @@
-# Detailed Animation, Card & Explanation Subfamily Checklist (`176 / 268`)
+# Detailed Animation, Card & Explanation Subfamily Checklist (`216 / 268`)
 
 >Companion quality checklist alongside [ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](./ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md). While the taxonomy roadmap tracks basic 18-family routing and initial stage registration (`268 / 268`), **this checklist tracks LLM-grade depth, animations, and explanations for every single subfamily starting from `0 / 268`**.
 
@@ -21,20 +21,20 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `video` | Video & Spatiotemporal Models | 13 | 13 | Complete (13/13) |
 | `audio` | Audio, Speech & Music | 25 | 25 | Complete (25/25) |
 | `multimodal` | Multimodal & Vision-Language Systems | 23 | 23 | Complete (23/23) |
-| `spatial_3d` | Spatial 3D, Geometry & Reconstruction | 15 | 0 | Pending |
+| `spatial_3d` | Spatial 3D, Geometry & Reconstruction | 15 | 15 | Complete (15/15) |
 | `time_series` | Time Series & Temporal Forecasting | 15 | 15 | Complete (15/15) |
 | `graph` | Graph & Geometric Relational Learning | 14 | 14 | Complete (14/14) |
 | `tabular` | Tabular & Structured Data | 8 | 0 | Pending |
 | `recommendation` | Recommendation, Retrieval & Ranking | 9 | 0 | Pending |
 | `science_physics` | Scientific ML & Physics Operators | 10 | 10 | Complete (10/10) |
-| `bio_omics` | Biology, Proteins, Genomics & Omics | 12 | 0 | Pending |
-| `robotics_control` | Robotics, Control & Embodied Policies | 13 | 0 | Pending |
+| `bio_omics` | Biology, Proteins, Genomics & Omics | 12 | 12 | Complete (12/12) |
+| `robotics_control` | Robotics, Control & Embodied Policies | 13 | 13 | Complete (13/13) |
 | `world_models` | World Models & Latent Environment Simulators | 7 | 0 | Pending |
 | `geospatial` | Geospatial & Earth Observation | 6 | 0 | Pending |
 | `medical` | Medical Imaging & Clinical Systems | 8 | 0 | Pending |
 | `biosignal` | Physiological Biosignals (ECG / EEG / EMG) | 6 | 0 | Pending |
 | `classical_ml` | Classical & Non-Neural Statistical ML | 8 | 0 | Pending |
-| **TOTAL** | **All 18 Domain Families** | **268** | **176** | **`176 / 268` (`65.7%`)** |
+| **TOTAL** | **All 18 Domain Families** | **268** | **216** | **`216 / 268` (`80.6%`)** |
 
 ---
 
@@ -200,25 +200,25 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[x]` | `P6` | `multimodal.spatial_3d_language` | 3D Point Cloud / Scene Language Model (PointLLM / 3D-LLM / Chat-3D) | spatial_3d + token_embed + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
 | `[x]` | `P6` | `multimodal.sensor_fusion` | Autonomous Camera + LiDAR + Radar BEV Sensor Fusion (BEVFusion / TransFuser) | conv_pyramid + spatial_3d + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
 
-## `spatial_3d` — Spatial 3D, Geometry & Reconstruction (`0 / 15`)
+## `spatial_3d` — Spatial 3D, Geometry & Reconstruction (`15 / 15`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P5` | `spatial_3d.multiview_reconstruction` | Feed-Forward Multi-View 3D Reconstruction (DUSt3R / MASt3R / VGGT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.gaussian_splatting` | Explicit Anisotropic 3D Gaussian Splatting (3DGS) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.neural_radiance_field` | Volumetric Ray-Marching NeRF (NeRF / mip-NeRF / Instant-NGP) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.3d_shape_generation` | Structured 3D Asset Diffusion & Reconstruction (TRELLIS / TripoSR / Shap-E) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.point_transformer` | Serialized Point Cloud Attention (Point Transformer V1–V3 / Point-BERT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.point_mlp` | Permutation-Invariant Point Set MLP (PointNet / PointNet++) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.sparse_voxel_cnn` | Submanifold Sparse 3D Hash ConvNet (MinkowskiNet / SECOND) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.voxel_transformer` | Sparse Voxel Window & Pillar Transformer (VoxelNeXt / VoxFormer / DSVT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.mesh_graph_network` | Edge-Convolution Surface Mesh Network (MeshCNN / MeshGraphNets) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.point_voxel_hybrid` | Dual Point-MLP + Coarse Sparse Voxel Branch (PVCNN / SPVCNN) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.implicit_neural_field` | Implicit Coordinate Occupancy / SIREN Field (ONet / SIREN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.signed_distance_field` | Continuous Neural Signed Distance Field (DeepSDF / NeuS) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.triplane_hybrid_field` | Orthogonal Triplane 3D Representation (EG3D / TripoSR-Triplane) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.dynamic_4d_scene` | 4D Dynamic Scene HexPlane & Deformed Gaussians (D-NeRF / 4D-GS) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `spatial_3d.neural_rendering` | Differentiable Inverse & Neural Shader Pipeline (Nvdiffrast / Neural Shading) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P5` | `spatial_3d.multiview_reconstruction` | Feed-Forward Multi-View 3D Reconstruction (DUSt3R / MASt3R / VGGT) | conv_pyramid + cross_attention + spatial_3d + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.gaussian_splatting` | Explicit Anisotropic 3D Gaussian Splatting (3DGS) | spatial_3d + conv_pyramid + attention_block + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.neural_radiance_field` | Volumetric Ray-Marching NeRF (NeRF / mip-NeRF / Instant-NGP) | spatial_3d + scientific_field + attention_block + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.3d_shape_generation` | Structured 3D Asset Diffusion & Reconstruction (TRELLIS / TripoSR / Shap-E) | clip_text_encoder + timestep_schedule + dit_block + spatial_3d | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.point_transformer` | Serialized Point Cloud Attention (Point Transformer V1–V3 / Point-BERT) | spatial_3d + attention_block + unet_up + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.point_mlp` | Permutation-Invariant Point Set MLP (PointNet / PointNet++) | spatial_3d + conv_pyramid + graph_mp + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.sparse_voxel_cnn` | Submanifold Sparse 3D Hash ConvNet (MinkowskiNet / SECOND) | spatial_3d + conv_pyramid + attention_block + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.voxel_transformer` | Sparse Voxel Window & Pillar Transformer (VoxelNeXt / VoxFormer / DSVT) | spatial_3d + attention_block + cross_attention + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.mesh_graph_network` | Edge-Convolution Surface Mesh Network (MeshCNN / MeshGraphNets) | token_embed + graph_mp + spatial_3d + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.point_voxel_hybrid` | Dual Point-MLP + Coarse Sparse Voxel Branch (PVCNN / SPVCNN) | spatial_3d + conv_pyramid + conv_pyramid + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.implicit_neural_field` | Implicit Coordinate Occupancy / SIREN Field (ONet / SIREN) | token_embed + scientific_field + attention_block + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.signed_distance_field` | Continuous Neural Signed Distance Field (DeepSDF / NeuS) | spatial_3d + scientific_field + attention_block + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.triplane_hybrid_field` | Orthogonal Triplane 3D Representation (EG3D / TripoSR-Triplane) | clip_text_encoder + conv_pyramid + spatial_3d + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.dynamic_4d_scene` | 4D Dynamic Scene HexPlane & Deformed Gaussians (D-NeRF / 4D-GS) | spatial_3d + conv_pyramid + world_dynamics + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `spatial_3d.neural_rendering` | Differentiable Inverse & Neural Shader Pipeline (Nvdiffrast / Neural Shading) | spatial_3d + scientific_field + unet_up + task_head | Batch 6 verified (4 stages + reusable primitives) |
 
 ## `time_series` — Time Series & Temporal Forecasting (`15 / 15`)
 
@@ -301,40 +301,40 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[x]` | `P5` | `science_physics.differentiable_simulator` | Hybrid Analytic Physics Engine + Neural Corrector (DiffTaichi / Warp / Brax) | token_embed + scientific_field + graph_mp + task_head | Batch 5 verified (4 stages + reusable primitives) |
 | `[x]` | `P6` | `science_physics.quantum_classical_hybrid` | Parameterized Variational Quantum Circuit Hybrid (VQC / QNN) | token_embed + scientific_field + attention_block + task_head | Batch 5 verified (4 stages + reusable primitives) |
 
-## `bio_omics` — Biology, Proteins, Genomics & Omics (`0 / 12`)
+## `bio_omics` — Biology, Proteins, Genomics & Omics (`12 / 12`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P5` | `bio_omics.protein_language_model` | Evolutionary Protein Sequence & Multi-Track LM (ESM-2 / ESM-C / ESM3 / ProGen2) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.protein_structure_prediction` | Pairformer & SE(3) All-Atom Protein Folding (AlphaFold2/3 / ESMFold2 / Boltz-1) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.protein_diffusion_and_design` | SE(3) Backbone Diffusion & Generative Protein Design (RFdiffusion / Proteina) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.protein_inverse_folding` | Structure-to-Sequence Inverse Folding (ProteinMPNN / ESM-IF) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.dna_genomic_language_model` | Long-Context & RC-Equivariant DNA Foundation LM (Evo 2 / HyenaDNA / DNABERT-2 / Caduceus) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.single_cell_foundation_model` | Non-Sequential Cellular Gene Expression Transformer (scGPT / Geneformer / scFoundation) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.molecular_equivariant_model` | SE(3)-Equivariant Interatomic Potential & Irrep GNN (MACE / EquiformerV2 / NequIP) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.molecular_generation` | Valence-Valid 3D/Graph Molecular Generator (EDM / GeoDiff / JT-VAE) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.rna_sequence_structure_model` | Secondary Structure & Base-Pair RNA LM (RNA-FM / RNA-BERT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.spatial_omics_model` | Spatial Tissue Transcriptomics GNN-Transformer (STAGATE / CellCharter) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.multi_omics_fusion` | Paired Assay Cross-Modal Multi-Omics Transformer (MOFA / Multi-Omics) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `bio_omics.gene_regulatory_graph` | Directed TF-Target Gene Regulatory GNN (GRN-GNN / DeepSEM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P5` | `bio_omics.protein_language_model` | Evolutionary Protein Sequence & Multi-Track LM (ESM-2 / ESM-C / ESM3 / ProGen2) | token_embed + attention_block + scientific_field + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.protein_structure_prediction` | Pairformer & SE(3) All-Atom Protein Folding (AlphaFold2/3 / ESMFold2 / Boltz-1) | token_embed + scientific_field + graph_mp + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.protein_diffusion_and_design` | SE(3) Backbone Diffusion & Generative Protein Design (RFdiffusion / Proteina) | spatial_3d + timestep_schedule + scientific_field + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.protein_inverse_folding` | Structure-to-Sequence Inverse Folding (ProteinMPNN / ESM-IF) | spatial_3d + graph_mp + attention_block + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.dna_genomic_language_model` | Long-Context & RC-Equivariant DNA Foundation LM (Evo 2 / HyenaDNA / DNABERT-2 / Caduceus) | token_embed + ssm_scan + attention_block + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.single_cell_foundation_model` | Non-Sequential Cellular Gene Expression Transformer (scGPT / Geneformer / scFoundation) | token_embed + attention_block + vae_encoder + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.molecular_equivariant_model` | SE(3)-Equivariant Interatomic Potential & Irrep GNN (MACE / EquiformerV2 / NequIP) | spatial_3d + scientific_field + graph_mp + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.molecular_generation` | Valence-Valid 3D/Graph Molecular Generator (EDM / GeoDiff / JT-VAE) | spatial_3d + timestep_schedule + graph_mp + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.rna_sequence_structure_model` | Secondary Structure & Base-Pair RNA LM (RNA-FM / RNA-BERT) | token_embed + attention_block + scientific_field + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.spatial_omics_model` | Spatial Tissue Transcriptomics GNN-Transformer (STAGATE / CellCharter) | conv_pyramid + token_embed + graph_mp + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.multi_omics_fusion` | Paired Assay Cross-Modal Multi-Omics Transformer (MOFA / Multi-Omics) | token_embed + attention_block + vae_encoder + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `bio_omics.gene_regulatory_graph` | Directed TF-Target Gene Regulatory GNN (GRN-GNN / DeepSEM) | token_embed + graph_mp + vae_encoder + task_head | Batch 6 verified (4 stages + reusable primitives) |
 
-## `robotics_control` — Robotics, Control & Embodied Policies (`0 / 13`)
+## `robotics_control` — Robotics, Control & Embodied Policies (`13 / 13`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P5` | `robotics_control.vla_robotics` | Tokenized Vision-Language-Action Backbone (OpenVLA / RT-2 / Octo / SmolVLA) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `robotics_control.vla_flow_expert` | VLM + Continuous Flow-Matching Action Expert (Pi0 / Pi0.5) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `robotics_control.action_chunking_transformer` | Action Chunking CVAE Transformer (ACT / Mobile ALOHA) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `robotics_control.diffusion_action_policy` | Conditional 1D U-Net / DiT Diffusion Policy (Diffusion Policy) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `robotics_control.offline_rl_policy` | Return-Conditioned Trajectory Transformer & Offline RL (Decision Transformer / IQL) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `robotics_control.hierarchical_policy` | Dual-Rate Hierarchical Planner + Low-Level Controller (SayCan / System1-2 VLA) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `robotics_control.model_predictive_policy` | Learned Dynamics Rollout & CEM/MPPI MPC Planner (PETS / Learned MPC) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `robotics_control.behavior_cloning_policy` | Visuomotor Supervised Imitation Policy (Behavior Cloning / GMM-BC) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `robotics_control.autoregressive_action_tokens` | TokenLearner EfficientNet + Causal Robotics Transformer (RT-1) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `robotics_control.tactile_manipulation` | Visuotactile GelSight + Force/Proprioception Policy (Tactile VLA) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `robotics_control.robot_navigation` | Goal-Conditioned Topological & Diffusion Waypoint Nav (ViNT / NoMaD / OmniVLA) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `robotics_control.visual_servoing` | Differentiable Image-Feature Jacobian Controller (IBVS-Net / Deep Visual Servo) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `robotics_control.multi_agent_policy` | CTDE Graph-Attention / Monotonic Mixing Multi-Agent RL (QMIX / MAPPO) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P5` | `robotics_control.vla_robotics` | Tokenized Vision-Language-Action Backbone (OpenVLA / RT-2 / Octo / SmolVLA) | conv_pyramid + token_embed + attention_block + task_head | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `robotics_control.vla_flow_expert` | VLM + Continuous Flow-Matching Action Expert (Pi0 / Pi0.5) | attention_block + timestep_schedule + cross_attention + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `robotics_control.action_chunking_transformer` | Action Chunking CVAE Transformer (ACT / Mobile ALOHA) | vae_encoder + conv_pyramid + cross_attention + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `robotics_control.diffusion_action_policy` | Conditional 1D U-Net / DiT Diffusion Policy (Diffusion Policy) | conv_pyramid + timestep_schedule + unet_down + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `robotics_control.offline_rl_policy` | Return-Conditioned Trajectory Transformer & Offline RL (Decision Transformer / IQL) | token_embed + attention_block + cross_attention + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `robotics_control.hierarchical_policy` | Dual-Rate Hierarchical Planner + Low-Level Controller (SayCan / System1-2 VLA) | conv_pyramid + attention_block + cross_attention + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `robotics_control.model_predictive_policy` | Learned Dynamics Rollout & CEM/MPPI MPC Planner (PETS / Learned MPC) | token_embed + world_dynamics + attention_block + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `robotics_control.behavior_cloning_policy` | Visuomotor Supervised Imitation Policy (Behavior Cloning / GMM-BC) | conv_pyramid + attention_block + moe_router + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `robotics_control.autoregressive_action_tokens` | TokenLearner EfficientNet + Causal Robotics Transformer (RT-1) | conv_pyramid + cross_attention + attention_block + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `robotics_control.tactile_manipulation` | Visuotactile GelSight + Force/Proprioception Policy (Tactile VLA) | conv_pyramid + spatial_3d + cross_attention + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `robotics_control.robot_navigation` | Goal-Conditioned Topological & Diffusion Waypoint Nav (ViNT / NoMaD / OmniVLA) | conv_pyramid + cross_attention + dit_block + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `robotics_control.visual_servoing` | Differentiable Image-Feature Jacobian Controller (IBVS-Net / Deep Visual Servo) | conv_pyramid + spatial_3d + attention_block + action_policy | Batch 6 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `robotics_control.multi_agent_policy` | CTDE Graph-Attention / Monotonic Mixing Multi-Agent RL (QMIX / MAPPO) | linear_rnn + graph_mp + attention_block + action_policy | Batch 6 verified (4 stages + reusable primitives) |
 
 ## `world_models` — World Models & Latent Environment Simulators (`0 / 7`)
 
