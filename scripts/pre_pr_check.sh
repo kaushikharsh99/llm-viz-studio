@@ -27,12 +27,13 @@ step "4/6 Frontend Production Build & Bundle Budget"
 npm --prefix frontend run build
 python3 scripts/check_repo_hygiene.py --verify-dist
 
-step "5/6 Backend Syntax, Full Lint & Pytest"
+step "5/6 Backend Syntax, Full Lint, Pytest & Detailed Subfamily Quality Gate"
 python3 -m compileall -q backend/app backend/tests
 if command -v ruff >/dev/null 2>&1; then
   ruff check backend/app backend/tests
 fi
 python3 -m pytest backend/tests -q -k "not live"
+python3 scripts/test_detailed_subfamilies.py
 
 if [[ "$RUN_E2E" -eq 1 ]]; then
   step "6/6 Headless Chromium WebGL2 E2E Smoke Test"

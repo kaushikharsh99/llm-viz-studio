@@ -411,11 +411,11 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
     })
   }
 
-  // Rung 2: Explicit catalog matching by model_type, collapsed sub-config, architectures[0], or Diffusers _class_name
+  // Rung 2: Explicit catalog matching (exact model_type / architectures / diffusersClasses before collapsed sub-config fallback)
   const rawClassName = String(rawCfg._class_name ?? cfg._class_name ?? '').trim().toLowerCase()
   for (const entry of CATALOG.subfamilies) {
     const mts = (entry.modelTypes ?? []).map(x => x.toLowerCase())
-    if (mt && (mts.includes(mt) || (collapsedMt && mts.includes(collapsedMt)))) {
+    if (mt && mts.includes(mt)) {
       return buildResult({
         entry,
         family: entry.domainFamily,
@@ -440,6 +440,19 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
         confidence: 'explicit',
         evidence: [`_class_name=${rawCfg._class_name ?? cfg._class_name} matched ${entry.id}`],
       })
+    }
+  }
+  if (collapsedMt && collapsedMt !== mt) {
+    for (const entry of CATALOG.subfamilies) {
+      const mts = (entry.modelTypes ?? []).map(x => x.toLowerCase())
+      if (mts.includes(collapsedMt)) {
+        return buildResult({
+          entry,
+          family: entry.domainFamily,
+          confidence: 'explicit',
+          evidence: [`collapsed model_type=${collapsedMt} matched ${entry.id}`],
+        })
+      }
     }
   }
 
