@@ -109,9 +109,63 @@ const LOCAL_DTYPE_BYTES: Record<string, number> = {
 }
 
 export type AttentionKind = 'MHA' | 'GQA' | 'MQA' | 'MLA'
-export type ModelModality = 'llm' | 'encoder_only' | 'vision' | 'vlm'
+export type ModelModality = 'llm' | 'encoder_only' | 'vision' | 'vlm' | 'structural'
 export type EncoderHeadType = 'pooler' | 'masked_lm' | 'classifier' | 'none'
 export type ParamSource = 'safetensors' | 'config_estimate' | 'partial' | 'unknown'
+
+export class UnsupportedConfigError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'UnsupportedConfigError'
+  }
+}
+
+export type StructuralOpKind =
+  | 'container'
+  | 'repeat_group'
+  | 'conv2d'
+  | 'conv3d'
+  | 'conv1d'
+  | 'linear'
+  | 'embedding'
+  | 'norm'
+  | 'attention'
+  | 'mlp'
+  | 'moe'
+  | 'tensor'
+
+export interface StructuralModuleNode {
+  id: string
+  name: string
+  path: string
+  opKind: StructuralOpKind
+  params: number
+  verifiedParams: number
+  shapeSummary?: string | null
+  dtype?: string | null
+  tensorCount: number
+  children: StructuralModuleNode[]
+  tensors: Array<{
+    name: string
+    shape: number[] | null
+    dtype: string | null
+    numel: number | null
+    bytes: number | null
+    shard: string
+  }>
+  repeatCount?: number
+  repeatIndices?: number[]
+}
+
+export interface StructuralSpec {
+  sourceKind: 'hf_safetensors' | 'hf_diffusers' | 'local_safetensors'
+  pipelineClass?: string | null
+  componentNames: string[]
+  totalVerifiedParams: number
+  tensorCount: number
+  root: StructuralModuleNode
+  notes: string[]
+}
 
 export type VisionPositionalKind =
   | 'learned_abs'
@@ -288,6 +342,7 @@ export interface ArchSpec {
   vision: VisionSpec | null
   projector: ProjectorSpec | null
   fusion: FusionSpec | null
+  structural?: StructuralSpec | null
   metadata_note?: string | null
   verification?: SpecVerificationResult | null
 }
@@ -725,7 +780,7 @@ function parseVisionConfig(
     }
   }
   if (hidden === null || layers === null) {
-    throw new Error(`vision config has no recognizable hidden_size/num_layers (model_type='${vmt}')`)
+    throw new UnsupportedConfigError(`vision config has no recognizable hidden_size/num_layers (model_type='${vmt}')`)
   }
 
   const numGlobalLayers = getVal<number>(vcfg, 'num_global_layers') ?? 0
@@ -1158,7 +1213,7 @@ function parseTextSpec(
   }
 
   if (hidden === null || layers === null) {
-    throw new Error(`config for '${name}' has no recognizable hidden-size/layer fields (model_type='${modelType}')`)
+    throw new UnsupportedConfigError(`config for '${name}' has no recognizable hidden-size/layer fields (model_type='${modelType}')`)
   }
   if (heads === null) {
     heads = Math.max(Math.floor(hidden / 128), 1)
@@ -1479,7 +1534,7 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
     ('audio_codebook_weights' in rawCfg && 'audio_vocab_size' in rawCfg)
   if (isAudioTtsCustom) {
     const label = outerMt !== 'unknown' ? outerMt : outerArch !== '?' ? outerArch : 'audio/tts'
-    throw new Error(
+    throw new UnsupportedConfigError(
       `Unsupported TTS / audio-codec architecture ('${label}') for '${name}': speech synthesis and multi-codebook vocoders are not supported yet.`
     )
   }
@@ -1663,6 +1718,19 @@ export function verifySpecAgainstTensors(
 
   const verifiedTotal = hasVerifiedTensor ? verifiedParams : null
   const completeCheckpoint = coverage ? coverage.shardsNotInspected === 0 : true
+
+  if (spec.modality === 'structural') {
+    spec.verified_params = verifiedTotal
+    spec.total_params = verifiedTotal ?? spec.total_params
+    spec.active_params = verifiedTotal ?? spec.active_params
+    spec.param_source = verifiedTotal != null ? (completeCheckpoint ? 'safetensors' : 'partial') : spec.param_source
+    spec.verification = {
+      status: verifiedTotal != null ? (completeCheckpoint ? 'verified' : 'partial') : 'unverified',
+      verified_params: verifiedTotal,
+      issues: [],
+    }
+    return spec.verification
+  }
 
   // 1. Tied embeddings & KV-cache dtype (LLM / VLM / Masked LM Encoder)
   if (spec.modality !== 'vision') {

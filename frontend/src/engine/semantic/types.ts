@@ -88,6 +88,10 @@ export type SemanticNodeKind =
   | 'mm_fusion'
   | 'cross_attention'
   | 'cross_gate'
+  // Universal SafeTensors Structural Auto-Discovery
+  | 'structural_component'
+  | 'structural_repeat'
+  | 'structural_module'
 
 export interface SemanticNode {
   id: string
@@ -235,4 +239,12 @@ export interface DiagramLayout {
     numGlobalLayers?: number
     label?: string
   }
+  structuralContainers?: {
+    x: number
+    y: number
+    w: number
+    h: number
+    label: string
+    repeatCount?: number
+  }[]
 }

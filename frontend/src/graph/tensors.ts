@@ -1,4 +1,6 @@
 import type { TensorInfo, MetadataCoverage, ConfidenceLevel, ModelComponent } from './types'
+import { buildRepoDiscoveryPlan, type DiscoveredWeightSource, type RepoTreeEntry } from './discovery'
+import { getLocalCheckpoint } from '../engine/structural/localCheckpoint'
 
 export const DTYPE_BYTES: Record<string, number> = {
   BF16: 2,
@@ -350,6 +352,11 @@ export async function fetchInventory(
     throw new DOMException('Aborted', 'AbortError')
   }
 
+  const localBundle = getLocalCheckpoint(modelId)
+  if (localBundle) {
+    return localBundle.inventory
+  }
+
   const cacheKey = `${modelId}@${revision}`
   if (INVENTORY_CACHE.has(cacheKey)) {
     const cached = INVENTORY_CACHE.get(cacheKey)!
@@ -426,18 +433,176 @@ export async function fetchInventory(
     // -------------------------------------------------------------
     let hasIndex: boolean | null = null
     let hasSingle: boolean | null = null
+    let treeEntries: RepoTreeEntry[] | null = null
+    let modelIndexJson: Record<string, any> | null = null
     try {
-      const treeUrl = `https://huggingface.co/api/models/${modelId}/tree/${revision}`
+      const treeUrl = `https://huggingface.co/api/models/${modelId}/tree/${revision}?recursive=true`
       const treeRes = await fetch(treeUrl, { signal })
       if (treeRes.ok && typeof treeRes.json === 'function') {
         const files = await treeRes.json()
         if (Array.isArray(files)) {
+          treeEntries = files
           hasIndex = files.some((f: any) => f?.path === 'model.safetensors.index.json')
           hasSingle = files.some((f: any) => f?.path === 'model.safetensors')
         }
       }
     } catch (err) {
       if (isAbortError(err, signal)) throw err
+    }
+
+    // If tree reveals multi-container / Diffusers subfolders or custom filenames beyond root model.safetensors*,
+    // use the canonical multi-container discovery plan without double-counting .fp16 / monolithic mirrors.
+    if (treeEntries && treeEntries.length > 0) {
+      if (treeEntries.some(e => e.path === 'model_index.json')) {
+        try {
+          const miRes = await fetch(`https://huggingface.co/${modelId}/raw/${revision}/model_index.json`, { signal })
+          if (miRes.ok && typeof miRes.json === 'function') {
+            modelIndexJson = await miRes.json()
+          }
+        } catch (err) {
+          if (isAbortError(err, signal)) throw err
+        }
+      }
+
+      const plan = buildRepoDiscoveryPlan(treeEntries, modelIndexJson)
+      const isMultiContainer =
+        plan.weightSources.length > 1 ||
+        plan.weightSources.some(
+          w => w.componentPrefix !== '' || (w.path !== 'model.safetensors' && w.path !== 'model.safetensors.index.json')
+        )
+
+      if (isMultiContainer && plan.weightSources.length > 0) {
+        const tensors: TensorInfo[] = []
+        const allShardKeys: string[] = []
+        const inspectedShards = new Set<string>()
+        const weightMap: Record<string, string> = {}
+        const MAX_MULTI_SHARDS = 24
+        const tasks: Array<{ prefix: string; shardPath: string; nameMap?: Array<[string, string]> }> = []
+
+        const resolvedSources: Array<{
+          src: DiscoveredWeightSource
+          indexWeightMap?: Record<string, string>
+        }> = []
+
+        await runConcurrent(plan.weightSources, 4, async src => {
+          if (src.kind === 'index') {
+            try {
+              const idxRes = await fetch(`https://huggingface.co/${modelId}/raw/${revision}/${src.path}`, { signal })
+              if (idxRes.ok && typeof idxRes.json === 'function') {
+                const idxJson = await idxRes.json()
+                resolvedSources.push({ src, indexWeightMap: idxJson?.weight_map || {} })
+              }
+            } catch (err) {
+              if (isAbortError(err, signal)) throw err
+            }
+          } else {
+            resolvedSources.push({ src })
+          }
+        })
+
+        for (const { src, indexWeightMap } of resolvedSources) {
+          if (src.kind === 'index' && indexWeightMap) {
+            const slash = src.path.lastIndexOf('/')
+            const baseDir = slash >= 0 ? src.path.slice(0, slash + 1) : ''
+            const shardSet = new Set<string>()
+            for (const [rawName, relShard] of Object.entries(indexWeightMap)) {
+              const fullShard = `${baseDir}${relShard}`
+              const namespaced = `${src.componentPrefix}${rawName}`
+              weightMap[namespaced] = fullShard
+              shardSet.add(fullShard)
+            }
+            for (const sPath of shardSet) {
+              if (!allShardKeys.includes(sPath)) allShardKeys.push(sPath)
+              if (tasks.length < MAX_MULTI_SHARDS) {
+                tasks.push({ prefix: src.componentPrefix, shardPath: sPath })
+              }
+            }
+          } else if (src.kind === 'single') {
+            if (!allShardKeys.includes(src.path)) allShardKeys.push(src.path)
+            if (tasks.length < MAX_MULTI_SHARDS) {
+              tasks.push({ prefix: src.componentPrefix, shardPath: src.path })
+            }
+          }
+        }
+
+        const headerByShard = new Map<string, Record<string, any>>()
+        await runConcurrent(tasks, 6, async item => {
+          const url = `https://huggingface.co/${modelId}/resolve/${revision}/${item.shardPath}`
+          const header = await fetchShardHeader(url, `${cacheKey}:${item.shardPath}`, signal)
+          if (header) {
+            headerByShard.set(item.shardPath, header)
+            inspectedShards.add(item.shardPath)
+          }
+        })
+
+        const seenNames = new Set<string>()
+        for (const [namespaced, fullShard] of Object.entries(weightMap)) {
+          const srcObj = resolvedSources.find(rs => rs.indexWeightMap && `${rs.src.componentPrefix}` === (namespaced.includes('.') ? '' : ''))
+          void srcObj
+          const hdr = headerByShard.get(fullShard)
+          // Match either exact raw tensor name or strip prefix added above
+          let rawKey = namespaced
+          if (hdr && !(rawKey in hdr)) {
+            const firstDot = namespaced.indexOf('.')
+            if (firstDot > 0) rawKey = namespaced.slice(firstDot + 1)
+          }
+          const meta = hdr ? hdr[rawKey] ?? hdr[namespaced] : null
+          if (!seenNames.has(namespaced)) {
+            seenNames.add(namespaced)
+            tensors.push(buildTensorFromMeta(namespaced, meta, fullShard))
+          }
+        }
+
+        for (const item of tasks) {
+          const hdr = headerByShard.get(item.shardPath)
+          if (!hdr) continue
+          // Single-file components not represented in weightMap
+          const usedByIndex = Object.values(weightMap).includes(item.shardPath)
+          if (usedByIndex) continue
+          for (const [rawName, meta] of Object.entries<any>(hdr)) {
+            if (rawName === '__metadata__') continue
+            const namespaced = `${item.prefix}${rawName}`
+            if (!seenNames.has(namespaced)) {
+              seenNames.add(namespaced)
+              tensors.push(buildTensorFromMeta(namespaced, meta, item.shardPath))
+            }
+          }
+        }
+
+        tensors.sort(fastCompareName)
+        const verifiedCount = tensors.filter(t => t.is_verified_shape).length
+        const shardsNotInspected = Math.max(0, allShardKeys.length - inspectedShards.size)
+        const confidence: ConfidenceLevel =
+          verifiedCount > 0 && verifiedCount === tensors.length && shardsNotInspected === 0
+            ? 'verified'
+            : verifiedCount > 0
+              ? 'partial'
+              : 'config'
+
+        const coverage: MetadataCoverage = {
+          totalNamedTensors: tensors.length,
+          tensorsWithVerifiedShapes: verifiedCount,
+          tensorsWithoutShapeMetadata: tensors.length - verifiedCount,
+          shardsInspected: inspectedShards.size,
+          shardsNotInspected,
+          confidence,
+          modelRevision: revision,
+        }
+        const compsLabel = plan.weightSources.map(s => s.componentName).join(', ')
+        const note = `${inspectedShards.size} / ${allShardKeys.length} component file(s) inspected (${compsLabel} · ${verifiedCount} verified)`
+
+        const entry: CacheEntry = {
+          tensors,
+          available: tensors.length > 0,
+          note,
+          coverage,
+          weightMap,
+          allShards: allShardKeys,
+          inspectedShards,
+        }
+        INVENTORY_CACHE.set(cacheKey, entry)
+        return { tensors, available: tensors.length > 0, note, coverage }
+      }
     }
 
     // -------------------------------------------------------------

@@ -53,6 +53,18 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
   const layerChapter = `Layer ${ctx.layer} of ${L}`
   const vLayerChapter = `Vision layer ${ctx.visionLayer} of ${v?.num_layers ?? '?'}`
 
+  if (spec.modality === 'structural' && spec.structural) {
+    return {
+      chapter: spec.structural.pipelineClass || 'Structural Hierarchy',
+      headline: stage.title,
+      body: [
+        stage.subtitle,
+        `Discovered directly from SafeTensors tensor names and verified dimensions (${spec.structural.componentNames.length} top-level component${spec.structural.componentNames.length === 1 ? '' : 's'}).`,
+      ],
+      legend: [],
+    }
+  }
+
   if (stage.id === 'ngram_table' || stage.id === 'ple_update') {
     return { chapter: layerChapter, headline: stage.title, body: [stage.subtitle, stage.id === 'ngram_table'
       ? 'Each order hashes recent token IDs into separate prime-sized buckets. The retrieved rows are concatenated. Shards partition one logical table.'

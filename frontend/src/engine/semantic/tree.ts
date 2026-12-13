@@ -4,6 +4,7 @@ import type { ArchSpec, FusionSpec, ProjectorSpec, VisionSpec, ParamSource } fro
 import { isLayerMoe } from '../spec'
 import type { ModelComponent, TensorInfo, TensorRef } from '../../graph/types'
 import { annotate } from '../../graph/mapping'
+import { buildStructuralSemanticTree } from '../structural/structuralSemantic'
 import { indexTensors, type TensorIndex } from '../../graph/tensors'
 import type { SemanticNode } from './types'
 
@@ -2973,6 +2974,11 @@ export function buildSemanticTree(
   const needsAnnotate = rawTensors.length > 0 && rawTensors.some(t => t.component === undefined)
   const tensors = needsAnnotate ? annotate(rawTensors) : rawTensors
   const idx = indexTensors(tensors)
+
+  // 0. Universal Structural SafeTensors Graph
+  if (spec.modality === 'structural' && spec.structural) {
+    return buildStructuralSemanticTree(spec)
+  }
 
   // 1. Pure Vision Encoder
   if (spec.modality === 'vision' && spec.vision) {

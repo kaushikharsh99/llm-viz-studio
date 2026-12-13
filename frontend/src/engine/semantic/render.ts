@@ -146,6 +146,23 @@ export function renderSemanticDiagram(
   if (layout.outerContainer) {
     const oc = layout.outerContainer
     g.rect(oc.x, oc.y, oc.w, oc.h, 40, 'outer')
+    if (oc.label && spec.modality === 'structural') {
+      const ocSize = fitFontSize(oc.label, oc.w - 40, 15, true)
+      g.text(oc.x + 22, oc.y + 26, oc.label, ocSize, 'mono', 'start', 700)
+    }
+  }
+  if (layout.structuralContainers) {
+    for (const sc of layout.structuralContainers) {
+      g.rect(sc.x, sc.y, sc.w, sc.h, 26, 'blockc')
+      const scSize = fitFontSize(sc.label, sc.w - 36, 15, true)
+      g.text(sc.x + 18, sc.y + 28, sc.label, scSize, 'accent', 'start', 700)
+      if (sc.repeatCount && sc.repeatCount > 1) {
+        const braceBot = sc.y + sc.h - 14
+        const braceTop = Math.max(sc.y + 42, braceBot - 92)
+        g.curlyBrace(sc.x - 16, braceTop, braceBot, 13)
+        g.text(sc.x - 22, (braceTop + braceBot) / 2 + 7, `${sc.repeatCount} ×`, 18, 'accent', 'end', 800)
+      }
+    }
   }
   if (layout.repeatedBlockContainer) {
     const rbc = layout.repeatedBlockContainer

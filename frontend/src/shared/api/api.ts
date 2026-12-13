@@ -1,4 +1,6 @@
-import { parseConfig, verifySpecAgainstTensors, type ArchSpec } from '../../engine/spec'
+import { parseConfig, verifySpecAgainstTensors, UnsupportedConfigError, type ArchSpec } from '../../engine/spec'
+import { buildStructuralArchSpec } from '../../engine/structural/structuralGraph'
+import { getLocalCheckpoint } from '../../engine/structural/localCheckpoint'
 import { annotate } from '../../graph/mapping'
 import { fetchInventory, clearTensorCache, type InventoryResult } from '../../graph/tensors'
 import { buildSemanticTree } from '../../engine/semantic/tree'
@@ -143,6 +145,98 @@ async function resolveSubConfigBase(json: Record<string, any>, modelId: string):
   return updated
 }
 
+async function tryFetchJson(url: string): Promise<Record<string, any> | null> {
+  try {
+    const res = await fetch(url)
+    if (res.ok && typeof res.json === 'function') {
+      const data = await res.json()
+      return data && typeof data === 'object' ? data : null
+    }
+  } catch {
+    // ignore optional discovery probe errors
+  }
+  return null
+}
+
+async function resolveArchOrStructural(modelId: string): Promise<ArchSpec> {
+  const localBundle = getLocalCheckpoint(modelId)
+  if (modelId.startsWith('local/') && !localBundle) {
+    throw new HuggingFaceApiError(
+      `Local checkpoint '${modelId}' is not loaded in this browser tab. Re-select the local .safetensors file from the home screen.`,
+      'not_found',
+      404
+    )
+  }
+  if (localBundle) {
+    if (localBundle.rawConfig) {
+      try {
+        const spec = parseConfig(localBundle.rawConfig, modelId)
+        return spec
+      } catch (err) {
+        if (!(err instanceof UnsupportedConfigError)) throw err
+      }
+    }
+    return buildStructuralArchSpec(modelId, localBundle.inventory.tensors, {
+      rawConfig: localBundle.rawConfig,
+      modelIndex: localBundle.modelIndex,
+      coverage: localBundle.inventory.coverage,
+      isLocal: true,
+    })
+  }
+
+  const url = `https://huggingface.co/${modelId}/raw/main/config.json`
+  const res = await fetch(url)
+  let rawJson: Record<string, any> | null = null
+  let configHttpError: HuggingFaceApiError | null = null
+
+  if (res.ok) {
+    rawJson = await res.json()
+  } else {
+    configHttpError = classifyHttpError(res.status, modelId)
+    // Immediate fail for auth/forbidden/rate errors; never bypass gated repo access
+    if (res.status === 401 || res.status === 403) {
+      throw configHttpError
+    }
+  }
+
+  if (rawJson) {
+    try {
+      const resolved = await resolveSubConfigBase(rawJson, modelId)
+      return parseConfig(resolved, modelId)
+    } catch (err) {
+      if (!(err instanceof UnsupportedConfigError)) {
+        throw err
+      }
+      // Recoverable unsupported config (timm, audio, custom transformers) -> attempt SafeTensors Structural Auto-Discovery
+    }
+  }
+
+  // Fallback Rung 3: Check Diffusers model_index.json and/or SafeTensors headers across repo containers
+  const [modelIndex, inv] = await Promise.all([
+    configHttpError?.status === 404 || rawJson == null
+      ? tryFetchJson(`https://huggingface.co/${modelId}/raw/main/model_index.json`)
+      : Promise.resolve(null),
+    fetchModelInventory(modelId).catch(() => ({
+      tensors: [],
+      available: false,
+      coverage: undefined as any,
+    })),
+  ])
+
+  if (inv.available && inv.tensors.length > 0) {
+    return buildStructuralArchSpec(modelId, inv.tensors, {
+      rawConfig: rawJson,
+      modelIndex,
+      coverage: inv.coverage,
+      isLocal: false,
+    })
+  }
+
+  if (configHttpError) throw configHttpError
+  // Re-run parseConfig error cleanly if no SafeTensors exist either
+  return parseConfig(rawJson || {}, modelId)
+}
+
 export function fetchArchSpec(modelId: string, signal?: AbortSignal): Promise<ArchSpec> {
   if (signal?.aborted) {
     return Promise.reject(new DOMException('Aborted', 'AbortError'))
@@ -151,15 +245,7 @@ export function fetchArchSpec(modelId: string, signal?: AbortSignal): Promise<Ar
   if (!p) {
     p = (async () => {
       try {
-        const url = `https://huggingface.co/${modelId}/raw/main/config.json`
-        // Never bind a shared cached fetch to an individual caller's AbortSignal
-        const res = await fetch(url)
-        if (!res.ok) {
-          throw classifyHttpError(res.status, modelId)
-        }
-        const rawJson = await res.json()
-        const resolved = await resolveSubConfigBase(rawJson, modelId)
-        return parseConfig(resolved, modelId)
+        return await resolveArchOrStructural(modelId)
       } catch (err) {
         throw classifyCaughtError(err, modelId)
       }

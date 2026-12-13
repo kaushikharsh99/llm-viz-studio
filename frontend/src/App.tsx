@@ -2,6 +2,7 @@ import { useEffect, useState, useRef } from 'react'
 import { useTheme } from './theme'
 import DiagramView from './visualization/diagram/DiagramView'
 import { searchModels } from './shared/api/api'
+import { registerLocalCheckpointFiles } from './engine/structural/localCheckpoint'
 import {
   ArrowLeftIcon,
   BrandLogoIcon,
@@ -181,6 +182,18 @@ function Home({ onSelect }: { onSelect: (id: string) => void }) {
   const [showSug, setShowSug] = useState(false)
   const [categoryFilter, setCategoryFilter] = useState<'all' | 'llm' | 'vision' | 'vlm'>('all')
   const searchFormRef = useRef<HTMLFormElement>(null)
+  const localFileRef = useRef<HTMLInputElement>(null)
+
+  const handleLocalFiles = async (files: FileList | null) => {
+    if (!files || files.length === 0) return
+    setErr('')
+    try {
+      const localId = await registerLocalCheckpointFiles(files)
+      onSelect(localId)
+    } catch (e: any) {
+      setErr(e?.message || 'Could not inspect local SafeTensors file.')
+    }
+  }
 
   useEffect(() => {
     const trimmed = q.trim()
@@ -314,6 +327,28 @@ function Home({ onSelect }: { onSelect: (id: string) => void }) {
             </ul>
           )}
         </form>
+
+        <div className="local-upload-row">
+          <span>Zero weight download for HF repos, or</span>
+          <input
+            ref={localFileRef}
+            type="file"
+            accept=".safetensors,.json"
+            multiple
+            hidden
+            onChange={e => {
+              void handleLocalFiles(e.target.files)
+              e.target.value = ''
+            }}
+          />
+          <button
+            type="button"
+            className="local-upload-btn"
+            onClick={() => localFileRef.current?.click()}
+          >
+            Inspect local .safetensors
+          </button>
+        </div>
 
         {err && <p className="err" role="alert">{err}</p>}
 
