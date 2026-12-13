@@ -1003,6 +1003,21 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       visualKind: 'conv_scan',
       tensorPatterns: ['feature_projection', 'encoder\\.conv'],
     },
+    {
+      suffix: 'audio_pos',
+      title: node => `${node.label}: Subsampled Framing & Relative Pos Encoding`,
+      headline: () => 'Add temporal positional structure to compressed acoustic frames',
+      body: () => [
+        'Compressed acoustic embeddings receive relative positional encodings, RoPE, or grouped conv-position embeddings so attention tracks syllable timing and prosodic phrasing.',
+      ],
+      legend: [{ role: 'act', text: 'Green temporally indexed acoustic frame stream.' }],
+      formula: () => 'H_0 = LayerNorm(Proj(H_conv)) + RelPosEmb(t)',
+      shape: node => node.shapeStr,
+      role: 'activation',
+      animKind: 'rope',
+      visualKind: 'rope',
+      tensorPatterns: ['pos_conv_embed', 'embed_positions'],
+    },
   ],
 
   rvq_codebook: [
@@ -1027,6 +1042,21 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       isCascade: true,
       layerWords: ['RVQ Level', 'RVQ Level'],
       tensorPatterns: ['quantizer', 'codebook'],
+    },
+    {
+      suffix: 'rvq_commit',
+      title: node => `${node.label}: Residual Error Hierarchy & Codebook Alignment`,
+      headline: () => 'Preserve semantic identity in Level-1 and acoustic texture in Levels 2..Q',
+      body: () => [
+        'Coarse quantizer levels encode phonetic identity and pitch contour while deeper residual levels capture speaker timbre, room acoustics, and high-frequency transients.',
+      ],
+      legend: [{ role: 'weight', text: 'Blue learned VQ/FSQ codebook tables across residual depths.' }],
+      formula: () => 'r_q = r_{q-1} - e_q, idx_q = argmin_k ||r_{q-1} - C_q[k]||_2^2',
+      shape: node => node.shapeStr,
+      role: 'weights',
+      animKind: 'moe',
+      visualKind: 'rvq_codebook',
+      tensorPatterns: ['codebook', 'vq'],
     },
     {
       suffix: 'rvq_reconstruct',
@@ -1062,6 +1092,21 @@ const COMPONENT_BLUEPRINTS: Record<ComponentKind, SubStepBlueprint[]> = {
       isCascade: true,
       layerWords: ['Upsample Stage', 'Upsample Stage'],
       tensorPatterns: ['ups', 'resblocks'],
+    },
+    {
+      suffix: 'vocoder_phase',
+      title: node => `${node.label}: Harmonic Snake Activation & Spectral Filtering`,
+      headline: () => 'Shape periodic vocal/instrument harmonics and magnitude/phase bins',
+      body: () => [
+        'Periodic Snake(x) = x + (1/alpha) sin^2(alpha * x) nonlinearities or inverse-STFT magnitude/phase branches build crisp glottal pulses and bright high-frequency overtones.',
+      ],
+      legend: [{ role: 'agg', text: 'Amber harmonic overtone spectra and periodic activation curves.' }],
+      formula: () => 'h_harm = h_up + (1/alpha) * sin^2(alpha * h_up)',
+      shape: node => node.shapeStr,
+      role: 'aggregate',
+      animKind: 'swiglu',
+      visualKind: 'waveform_spec',
+      tensorPatterns: ['snake', 'postnet', 'istft'],
     },
     {
       suffix: 'vocoder_wave',

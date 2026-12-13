@@ -1,4 +1,4 @@
-# Detailed Animation, Card & Explanation Subfamily Checklist (`94 / 268`)
+# Detailed Animation, Card & Explanation Subfamily Checklist (`138 / 268`)
 
 >Companion quality checklist alongside [ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](./ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md). While the taxonomy roadmap tracks basic 18-family routing and initial stage registration (`268 / 268`), **this checklist tracks LLM-grade depth, animations, and explanations for every single subfamily starting from `0 / 268`**.
 
@@ -19,8 +19,8 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `text` | Text & Sequence Language Models | 39 | 39 | Complete (39/39) |
 | `vision` | Computer Vision & Image Generation | 37 | 37 | Complete (37/37) |
 | `video` | Video & Spatiotemporal Models | 13 | 13 | Complete (13/13) |
-| `audio` | Audio, Speech & Music | 25 | 0 | Pending |
-| `multimodal` | Multimodal & Vision-Language Systems | 23 | 4 | In Progress (4/23) |
+| `audio` | Audio, Speech & Music | 25 | 25 | Complete (25/25) |
+| `multimodal` | Multimodal & Vision-Language Systems | 23 | 23 | Complete (23/23) |
 | `spatial_3d` | Spatial 3D, Geometry & Reconstruction | 15 | 0 | Pending |
 | `time_series` | Time Series & Temporal Forecasting | 15 | 1 | In Progress (1/15) |
 | `graph` | Graph & Geometric Relational Learning | 14 | 0 | Pending |
@@ -34,7 +34,7 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `medical` | Medical Imaging & Clinical Systems | 8 | 0 | Pending |
 | `biosignal` | Physiological Biosignals (ECG / EEG / EMG) | 6 | 0 | Pending |
 | `classical_ml` | Classical & Non-Neural Statistical ML | 8 | 0 | Pending |
-| **TOTAL** | **All 18 Domain Families** | **268** | **94** | **`94 / 268` (`35.1%`)** |
+| **TOTAL** | **All 18 Domain Families** | **268** | **138** | **`138 / 268` (`51.5%`)** |
 
 ---
 
@@ -142,63 +142,63 @@ Every subfamily may only be marked `[x]` after verifying all 5 criteria:
 | `[x]` | `P6` | `video.video_tokenizer_codec` | Causal 3D LFQ/VQ Video Tokenizer (MAGVIT-v2 / Cosmos-Tokenizer) | vae_encoder + rvq_codebook + vae_decoder | Batch 3 verified (3 stages + reusable primitives) |
 | `[x]` | `P6` | `video.autoregressive_generation` | Next-Frame / Spatiotemporal Token AR Generator (VideoGPT / LVM) | vae_encoder + token_embed + attention_block + vae_decoder | Batch 3 verified (4 stages + reusable primitives) |
 
-## `audio` — Audio, Speech & Music (`0 / 25`)
+## `audio` — Audio, Speech & Music (`25 / 25`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
-| `[ ]` | `P2` | `audio.asr_seq2seq` | Audio Encoder-Decoder ASR (Whisper / Moonshine / Seamless) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `audio.waveform_ssl_encoder` | Waveform SSL Acoustic Encoder (Wav2Vec2 / WavLM / HuBERT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `audio.conformer_transducer` | FastConformer / Conformer ASR (CTC / RNN-T / TDT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `audio.fastconformer_aed` | FastConformer Attention Encoder-Decoder (Canary) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `audio.mel_patch_encoder` | Spectrogram 2D Patch Encoder (AST / BEATs / HTSAT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `audio.neural_codec_rvq_fsq` | Neural Audio Codec (Mimi / EnCodec / DAC / LiquidCodec) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `audio.ar_codec_tts_music` | Autoregressive Codec TTS & Music LM (Qwen3-TTS / MusicGen / OmniVoice) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `audio.conversational_speech_ar` | Backbone + Depth Dual-AR Speech Model (CSM / Dia / Moshi) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `audio.flow_diffusion_tts` | Flow-Matching / Diffusion TTS (F5-TTS / CosyVoice / VibeVoice) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `audio.neural_vocoder` | Neural Vocoder & Harmonic-Plus-iSTFT Synthesis (Kokoro / HiFi-GAN / BigVGAN) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P4` | `audio.diffusion_latent_and_dit` | Latent Audio & Music Diffusion DiT (Stable Audio / ACE-Step / AudioLDM) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.speech_unified_prepost` | Unified Pre/Post-Net Speech-Text Seq2Seq (SpeechT5) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.nonar_tts_duration` | Non-AR Duration-Adaptor FastSpeech Conformer TTS | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.audio_to_symbolic` | Audio-to-MIDI Piano Arrangement Transformer (Pop2Piano / MT3) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.diarization_llm` | Speaker-Attributed Timestamp Diarization LLM (MOSS-Transcribe / Nemotron-Diarize) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.speaker_diarization_vad` | SincNet / ECAPA-TDNN Speaker Verification & VAD (PyAnnote / SpeechBrain / WeSpeaker) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.audio_event_detection` | Pretrained Audio Neural Tagging & SED (PANNs / CNN14 / CED) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.speech_to_speech` | Direct End-to-End Speech-to-Speech Translation (SeamlessExpressive / S2ST) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.full_duplex_speech` | Concurrent Full-Duplex Dialogue Stream (Moshi Dual-Stream) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.voice_conversion` | Disentangled Content + Timbre Zero-Shot Voice Conversion (RVC / Seed-VC / So-VITS) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.speech_emotion_prosody` | Speech Emotion & Global Style Token Prosody Encoder (SER / GST) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.enhancement_separation` | Hybrid Time-Freq Audio Source Separation & Denoising (HTDemucs / BS-RoFormer) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.audio_captioning_encoder_decoder` | Acoustic-to-Text Automated Audio Captioner (EnCLAP / Pengi) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.symbolic_music_transformer` | Relative-Pitch MIDI Symbolic Music Transformer (Music Transformer / MuseNet) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `audio.audio_editing_inpainting` | Span-Masked Non-AR Speech Editing & Infilling (Voicebox / Audiobox) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P2` | `audio.asr_seq2seq` | Audio Encoder-Decoder ASR (Whisper / Moonshine / Seamless) | audio_frontend + attention_block + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `audio.waveform_ssl_encoder` | Waveform SSL Acoustic Encoder (Wav2Vec2 / WavLM / HuBERT) | audio_frontend + attention_block + rvq_codebook + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `audio.conformer_transducer` | FastConformer / Conformer ASR (CTC / RNN-T / TDT) | audio_frontend + conv_pyramid + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `audio.fastconformer_aed` | FastConformer Attention Encoder-Decoder (Canary) | audio_frontend + attention_block + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `audio.mel_patch_encoder` | Spectrogram 2D Patch Encoder (AST / BEATs / HTSAT) | audio_frontend + attention_block + rvq_codebook + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `audio.neural_codec_rvq_fsq` | Neural Audio Codec (Mimi / EnCodec / DAC / LiquidCodec) | conv_pyramid + attention_block + rvq_codebook + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `audio.ar_codec_tts_music` | Autoregressive Codec TTS & Music LM (Qwen3-TTS / MusicGen / OmniVoice) | token_embed + cross_attention + attention_block + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `audio.conversational_speech_ar` | Backbone + Depth Dual-AR Speech Model (CSM / Dia / Moshi) | token_embed + attention_block + attention_block + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `audio.flow_diffusion_tts` | Flow-Matching / Diffusion TTS (F5-TTS / CosyVoice / VibeVoice) | token_embed + timestep_schedule + dit_block + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `audio.neural_vocoder` | Neural Vocoder & Harmonic-Plus-iSTFT Synthesis (Kokoro / HiFi-GAN / BigVGAN) | token_embed + conv_pyramid + vocoder_synth + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P4` | `audio.diffusion_latent_and_dit` | Latent Audio & Music Diffusion DiT (Stable Audio / ACE-Step / AudioLDM) | clip_text_encoder + timestep_schedule + vae_encoder + dit_block + vae_decoder | Batch 4 verified (5 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.speech_unified_prepost` | Unified Pre/Post-Net Speech-Text Seq2Seq (SpeechT5) | audio_frontend + attention_block + cross_attention + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.nonar_tts_duration` | Non-AR Duration-Adaptor FastSpeech Conformer TTS | attention_block + conv_pyramid + attention_block + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.audio_to_symbolic` | Audio-to-MIDI Piano Arrangement Transformer (Pop2Piano / MT3) | audio_frontend + attention_block + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.diarization_llm` | Speaker-Attributed Timestamp Diarization LLM (MOSS-Transcribe / Nemotron-Diarize) | audio_frontend + attention_block + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.speaker_diarization_vad` | SincNet / ECAPA-TDNN Speaker Verification & VAD (PyAnnote / SpeechBrain / WeSpeaker) | audio_frontend + conv_pyramid + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.audio_event_detection` | Pretrained Audio Neural Tagging & SED (PANNs / CNN14 / CED) | audio_frontend + conv_pyramid + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.speech_to_speech` | Direct End-to-End Speech-to-Speech Translation (SeamlessExpressive / S2ST) | audio_frontend + attention_block + cross_attention + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.full_duplex_speech` | Concurrent Full-Duplex Dialogue Stream (Moshi Dual-Stream) | token_embed + attention_block + attention_block + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.voice_conversion` | Disentangled Content + Timbre Zero-Shot Voice Conversion (RVC / Seed-VC / So-VITS) | audio_frontend + token_embed + dit_block + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.speech_emotion_prosody` | Speech Emotion & Global Style Token Prosody Encoder (SER / GST) | audio_frontend + conv_pyramid + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.enhancement_separation` | Hybrid Time-Freq Audio Source Separation & Denoising (HTDemucs / BS-RoFormer) | conv_pyramid + audio_frontend + cross_attention + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.audio_captioning_encoder_decoder` | Acoustic-to-Text Automated Audio Captioner (EnCLAP / Pengi) | audio_frontend + attention_block + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.symbolic_music_transformer` | Relative-Pitch MIDI Symbolic Music Transformer (Music Transformer / MuseNet) | token_embed + attention_block + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `audio.audio_editing_inpainting` | Span-Masked Non-AR Speech Editing & Infilling (Voicebox / Audiobox) | token_embed + timestep_schedule + dit_block + vocoder_synth | Batch 4 verified (4 stages + reusable primitives) |
 
-## `multimodal` — Multimodal & Vision-Language Systems (`4 / 23`)
+## `multimodal` — Multimodal & Vision-Language Systems (`23 / 23`)
 
 | Status | Priority | Subfamily ID | Subfamily Title | Target Reusable Components & Animations | Notes |
 | :---: | :---: | --- | --- | --- | --- |
 | `[x]` | `P1` | `multimodal.token_fusion_mlp` | Token-Concat MLP VLM (LLaVA / PaliGemma / Gemma 3) | Native VLM + Vision/Projector/LLM Flow & Cards | Batch 1 verified (42 steps, projector + token fusion) |
 | `[x]` | `P1` | `multimodal.spatial_merger_vlm` | Spatial-Merger / Pixel-Unshuffle VLM | Native VLM + Spatial Merger + 3D M-RoPE | Batch 1 verified (40 steps, 2x2 merger + M-RoPE) |
 | `[x]` | `P1` | `multimodal.cross_attention_vlm` | Gated Cross-Attention VLM (Mllama / Flamingo) | Native VLM + Gated Cross-Attention Bus | Batch 1 verified (41 steps, cross-attn layers) |
-| `[ ]` | `P1` | `multimodal.dual_contrastive` | Symmetric Dual-Tower Contrastive Encoder (CLIP / SigLIP / CLAP) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P1` | `multimodal.early_fusion_moe_vlm` | Early-Fusion Chunked-Attention MoE VLM (Llama 4) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P1` | `multimodal.dual_contrastive` | Symmetric Dual-Tower Contrastive Encoder (CLIP / SigLIP / CLAP) | conv_pyramid + attention_block + clip_text_encoder + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P1` | `multimodal.early_fusion_moe_vlm` | Early-Fusion Chunked-Attention MoE VLM (Llama 4) | conv_pyramid + token_embed + attention_block + moe_router + task_head | Batch 4 verified (5 stages + reusable primitives) |
 | `[x]` | `P2` | `multimodal.vision_encoder_decoder` | Vision-to-Seq2Seq Encoder-Decoder (Florence-2 / Donut / TrOCR) | Native Vision2Seq + Enc/Dec Atlas & Narration fix | Batch 1 verified (43 steps, enc_* bindings fixed) |
-| `[ ]` | `P2` | `multimodal.audio_language_model` | Audio-Language Model (Qwen-Audio / Voxtral / Phi-4-MM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `multimodal.thinker_talker_omni` | Thinker-Talker Omni Multimodal System (Qwen-Omni) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `multimodal.unified_any_to_any` | Unified Discrete Any-to-Any Transformer (Chameleon / Janus / Gemma 4) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `multimodal.multi_vision_backbone` | Dual/Multi-Vision Tower VLM (Unlimited-OCR / DeepSeek-VL2) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `multimodal.layout_aware_document` | 2D Document Layout Transformer (LayoutLMv3 / UDOP / LiLT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `multimodal.qformer_bridge` | Q-Former Query Bridge VLM (BLIP-2 / InstructBLIP) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P2` | `multimodal.perceiver_resampler` | Perceiver / Flamingo Latent Resampler VLM | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P5` | `multimodal.protein_text` | Protein-Language Bidirectional Multimodal LLM (Evolla / ProtLLM) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `multimodal.image_prefix_captioner` | Visual-Prefix Causal Text Decoder (GIT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `multimodal.fusion_encoder_vl` | Pre-LLM Co-Attention / Merged Vision-Language Encoder (FLAVA / ViLT / Kosmos-2 / BridgeTower) | 4 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `multimodal.encoder_free_vlm` | ViT-Free Linear-Patch Decoder VLM (Fuyu-8B) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `multimodal.late_interaction_retrieval` | Visual Document Multi-Vector MaxSim Retriever (ColPali / ColQwen2 / ColModernVBERT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `multimodal.early_fusion` | Unified Token-Stream Early-Fusion Transformer | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `multimodal.late_fusion` | Independent Unimodal Encoders + Late Decision/Logit Fusion | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `multimodal.audio_video_joint` | Synchronized Audiovisual Encoder (PE-Audio-Video / AV-HuBERT) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `multimodal.spatial_3d_language` | 3D Point Cloud / Scene Language Model (PointLLM / 3D-LLM / Chat-3D) | 3 stages -> Upgrade to reusable animated primitives | Pending |
-| `[ ]` | `P6` | `multimodal.sensor_fusion` | Autonomous Camera + LiDAR + Radar BEV Sensor Fusion (BEVFusion / TransFuser) | 3 stages -> Upgrade to reusable animated primitives | Pending |
+| `[x]` | `P2` | `multimodal.audio_language_model` | Audio-Language Model (Qwen-Audio / Voxtral / Phi-4-MM) | audio_frontend + attention_block + token_embed + attention_block + task_head | Batch 4 verified (5 stages + reusable primitives) |
+| `[x]` | `P2` | `multimodal.thinker_talker_omni` | Thinker-Talker Omni Multimodal System (Qwen-Omni) | conv_pyramid + audio_frontend + attention_block + rvq_codebook + vocoder_synth | Batch 4 verified (5 stages + reusable primitives) |
+| `[x]` | `P2` | `multimodal.unified_any_to_any` | Unified Discrete Any-to-Any Transformer (Chameleon / Janus / Gemma 4) | vae_encoder + token_embed + attention_block + vae_decoder | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `multimodal.multi_vision_backbone` | Dual/Multi-Vision Tower VLM (Unlimited-OCR / DeepSeek-VL2) | attention_block + conv_pyramid + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `multimodal.layout_aware_document` | 2D Document Layout Transformer (LayoutLMv3 / UDOP / LiLT) | token_embed + conv_pyramid + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `multimodal.qformer_bridge` | Q-Former Query Bridge VLM (BLIP-2 / InstructBLIP) | conv_pyramid + attention_block + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P2` | `multimodal.perceiver_resampler` | Perceiver / Flamingo Latent Resampler VLM | conv_pyramid + attention_block + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P5` | `multimodal.protein_text` | Protein-Language Bidirectional Multimodal LLM (Evolla / ProtLLM) | token_embed + attention_block + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `multimodal.image_prefix_captioner` | Visual-Prefix Causal Text Decoder (GIT) | conv_pyramid + token_embed + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `multimodal.fusion_encoder_vl` | Pre-LLM Co-Attention / Merged Vision-Language Encoder (FLAVA / ViLT / Kosmos-2 / BridgeTower) | conv_pyramid + clip_text_encoder + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `multimodal.encoder_free_vlm` | ViT-Free Linear-Patch Decoder VLM (Fuyu-8B) | conv_pyramid + token_embed + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `multimodal.late_interaction_retrieval` | Visual Document Multi-Vector MaxSim Retriever (ColPali / ColQwen2 / ColModernVBERT) | conv_pyramid + attention_block + clip_text_encoder + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `multimodal.early_fusion` | Unified Token-Stream Early-Fusion Transformer | conv_pyramid + token_embed + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `multimodal.late_fusion` | Independent Unimodal Encoders + Late Decision/Logit Fusion | conv_pyramid + attention_block + clip_text_encoder + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `multimodal.audio_video_joint` | Synchronized Audiovisual Encoder (PE-Audio-Video / AV-HuBERT) | conv_pyramid + audio_frontend + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `multimodal.spatial_3d_language` | 3D Point Cloud / Scene Language Model (PointLLM / 3D-LLM / Chat-3D) | spatial_3d + token_embed + attention_block + task_head | Batch 4 verified (4 stages + reusable primitives) |
+| `[x]` | `P6` | `multimodal.sensor_fusion` | Autonomous Camera + LiDAR + Radar BEV Sensor Fusion (BEVFusion / TransFuser) | conv_pyramid + spatial_3d + cross_attention + task_head | Batch 4 verified (4 stages + reusable primitives) |
 
 ## `spatial_3d` — Spatial 3D, Geometry & Reconstruction (`0 / 15`)
 
