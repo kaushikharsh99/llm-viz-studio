@@ -343,4 +343,22 @@ describe('plugin registry', () => {
     expect(res?.readout).not.toContain('concat(0 heads)')
     expect(res?.readout).toContain(`sum over ${q4.hidden_size.toLocaleString('en-US')}`)
   })
+
+  it('Batch B: builds bidirectional 3D Atlas without causal mask or next-token LM head on encoder_only models', () => {
+    const bertSpec = parseConfig({
+      model_type: 'bert',
+      architectures: ['BertModel'],
+      hidden_size: 384,
+      num_hidden_layers: 6,
+      num_attention_heads: 12,
+      intermediate_size: 1536,
+      max_position_embeddings: 512,
+      vocab_size: 30522,
+    }, 'sentence-transformers/all-MiniLM-L6-v2')
+    const { atlas } = build(bertSpec, 3, 0)
+    expect(atlas.blockById.get('tL0_h0_scores')?.mask).toBe(0) // MASK.none = bidirectional
+    expect(atlas.blockById.get('tL0_h0_scores')?.desc).toContain('Bidirectional')
+    expect(atlas.blockById.has('predictions')).toBe(false)
+    expect(atlas.sections.find(s => s.id === 'text_output')?.subtitle).toContain('contextual embeddings')
+  })
 })

@@ -179,6 +179,9 @@ function StepCard({
     dh: stage.id.startsWith('vision') ? (spec.vision?.attention?.head_dim ?? 64) : (attn?.head_dim ?? 64),
     heads: stage.id.startsWith('vision') ? (spec.vision?.attention?.num_heads ?? 0) : (attn?.num_heads ?? 0),
     kvHeads: stage.id.startsWith('vision') ? (spec.vision?.attention?.num_kv_heads ?? 0) : (attn?.num_kv_heads ?? 0),
+    modality: spec.modality,
+    encoderHead: spec.encoder_head_type ?? null,
+    numLabels: spec.num_labels ?? null,
   }
   return (
     <section key={`${stage.id}-${index}`} className="sc-card" aria-labelledby="tour-step-title">
@@ -432,7 +435,7 @@ export default function InferenceWalkthrough({
             <h2 id="inference-title">{spec ? `Architecture Tour · ${spec.name}` : 'Architecture Tour'}</h2>
             <p>
               {spec
-                ? `${spec.modality.toUpperCase()} · ${fmtParams(spec.total_params)} params · ${spec.num_layers} layers · H=${spec.hidden_size} · ${total} steps`
+                ? `${spec.modality === 'encoder_only' ? 'ENCODER-ONLY' : spec.modality.toUpperCase()} · ${fmtParams(spec.total_params)} params · ${spec.num_layers} layers · H=${spec.hidden_size} · ${total} steps`
                 : 'Load a model to start the tour'}
             </p>
           </div>
@@ -520,7 +523,7 @@ export default function InferenceWalkthrough({
                   <input type="text" aria-label="Tour prompt" value={localPrompt} onChange={e => updatePrompt(e.target.value)} />
                 </label>
               )}
-              {spec && spec.modality !== 'llm' && (
+              {spec && (spec.modality === 'vision' || spec.modality === 'vlm') && (
                 <label className="tour-prompt">
                   <span>Image</span>
                   <select aria-label="Tour image preset" value={localImage} onChange={e => updateImage(e.target.value as ImagePreset)}>
@@ -599,9 +602,15 @@ export default function InferenceWalkthrough({
         {spec
           ? [
               spec.name,
-              spec.modality === 'vision' ? `Bidirectional (${spec.vision?.attention?.kind ?? 'MHA'})` : (spec.attention?.kind ?? 'mixer'),
+              spec.modality === 'vision'
+                ? `Bidirectional (${spec.vision?.attention?.kind ?? 'MHA'})`
+                : spec.modality === 'encoder_only'
+                  ? `Bidirectional (${spec.attention?.kind ?? 'MHA'})`
+                  : (spec.attention?.kind ?? 'mixer'),
               `${spec.norm_type} (${spec.norm_mode})`,
-              spec.kv_cache_note,
+              spec.modality === 'vision' || spec.modality === 'encoder_only'
+                ? 'No causal KV cache'
+                : spec.kv_cache_note,
             ]
               .filter(Boolean)
               .join(' · ')

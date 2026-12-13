@@ -973,3 +973,27 @@ it('lays out Shared Experts parallel to Routed Experts in Preset 2 and expands M
   expect(Math.abs(router2.cx - routed2.cx)).toBeLessThan(1)
   expect(shared2.leftX).toBeGreaterThan(router2.cx)
 })
+
+it('renders encoder_only models with bidirectional Post-LN encoder blocks, no fake Final LayerNorm, and accurate output heads', () => {
+  const bertSpec = parseConfig({
+    model_type: 'bert',
+    architectures: ['BertModel'],
+    hidden_size: 384,
+    num_hidden_layers: 6,
+    num_attention_heads: 12,
+    intermediate_size: 1536,
+    max_position_embeddings: 512,
+    vocab_size: 30522,
+  }, 'sentence-transformers/all-MiniLM-L6-v2')
+
+  const tree = buildSemanticTree(bertSpec, [], 0, 0)
+  expect(tree.is_causal).toBe(false)
+  expect(tree.children?.some(c => c.kind === 'final_norm')).toBe(false)
+  const layout = computeDiagramLayout(tree, bertSpec, baseState({ preset: 2, selectedLayer: 0 }))
+  const svg = renderSemanticDiagram(layout, bertSpec, baseState({ preset: 2, selectedLayer: 0 }))
+  expect(svg).toContain('Encoder blocks')
+  expect(svg).not.toContain('Decoder blocks')
+  expect(svg).toContain('Bidirectional')
+  expect(svg).toContain('Contextual embeddings')
+  expect(svg).not.toContain('Output logits')
+})

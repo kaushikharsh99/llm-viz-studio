@@ -107,6 +107,7 @@ function cleanCompareModelId(raw: string): string | null {
 function formatModalityLabel(modality?: ArchSpec['modality']): string {
   if (modality === 'vision') return 'Vision Encoder'
   if (modality === 'vlm') return 'Vision-Language (VLM)'
+  if (modality === 'encoder_only') return 'Encoder-Only'
   return 'LLM'
 }
 
@@ -1181,18 +1182,41 @@ export default function DiagramView({ model }: { model: string }) {
       else if (spec.delta.indexBudget) rows.push(['Index budget', fmtNum(spec.delta.indexBudget)])
       rows.push(['Estimate scope', 'Core model', 'Excludes auxiliary prediction, n-gram tables, indexer and hyper-connection overhead.'])
     }
+    const isEncoderOnly = spec.modality === 'encoder_only'
     rows.push(
-      [isVlm ? 'Text Layers' : 'Layers', fmtNum(spec.num_layers)],
+      [isVlm ? 'Text Layers' : isEncoderOnly ? 'Encoder Layers' : 'Layers', fmtNum(spec.num_layers)],
       ['Hidden Dimension', fmtNum(spec.hidden_size)],
       ['Head Dimension', fmtNum(delta?.valueDim ?? spec.attention?.head_dim)],
       ['Attention Kind', delta ? 'Gated DeltaNet' : spec.delta?.indexBudget ? 'Indexed GQA' : spec.attention?.kind || '—'],
+      ...(isEncoderOnly
+        ? [[
+            'Attention Mask',
+            spec.attention?.sliding_window ? `Bidirectional (Local W=${fmtNum(spec.attention.sliding_window)} + Global)` : 'Bidirectional (Non-Causal)',
+          ] as [string, string]]
+        : []),
       [delta ? 'Value heads' : 'Attention Heads', fmtNum(delta?.valueHeads ?? spec.attention?.num_heads)],
       [delta ? 'Key heads' : 'KV Heads / Groups', fmtNum(delta?.keyHeads ?? spec.attention?.num_kv_heads)],
       [spec.moe ? 'Expert intermediate' : 'FFN Intermediate', fmtNum(spec.moe?.moe_intermediate_size ?? spec.intermediate_size)],
       ['Normalization', `${spec.norm_type || '—'} (${spec.norm_mode})`],
       ['Position Encoding', delta ? 'Causal convolution' : spec.fusion?.mrope_section ? 'M-RoPE' : spec.rope_layers ? (usesRope(spec, selectedLayer) ? 'RoPE' : 'NoPE') : spec.positional || '—'],
-      ['Tied Embeddings', spec.tied_embeddings ? 'Yes (shared with embed_tokens)' : 'No (separate lm_head)'],
-      ['KV Cache / Token', formatBytes(spec.kv_cache_per_token_bytes), spec.kv_cache_note || undefined],
+      isEncoderOnly
+        ? [
+            'Output Head',
+            spec.encoder_head_type === 'masked_lm'
+              ? spec.tied_embeddings
+                ? 'Masked LM (tied to embed)'
+                : 'Masked LM'
+              : spec.encoder_head_type === 'classifier'
+                ? (() => {
+                    const nl = spec.num_labels ?? 2
+                    return `Classifier (${nl} ${nl === 1 ? 'label' : 'labels'})`
+                  })()
+                : 'Pooler / Sequence Output',
+          ]
+        : ['Tied Embeddings', spec.tied_embeddings ? 'Yes (shared with embed_tokens)' : 'No (separate lm_head)'],
+      ...(isEncoderOnly
+        ? []
+        : [['KV Cache / Token', formatBytes(spec.kv_cache_per_token_bytes), spec.kv_cache_note || undefined] as [string, string, string?]]),
       ['Context Length', spec.context_length ? `${fmtNum(spec.context_length)} tokens` : '—'],
       ['Vocabulary Size', fmtNum(spec.vocab_size)]
     )
@@ -1207,11 +1231,11 @@ export default function DiagramView({ model }: { model: string }) {
         : `Layer ${selectedLayer}`
 
   const compareHasVisionOrVlm =
-    spec.modality !== 'llm' || (compareSpec != null && compareSpec.modality !== 'llm')
+    spec.modality === 'vision' ||
+    spec.modality === 'vlm' ||
+    (compareSpec != null && (compareSpec.modality === 'vision' || compareSpec.modality === 'vlm'))
   const compareIncompatible =
-    compareSpec != null &&
-    ((spec.modality === 'llm' && compareSpec.modality === 'vision') ||
-      (spec.modality === 'vision' && compareSpec.modality === 'llm'))
+    compareSpec != null && ((spec.modality === 'vision') !== (compareSpec.modality === 'vision'))
 
   const selectCompareSuggestion = (modelId: string) => {
     setCompareModel(modelId)

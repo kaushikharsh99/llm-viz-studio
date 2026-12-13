@@ -12,6 +12,8 @@ _V_LAYER_PRE = (
 )
 _V_GLOBAL_PRE = r"^(?:model\.)?vision_model\.global_transformer\.layers\.(?P<layer>\d+)\."
 _TXT_PRE = r"(?:(?:model\.)?language_model\.(?:model\.)?|model\.)?"
+_ENC_PRE = r"(?:bert|roberta|distilbert|modernbert|new|deberta)\."
+_ENC_LAYER_PRE = r"(?:(?:(?:bert|roberta|new|deberta)\.)?encoder\.layers?|distilbert\.transformer\.layer|modernbert\.layers|layers)\.(?P<layer>\d+)\."
 
 # (regex, component, module, category, vision_stage) — first match wins.
 _PATTERNS: list[tuple[re.Pattern, str, str, str, str | None]] = [
@@ -82,8 +84,18 @@ _PATTERNS: list[tuple[re.Pattern, str, str, str, str | None]] = [
     (re.compile(r"^(?:transformer\.)?word_embeddings_layernorm\.(?:weight|bias)$"), "text", "embed_norm", "norm", None),
     (re.compile(r"^(?:transformer\.)?wpe\.weight$"), "text", "pos_embedding", "embedding", None),
     (re.compile(r"^(?:(?:model\.)?language_model\.|model\.)?lm_head\.weight$"), "head", "lm_head", "lm_head", None),
-    (re.compile(r"^(?:(?:model\.)?language_model\.(?:model\.)?|model\.)norm\.weight$"), "text", "final_norm", "norm", None),
-    (re.compile(r"^(?:transformer\.)?ln_f\.(?:weight|bias)$"), "text", "final_norm", "norm", None),
+    (re.compile(r"^(?:(?:model\.)?language_model\.(?:model\.)?|model\.)(?:norm|final_norm)\.(?:weight|bias|gamma|beta)$"), "text", "final_norm", "norm", None),
+    (re.compile(r"^final_norm\.(?:weight|bias|gamma|beta)$"), "text", "final_norm", "norm", None),
+    (re.compile(r"^(?:transformer\.)?ln_f\.(?:weight|bias|gamma|beta)$"), "text", "final_norm", "norm", None),
+    # Encoder-Only Embeddings & Heads
+    (re.compile(r"^(?:" + _ENC_PRE + r")?embeddings\.(?:word_embeddings|tok_embeddings)\.(?:weight|bias)$"), "text", "embedding", "embedding", None),
+    (re.compile(r"^(?:" + _ENC_PRE + r")?embeddings\.position_embeddings\.weight$"), "text", "pos_embedding", "embedding", None),
+    (re.compile(r"^(?:" + _ENC_PRE + r")?embeddings\.token_type_embeddings\.weight$"), "text", "token_type_embedding", "embedding", None),
+    (re.compile(r"^(?:(?:" + _ENC_PRE + r")?embeddings\.(?:LayerNorm|norm)|emb_ln)\.(?:weight|bias|gamma|beta)$"), "text", "embed_norm", "norm", None),
+    (re.compile(r"^(?:bert\.|roberta\.)?pooler\.dense\.(?:weight|bias)$"), "head", "encoder_pooler", "head", None),
+    (re.compile(r"^(?:cls\.(?:predictions|seq_relationship)|lm_head\.(?:dense|layer_norm|decoder)|vocab_(?:transform|layer_norm|projector))\..*$"), "head", "lm_head", "lm_head", None),
+    (re.compile(r"^lm_head\.bias$"), "head", "lm_head", "lm_head", None),
+    (re.compile(r"^classifier\.(?:dense|out_proj)\.(?:weight|bias)$"), "head", "lm_head", "lm_head", None),
 
     (re.compile(r"^" + _TXT_PRE + r"layers\.(?P<layer>\d+)\.linear_attn\.(?:A_log|dt_bias|(?:conv1d|in_proj_(?:qkv|z|a|b)|norm|out_proj)\.weight)$"), "text", "linear_attn", "linear_attention", None),
     (re.compile(r"^" + _TXT_PRE + r"layers\.(?P<layer>\d+)\.self_attn\.indexer\.(?:index_qk_proj|[qk]_layernorm)\.weight$"), "text", "qsa_indexer", "attention_index", None),
@@ -138,11 +150,27 @@ _PATTERNS: list[tuple[re.Pattern, str, str, str, str | None]] = [
     (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.(?:attn\.c_attn|self_attention\.query_key_value)\.(?:weight|bias)$"), "text", "attention_qkv_fused", "attention", None),
     (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.(?:attn\.c_proj|self_attention\.dense)\.(?:weight|bias)$"), "text", "attention_o", "attention", None),
     (re.compile(r"^(?:transformer\.)?h\.(?P<layer>\d+)\.mlp\.(?:c_fc|c_proj|dense_h_to_4h|dense_4h_to_h)\.(?:weight|bias)$"), "text", "mlp", "mlp", None),
+
+    # Encoder-Only Layer Internals (BERT, RoBERTa, MPNet, ModernBERT, NomicBERT, GTE, DistilBERT, DeBERTa)
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"(?:attention\.self\.(?:query|key|value)|attention\.attn\.[qkv]|attention\.(?:q|k|v)_lin)\.(?:weight|bias)$"), "text", "attention", "attention", None),
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"(?:attention\.qkv_proj|attn\.Wqkv)\.(?:weight|bias)$"), "text", "attention_qkv_fused", "attention", None),
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"(?:attention\.output\.dense|attention\.attn\.o|attention\.out_lin|attention\.o_proj|attn\.(?:Wo|out_proj))\.(?:weight|bias)$"), "text", "attention_o", "attention", None),
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"attn_norm\.(?:weight|bias|gamma|beta)$"), "text", "input_norm", "norm", None),
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"(?:attention\.(?:output\.)?LayerNorm|sa_layer_norm|attn_ln|norm1)\.(?:weight|bias|gamma|beta)$"), "text", "post_attn_norm", "norm", None),
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"mlp_norm\.(?:weight|bias|gamma|beta)$"), "text", "post_attn_norm", "norm", None),
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"mlp\.(?:Wi|up_gate_proj)\.(?:weight|bias)$"), "text", "mlp_gate_up_fused", "mlp", None),
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"mlp\.(?:fc11|fc12|fc2|Wo|down_proj)\.(?:weight|bias)$"), "text", "mlp", "mlp", None),
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"(?:intermediate\.dense|output\.dense|ffn\.lin[12])\.(?:weight|bias)$"), "text", "mlp", "mlp", None),
+    (re.compile(r"^" + _ENC_LAYER_PRE + r"(?:output\.LayerNorm|output_layer_norm|mlp_ln|norm2)\.(?:weight|bias|gamma|beta)$"), "text", "post_ffn_norm", "norm", None),
 ]
 
 _VISION_GLOBAL_LAYER_RE = re.compile(_V_GLOBAL_PRE)
 _VISION_LAYER_RE = re.compile(_V_LAYER_PRE)
-_LAYER_RE = re.compile(r"^(?:" + _TXT_PRE + r"layers|(?:transformer\.)?h)\.(?P<layer>\d+)\.")
+_LAYER_RE = re.compile(
+    r"^(?:"
+    + _TXT_PRE
+    + r"layers|(?:transformer\.)?h|(?:(?:bert|roberta|new|deberta)\.)?encoder\.layers?|distilbert\.transformer\.layer|modernbert\.layers)\.(?P<layer>\d+)\."
+)
 
 
 def _fallback_location(name: str) -> tuple[str, int | None, str | None]:
@@ -159,6 +187,8 @@ def _fallback_location(name: str) -> tuple[str, int | None, str | None]:
     mt = _LAYER_RE.match(name)
     if mt:
         return "text", int(mt.group("layer")), None
+    if re.match(r"^(?:bert|roberta|distilbert|modernbert|new|deberta|encoder)\.", name):
+        return "text", None, None
     return "unknown", None, None
 
 

@@ -4,7 +4,7 @@ This document tracks **what LLMViz Studio currently supports** alongside an empi
 
 > **Legend:**
 > - `[x]` **Supported**: Explicitly modeled in `spec.ts` + `spec.py`, 2D semantic diagrams, 3D Atlas, and SafeTensors verification.
-> - `[~]` **Partial / Heuristic / Misclassified**: Parses without throwing, **but** currently has a known semantic gap (for example: bidirectional BERT/RoBERTa encoders misclassified as causal autoregressive LLMs, T5/Whisper flattened without encoder-decoder cross-attention, Python `spec.py` parity failure, or frontier 2026 `model_type`s falling back to generic field extraction).
+> - `[~]` **Partial / Heuristic / Misclassified**: Parses without throwing, **but** currently has a known semantic gap (for example: T5/Whisper flattened without encoder-decoder cross-attention, audio encoders parsed generically, or frontier 2026 `model_type`s falling back to generic field extraction).
 > - `[ ]` **Unsupported / Blocked**: Explicitly fails to parse, uses Diffusers/non-Transformers containers (`model_index.json`, CoreML, `timm`, `ultralytics`, `pyannote`), or is gated on Hugging Face.
 
 See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level parity matrix, tensor-mapping details, and the implementation checklist for adding each architecture.
@@ -30,6 +30,12 @@ See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level p
 - [x] **Classic Non-Gated Decoders** (`gpt2`, `opt` — Conv1D/2-layer MLP, learned pos embed)
 - [x] **BLOOM (`bloom`)** — Full TS & Python parity (`n_embed` alias, ALiBi, fused `query_key_value`, `dense`, `dense_h_to_4h`/`dense_4h_to_h`, `h.*` & `word_embeddings` mapping; visually verified on `bigscience/bloom-560m`).
 
+### Bidirectional Text Encoders (`modality: 'encoder_only'`)
+- [x] **BERT / RoBERTa / XLM-RoBERTa / CamemBERT / Contriever** (`bert`, `roberta`, `xlm-roberta`, `camembert`, `ernie` — bidirectional non-causal attention, zero KV cache, Post-LN, `.beta`/`.gamma` & `encoder.layer.*` mapping, `[CLS]` Pooler / Masked LM / Classifier heads)
+- [x] **MPNet / DistilBERT / ALBERT / ELECTRA / DeBERTa-v2** (`mpnet`, `distilbert`, `albert`, `electra`, `deberta`, `deberta-v2` — relative/learned position encodings, `hidden_dim` intermediate key & `q_lin/lin1` mapping on DistilBERT, bidirectional non-causal attention)
+- [x] **ModernBERT** (`modernbert` — Pre-LN, GeGLU `Wi` + fused `Wqkv`, local sliding-window + periodic global RoPE)
+- [x] **NomicBERT & GTE Multilingual** (`nomic_bert`, `gte` — RoPE bidirectional encoders, SwiGLU `fc11/fc12/fc2` & GeGLU `up_gate_proj` + fused `Wqkv`)
+
 ### Pure Vision Encoders (`modality: 'vision'`)
 - [x] **ViT** (`vit` / `ViTModel`, `ViTForImageClassification`)
 - [x] **CLIP Vision** (`clip`, `clip_vision_model` / `CLIPModel`, `CLIPVisionModel*`)
@@ -52,8 +58,8 @@ See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level p
 ## 2. Roadmap Queue: Adding Support One by One
 
 Out of the **100 most downloaded & top Hugging Face models** audited below:
-- **`[x]` Fully Supported:** 27 models
-- **`[~]` Partial / Misclassified / Heuristic Fallback:** 40 models
+- **`[x]` Fully Supported:** 51 models
+- **`[~]` Partial / Misclassified / Heuristic Fallback:** 16 models
 - **`[ ]` Unsupported / Diffusers / Gated:** 33 models
 
 Recommended execution order to unlock the highest real-world Hugging Face coverage first:
@@ -62,8 +68,8 @@ Recommended execution order to unlock the highest real-world Hugging Face covera
    - [x] Fix `bloom` (`n_embed` alias, ALiBi, fused `query_key_value`, `h.*` & `word_embeddings` SafeTensors map in `spec.ts`/`spec.py`/`mapping.ts`/`mapping.py`).
    - [x] Fix `siglip` / `siglip2` (`siglip_vision_model`) in `backend/app/engine/spec.py` (`SiglipModel` / `SiglipVisionConfig` `to_diff_dict()` defaults) + linear `patch_embedding` verification (`siglip2-base-patch16-naflex`).
    - [x] Fix `swinv2` list-valued `num_heads` / `patch_size` handling in `spec.ts` & `spec.py`, and prevent non-LLM TTS/custom configs (`Kokoro-82M`, `OmniVoice`, `Qwen3-TTS`) from silently matching fallback `n_layer`.
-2. **Batch B — Bidirectional Text Encoders (`encoder_only` Modality — 20+ of Top 100 Models)**
-   - [ ] Introduce `modality: 'encoder_only'` (`is_causal: false`, `kv_cache_per_token_bytes: 0`, post-LN vs pre-LN, masked-LM / pooling / cross-encoder heads) for `bert`, `xlm-roberta`, `roberta`, `mpnet`, `modernbert`, `nomic_bert`, `gte`, `deberta-v2`, `distilbert`, `camembert`.
+2. **Batch B — Bidirectional Text Encoders (`encoder_only` Modality — 24 of Top 100 Models)** *(Completed)*
+   - [x] Introduce `modality: 'encoder_only'` (`is_causal: false`, `kv_cache_per_token_bytes: 0`, post-LN vs pre-LN, masked-LM / pooling / classifier heads) for `bert`, `xlm-roberta`, `roberta`, `mpnet`, `modernbert`, `nomic_bert`, `gte`, `deberta`, `deberta-v2`, `distilbert`, `camembert`, `albert`, `electra`, `ernie` across TS & Python, 2D semantic diagrams, 3D Atlas, and Live Explanation tour.
 3. **Batch C — Encoder-Decoder & Vision-Seq2Seq (`encoder_decoder` Modality)**
    - [ ] Add two-stack Encoder + Decoder cross-attention topology for `t5` (`google-t5/t5-small`, `autogluon/chronos-2`, `chronos-bolt-small`) and `florence2` (`DaViT` vision tower + `BART` seq2seq).
 4. **Batch D — Frontier 2025/2026 LLMs & VLMs (Dedicated Specs & SafeTensors Maps)**
@@ -92,17 +98,17 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 
 | # | Status | Model ID | Downloads | Likes | Pipeline Tag | `model_type` / Architecture | Verified Status & Next Action |
 | --- | --- | --- | ---: | ---: | --- | --- | --- |
-| 1 | `[~]` | [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) | 148.36M | 5,914 | `sentence-similarity` | `bert` / `BertModel` | Partial — `bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 1 | `[x]` | [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) | 148.36M | 5,914 | `sentence-similarity` | `bert` / `BertModel` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
 | 2 | `[~]` | [autogluon/chronos-2](https://huggingface.co/autogluon/chronos-2) | 114.65M | 49 | `time-series-forecasting` | `t5` / `Chronos2Model` | Partial — `t5` parses as flat decoder `llm`; needs `encoder_decoder` + cross-attention |
 | 3 | `[ ]` | [argmaxinc/whisperkit-coreml](https://huggingface.co/argmaxinc/whisperkit-coreml) | 104.86M | 225 | `automatic-speech-recognition` | `-` / `-` | Unsupported — CoreML model bundle without HF Transformer `config.json` |
-| 4 | `[~]` | [cross-encoder/ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) | 49.86M | 331 | `text-ranking` | `bert` / `BertForSequenceClassification` | Partial — `bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 5 | `[~]` | [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | 39.26M | 586 | `feature-extraction` | `bert` / `BertModel` | Partial — `bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 6 | `[~]` | [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) | 36.26M | 3,683 | `sentence-similarity` | `xlm-roberta` / `XLMRobertaModel` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 4 | `[x]` | [cross-encoder/ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) | 49.86M | 331 | `text-ranking` | `bert` / `BertForSequenceClassification` | Supported — `encoder_only` (`bert`, bidirectional, classifier) |
+| 5 | `[x]` | [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | 39.26M | 586 | `feature-extraction` | `bert` / `BertModel` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
+| 6 | `[x]` | [BAAI/bge-m3](https://huggingface.co/BAAI/bge-m3) | 36.26M | 3,683 | `sentence-similarity` | `xlm-roberta` / `XLMRobertaModel` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, pooler) |
 | 7 | `[x]` | [openai-community/gpt2](https://huggingface.co/openai-community/gpt2) | 31.35M | 3,807 | `text-generation` | `gpt2` / `GPT2LMHeadModel` | Supported — `llm` (`gpt2`) |
-| 8 | `[~]` | [google-bert/bert-base-uncased](https://huggingface.co/google-bert/bert-base-uncased) | 29.38M | 2,845 | `fill-mask` | `bert` / `BertForMaskedLM` | Partial — `bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 9 | `[~]` | [sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) | 23.19M | 1,405 | `sentence-similarity` | `bert` / `BertModel` | Partial — `bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 10 | `[~]` | [BAAI/bge-large-en-v1.5](https://huggingface.co/BAAI/bge-large-en-v1.5) | 17.51M | 701 | `feature-extraction` | `bert` / `BertModel` | Partial — `bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 11 | `[~]` | [sentence-transformers/all-mpnet-base-v2](https://huggingface.co/sentence-transformers/all-mpnet-base-v2) | 17.20M | 1,328 | `sentence-similarity` | `mpnet` / `MPNetForMaskedLM` | Partial — `mpnet` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 8 | `[x]` | [google-bert/bert-base-uncased](https://huggingface.co/google-bert/bert-base-uncased) | 29.38M | 2,845 | `fill-mask` | `bert` / `BertForMaskedLM` | Supported — `encoder_only` (`bert`, bidirectional, masked LM) |
+| 9 | `[x]` | [sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) | 23.19M | 1,405 | `sentence-similarity` | `bert` / `BertModel` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
+| 10 | `[x]` | [BAAI/bge-large-en-v1.5](https://huggingface.co/BAAI/bge-large-en-v1.5) | 17.51M | 701 | `feature-extraction` | `bert` / `BertModel` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
+| 11 | `[x]` | [sentence-transformers/all-mpnet-base-v2](https://huggingface.co/sentence-transformers/all-mpnet-base-v2) | 17.20M | 1,328 | `sentence-similarity` | `mpnet` / `MPNetForMaskedLM` | Supported — `encoder_only` (`mpnet`, bidirectional, masked LM) |
 | 12 | `[x]` | [Qwen/Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) | 16.96M | 1,087 | `text-generation` | `qwen3` / `Qwen3ForCausalLM` | Supported — `llm` (`qwen3`) |
 | 13 | `[~]` | [jonatasgrosman/wav2vec2-large-xlsr-53-japanese](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-japanese) | 16.18M | 67 | `automatic-speech-recognition` | `wav2vec2` / `Wav2Vec2ForCTC` | Partial — `wav2vec2` audio/speech model parsed generically as causal text `llm` |
 | 14 | `[x]` | [openai/clip-vit-base-patch32](https://huggingface.co/openai/clip-vit-base-patch32) | 15.73M | 1,058 | `zero-shot-image-classification` | `clip` / `CLIPModel` | Supported — `vision` (`clip`) |
@@ -110,30 +116,30 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 16 | `[ ]` | [microsoft/Florence-2-base](https://huggingface.co/microsoft/Florence-2-base) | 15.37M | 427 | `image-text-to-text` | `florence2` / `Florence2ForConditionalGeneration` | Unsupported — DaViT vision encoder + BART encoder-decoder |
 | 17 | `[~]` | [deepseek-ai/DeepSeek-V3.2](https://huggingface.co/deepseek-ai/DeepSeek-V3.2) | 15.01M | 1,539 | `text-generation` | `deepseek_v32` / `DeepseekV32ForCausalLM` | Partial (Heuristic) — `llm` (`deepseek_v32` uses generic fallback; add dedicated sublayer/mapping) |
 | 18 | `[ ]` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | 14.03M | 7,503 | `text-to-speech` | `-` / `-` | Unsupported — StyleTTS2 (`istftnet`/`plbert`) explicitly rejected rather than false-positive parsed as `llm` |
-| 19 | `[~]` | [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) | 13.09M | 1,249 | `text-classification` | `xlm-roberta` / `XLMRobertaForSequenceClassification` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 19 | `[x]` | [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) | 13.09M | 1,249 | `text-classification` | `xlm-roberta` / `XLMRobertaForSequenceClassification` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, classifier) |
 | 20 | `[x]` | [Qwen/Qwen3-14B](https://huggingface.co/Qwen/Qwen3-14B) | 12.84M | 573 | `text-generation` | `qwen3` / `Qwen3ForCausalLM` | Supported — `llm` (`qwen3`) |
 | 21 | `[ ]` | [ai-coustics/quail-voice-focus](https://huggingface.co/ai-coustics/quail-voice-focus) | 12.65M | 33 | `audio-to-audio` | `-` / `-` | Unsupported — Custom audio-enhancement config without HF Transformer layer keys |
-| 22 | `[~]` | [Alibaba-NLP/gte-multilingual-base](https://huggingface.co/Alibaba-NLP/gte-multilingual-base) | 12.63M | 388 | `sentence-similarity` | `gte` / `GteModel` | Partial — `gte` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 22 | `[x]` | [Alibaba-NLP/gte-multilingual-base](https://huggingface.co/Alibaba-NLP/gte-multilingual-base) | 12.63M | 388 | `sentence-similarity` | `gte` / `GteModel` | Supported — `encoder_only` (`gte`, RoPE, GeGLU, bidirectional) |
 | 23 | `[x]` | [Qwen/Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) | 11.97M | 1,868 | `text-generation` | `qwen3` / `Qwen3ForCausalLM` | Supported — `llm` (`qwen3`) |
 | 24 | `[~]` | [amazon/chronos-2](https://huggingface.co/amazon/chronos-2) | 11.86M | 513 | `time-series-forecasting` | `t5` / `Chronos2Model` | Partial — `t5` parses as flat decoder `llm`; needs `encoder_decoder` + cross-attention |
 | 25 | `[ ]` | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) | 11.01M | 364 | `text-to-speech` | `-` / `-` | Unsupported — No HF `config.json` (`audio.cpp`) |
-| 26 | `[~]` | [intfloat/multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | 10.70M | 441 | `sentence-similarity` | `bert` / `BertModel` | Partial — `bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 26 | `[x]` | [intfloat/multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | 10.70M | 441 | `sentence-similarity` | `bert` / `BertModel` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
 | 27 | `[ ]` | [Systran/faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) | 9.27M | 92 | `automatic-speech-recognition` | `-` / `-` | Unsupported — CTranslate2 Whisper weights without HF Transformer `config.json` |
-| 28 | `[~]` | [ibm-granite/granite-embedding-small-english-r2](https://huggingface.co/ibm-granite/granite-embedding-small-english-r2) | 8.85M | 99 | `feature-extraction` | `modernbert` / `ModernBertModel` | Partial — `modernbert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 29 | `[~]` | [nomic-ai/nomic-embed-text-v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) | 8.84M | 921 | `sentence-similarity` | `nomic_bert` / `NomicBertModel` | Partial — `nomic_bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 30 | `[~]` | [sentence-transformers/paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2) | 8.82M | 493 | `sentence-similarity` | `xlm-roberta` / `XLMRobertaModel` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 31 | `[~]` | [BAAI/bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5) | 8.57M | 466 | `feature-extraction` | `bert` / `BertModel` | Partial — `bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 32 | `[~]` | [facebook/contriever](https://huggingface.co/facebook/contriever) | 8.25M | 88 | `-` | `bert` / `Contriever` | Partial — `bert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 33 | `[~]` | [intfloat/multilingual-e5-large](https://huggingface.co/intfloat/multilingual-e5-large) | 8.07M | 1,269 | `feature-extraction` | `xlm-roberta` / `XLMRobertaModel` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
-| 34 | `[~]` | [FacebookAI/xlm-roberta-base](https://huggingface.co/FacebookAI/xlm-roberta-base) | 7.66M | 899 | `fill-mask` | `xlm-roberta` / `XLMRobertaForMaskedLM` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 28 | `[x]` | [ibm-granite/granite-embedding-small-english-r2](https://huggingface.co/ibm-granite/granite-embedding-small-english-r2) | 8.85M | 99 | `feature-extraction` | `modernbert` / `ModernBertModel` | Supported — `encoder_only` (`modernbert`, Pre-LN, GeGLU, local/global RoPE) |
+| 29 | `[x]` | [nomic-ai/nomic-embed-text-v1.5](https://huggingface.co/nomic-ai/nomic-embed-text-v1.5) | 8.84M | 921 | `sentence-similarity` | `nomic_bert` / `NomicBertModel` | Supported — `encoder_only` (`nomic_bert`, SwiGLU, RoPE, bidirectional) |
+| 30 | `[x]` | [sentence-transformers/paraphrase-multilingual-mpnet-base-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2) | 8.82M | 493 | `sentence-similarity` | `xlm-roberta` / `XLMRobertaModel` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, pooler) |
+| 31 | `[x]` | [BAAI/bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5) | 8.57M | 466 | `feature-extraction` | `bert` / `BertModel` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
+| 32 | `[x]` | [facebook/contriever](https://huggingface.co/facebook/contriever) | 8.25M | 88 | `-` | `bert` / `Contriever` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
+| 33 | `[x]` | [intfloat/multilingual-e5-large](https://huggingface.co/intfloat/multilingual-e5-large) | 8.07M | 1,269 | `feature-extraction` | `xlm-roberta` / `XLMRobertaModel` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, pooler) |
+| 34 | `[x]` | [FacebookAI/xlm-roberta-base](https://huggingface.co/FacebookAI/xlm-roberta-base) | 7.66M | 899 | `fill-mask` | `xlm-roberta` / `XLMRobertaForMaskedLM` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, masked LM) |
 | 35 | `[ ]` | [Bingsu/adetailer](https://huggingface.co/Bingsu/adetailer) | 7.38M | 758 | `-` | `-` / `-` | Unsupported — No HF `config.json` (`ultralytics`) |
-| 36 | `[~]` | [Snowflake/snowflake-arctic-embed-l-v2.0](https://huggingface.co/Snowflake/snowflake-arctic-embed-l-v2.0) | 7.27M | 261 | `sentence-similarity` | `xlm-roberta` / `XLMRobertaModel` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 36 | `[x]` | [Snowflake/snowflake-arctic-embed-l-v2.0](https://huggingface.co/Snowflake/snowflake-arctic-embed-l-v2.0) | 7.27M | 261 | `sentence-similarity` | `xlm-roberta` / `XLMRobertaModel` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, pooler) |
 | 37 | `[x]` | [google/vit-base-patch16-224](https://huggingface.co/google/vit-base-patch16-224) | 7.25M | 1,040 | `image-classification` | `vit` / `ViTForImageClassification` | Supported — `vision` (`vit`) |
-| 38 | `[~]` | [FacebookAI/roberta-base](https://huggingface.co/FacebookAI/roberta-base) | 7.24M | 619 | `fill-mask` | `roberta` / `RobertaForMaskedLM` | Partial — `roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 38 | `[x]` | [FacebookAI/roberta-base](https://huggingface.co/FacebookAI/roberta-base) | 7.24M | 619 | `fill-mask` | `roberta` / `RobertaForMaskedLM` | Supported — `encoder_only` (`roberta`, bidirectional, masked LM) |
 | 39 | `[~]` | [laion/clap-htsat-fused](https://huggingface.co/laion/clap-htsat-fused) | 6.63M | 114 | `audio-classification` | `clap` / `ClapModel` | Partial — `clap` audio/speech model parsed generically as causal text `llm` |
 | 40 | `[x]` | [laion/CLIP-ViT-B-32-laion2B-s34B-b79K](https://huggingface.co/laion/CLIP-ViT-B-32-laion2B-s34B-b79K) | 6.10M | 145 | `zero-shot-image-classification` | `clip` / `CLIPModel` | Supported — `vision` (`clip`) |
 | 41 | `[x]` | [openai/clip-vit-large-patch14](https://huggingface.co/openai/clip-vit-large-patch14) | 5.79M | 2,059 | `zero-shot-image-classification` | `clip` / `CLIPModel` | Supported — `vision` (`clip`) |
-| 42 | `[~]` | [microsoft/mdeberta-v3-base](https://huggingface.co/microsoft/mdeberta-v3-base) | 5.68M | 251 | `fill-mask` | `deberta-v2` / `-` | Partial — `deberta-v2` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 42 | `[x]` | [microsoft/mdeberta-v3-base](https://huggingface.co/microsoft/mdeberta-v3-base) | 5.68M | 251 | `fill-mask` | `deberta-v2` / `-` | Supported — `encoder_only` (`deberta-v2`, bidirectional, relative pos) |
 | 43 | `[ ]` | [pyannote/speaker-diarization-3.1](https://huggingface.co/pyannote/speaker-diarization-3.1) | 5.63M | 5,977 | `automatic-speech-recognition` | `-` / `-` | Gated (gated repo; unauthenticated HF fetch blocked) |
 | 44 | `[ ]` | [MiniMaxAI/MiniMax-H3](https://huggingface.co/MiniMaxAI/MiniMax-H3) | 5.54M | 7,202 | `image-text-to-video` | `-` / `-` | Unsupported — Diffusers pipeline (`model_index.json`) |
 | 45 | `[x]` | [facebook/opt-125m](https://huggingface.co/facebook/opt-125m) | 5.53M | 261 | `text-generation` | `opt` / `OPTForCausalLM` | Supported — `llm` (`opt`) |
@@ -142,7 +148,7 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 48 | `[~]` | [google/gemma-4-31B-it](https://huggingface.co/google/gemma-4-31B-it) | 5.19M | 4,477 | `image-text-to-text` | `gemma4` / `Gemma4ForConditionalGeneration` | Partial (Heuristic) — `vlm` (`gemma4` uses generic fallback; add dedicated sublayer/mapping) |
 | 49 | `[~]` | [openai/whisper-small](https://huggingface.co/openai/whisper-small) | 5.08M | 647 | `automatic-speech-recognition` | `whisper` / `WhisperForConditionalGeneration` | Partial — `whisper` audio/speech model parsed generically as causal text `llm` |
 | 50 | `[~]` | [openai/whisper-base](https://huggingface.co/openai/whisper-base) | 5.02M | 309 | `automatic-speech-recognition` | `whisper` / `WhisperForConditionalGeneration` | Partial — `whisper` audio/speech model parsed generically as causal text `llm` |
-| 51 | `[~]` | [intfloat/multilingual-e5-base](https://huggingface.co/intfloat/multilingual-e5-base) | 5.01M | 403 | `sentence-similarity` | `xlm-roberta` / `XLMRobertaModel` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 51 | `[x]` | [intfloat/multilingual-e5-base](https://huggingface.co/intfloat/multilingual-e5-base) | 5.01M | 403 | `sentence-similarity` | `xlm-roberta` / `XLMRobertaModel` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, pooler) |
 | 52 | `[x]` | [Qwen/Qwen2.5-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct) | 5.00M | 1,611 | `text-generation` | `qwen2` / `Qwen2ForCausalLM` | Supported — `llm` (`qwen2`) |
 | 53 | `[~]` | [zai-org/GLM-5.3-Flash](https://huggingface.co/zai-org/GLM-5.3-Flash) | 4.88M | 3,309 | `image-text-to-text` | `glm5_next` / `Glm5NextForConditionalGeneration` | Partial (Heuristic) — `vlm` (`glm5_next` uses generic fallback; add dedicated sublayer/mapping) |
 | 54 | `[~]` | [autogluon/chronos-bolt-small](https://huggingface.co/autogluon/chronos-bolt-small) | 4.85M | 32 | `time-series-forecasting` | `t5` / `ChronosBoltModelForForecasting` | Partial — `t5` parses as flat decoder `llm`; needs `encoder_decoder` + cross-attention |
@@ -164,10 +170,10 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 70 | `[ ]` | [ResembleAI/chatterbox](https://huggingface.co/ResembleAI/chatterbox) | 3.97M | 1,964 | `text-to-speech` | `-` / `-` | Unsupported — No HF `config.json` (`chatterbox`) |
 | 71 | `[ ]` | [k2-fsa/OmniVoice](https://huggingface.co/k2-fsa/OmniVoice) | 3.93M | 1,803 | `text-to-speech` | `omnivoice` / `OmniVoice` | Unsupported — `omnivoice` audio-codec explicitly rejected across TS & Py (queued in Batch E) |
 | 72 | `[~]` | [microsoft/wavlm-large](https://huggingface.co/microsoft/wavlm-large) | 3.83M | 124 | `feature-extraction` | `wavlm` / `WavLMModel` | Partial — `wavlm` audio/speech model parsed generically as causal text `llm` |
-| 73 | `[~]` | [FacebookAI/xlm-roberta-large](https://huggingface.co/FacebookAI/xlm-roberta-large) | 3.71M | 540 | `fill-mask` | `xlm-roberta` / `XLMRobertaForMaskedLM` | Partial — `xlm-roberta` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 73 | `[x]` | [FacebookAI/xlm-roberta-large](https://huggingface.co/FacebookAI/xlm-roberta-large) | 3.71M | 540 | `fill-mask` | `xlm-roberta` / `XLMRobertaForMaskedLM` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, masked LM) |
 | 74 | `[~]` | [google/gemma-4-E4B-it](https://huggingface.co/google/gemma-4-E4B-it) | 3.62M | 2,084 | `any-to-any` | `gemma4` / `Gemma4ForConditionalGeneration` | Partial (Heuristic) — `vlm` (`gemma4` uses generic fallback; add dedicated sublayer/mapping) |
 | 75 | `[x]` | [Qwen/Qwen2.5-1.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct) | 3.59M | 914 | `text-generation` | `qwen2` / `Qwen2ForCausalLM` | Supported — `llm` (`qwen2`) |
-| 76 | `[~]` | [distilbert/distilbert-base-uncased](https://huggingface.co/distilbert/distilbert-base-uncased) | 3.58M | 957 | `fill-mask` | `distilbert` / `DistilBertForMaskedLM` | Partial — `distilbert` parses as causal decoder `llm`; needs bidirectional `encoder_only` mode |
+| 76 | `[x]` | [distilbert/distilbert-base-uncased](https://huggingface.co/distilbert/distilbert-base-uncased) | 3.58M | 957 | `fill-mask` | `distilbert` / `DistilBertForMaskedLM` | Supported — `encoder_only` (`distilbert`, bidirectional, masked LM) |
 | 77 | `[x]` | [Qwen/Qwen3.5-4B](https://huggingface.co/Qwen/Qwen3.5-4B) | 3.56M | 1,337 | `image-text-to-text` | `qwen3_5` / `Qwen3_5ForConditionalGeneration` | Supported — `vlm` (`qwen3_5`) |
 | 78 | `[ ]` | [NeoQuasar/Kronos-Tokenizer-base](https://huggingface.co/NeoQuasar/Kronos-Tokenizer-base) | 3.53M | 100 | `time-series-forecasting` | `-` / `-` | Unsupported — Custom time-series tokenizer config without HF Transformer layer keys |
 | 79 | `[ ]` | [charactr/vocos-mel-24khz](https://huggingface.co/charactr/vocos-mel-24khz) | 3.51M | 52 | `-` | `-` / `-` | Unsupported — No HF `config.json` (`non-HF`) |

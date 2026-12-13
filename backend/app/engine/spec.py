@@ -35,6 +35,48 @@ QK_NORM_MODEL_TYPES = {
 }
 POST_NORM_MODEL_TYPES = {"olmo2", "olmo3"}  # norm applied to sublayer output, before the residual add
 SANDWICH_NORM_MODEL_TYPES = {"gemma2", "gemma3", "gemma3_text"}
+ENCODER_ONLY_MODEL_TYPES = {
+    "bert",
+    "roberta",
+    "xlm-roberta",
+    "xlm_roberta",
+    "mpnet",
+    "modernbert",
+    "nomic_bert",
+    "gte",
+    "deberta",
+    "deberta-v2",
+    "deberta_v2",
+    "distilbert",
+    "camembert",
+    "albert",
+    "electra",
+    "ernie",
+}
+_ENCODER_ONLY_ARCH_PREFIXES = (
+    "Bert",
+    "Roberta",
+    "XLMRoberta",
+    "MPNet",
+    "ModernBert",
+    "NomicBert",
+    "Gte",
+    "DistilBert",
+    "Deberta",
+    "Camembert",
+    "Albert",
+    "Electra",
+    "Ernie",
+)
+_ENCODER_ONLY_ARCH_SUFFIXES = (
+    "Model",
+    "ForMaskedLM",
+    "ForSequenceClassification",
+    "ForTokenClassification",
+    "ForQuestionAnswering",
+    "ForMultipleChoice",
+    "ForNextSentencePrediction",
+)
 
 VISION_MODEL_TYPES = {
     "vit",
@@ -98,6 +140,7 @@ def _hybrid_note(cfg: dict, layers: int) -> str | None:
 
 class ModelModality(StrEnum):
     LLM = "llm"
+    ENCODER_ONLY = "encoder_only"
     VISION = "vision"
     VLM = "vlm"
 
@@ -293,7 +336,9 @@ class ArchSpec(BaseModel):
     name: str
     model_type: str
     architecture: str
-    modality: str = "llm"  # llm | vision | vlm
+    modality: str = "llm"  # llm | encoder_only | vision | vlm
+    encoder_head_type: str | None = None
+    num_labels: int | None = None
     param_source: str = "config_estimate"  # safetensors | config_estimate | partial | unknown
     hidden_size: int
     num_layers: int
@@ -368,6 +413,19 @@ def _classify_modality(cfg: dict, outer_arch: str, outer_mt: str) -> str:
         )
     ):
         return ModelModality.VISION.value
+
+    if (
+        cfg.get("is_decoder") is not True
+        and cfg.get("is_encoder_decoder") is not True
+        and (
+            outer_mt in ENCODER_ONLY_MODEL_TYPES
+            or (
+                outer_arch.startswith(_ENCODER_ONLY_ARCH_PREFIXES)
+                and outer_arch.endswith(_ENCODER_ONLY_ARCH_SUFFIXES)
+            )
+        )
+    ):
+        return ModelModality.ENCODER_ONLY.value
 
     return ModelModality.LLM.value
 
@@ -894,15 +952,10 @@ def _parse_text_spec(
         "model_max_length",
         default=0,
     )
-    inter = _get(
-        cfg,
-        "intermediate_size",
-        "n_inner",
-        "ffn_hidden_size",
-        "ffn_dim",
-        "block_ff_dim",
-        default=4 * hidden,
-    )
+    inter_keys = ("intermediate_size", "n_inner", "ffn_hidden_size", "ffn_dim", "block_ff_dim")
+    if model_type == "distilbert":
+        inter_keys = (*inter_keys, "hidden_dim")
+    inter = _get(cfg, *inter_keys, default=4 * hidden)
     act = _get(
         cfg,
         "hidden_act",
@@ -910,6 +963,10 @@ def _parse_text_spec(
         "activation_function",
         default="silu" if cfg.get("block_use_swiglu") else "gelu",
     )
+    if model_type in ("gte", "modernbert") and act in ("gelu", "gelu_new"):
+        act = "geglu"
+    elif model_type == "nomic_bert" and str(cfg.get("activation_function") or "").lower() == "swiglu":
+        act = "swiglu"
 
     # --- attention variant ---
     mla = None
@@ -930,12 +987,16 @@ def _parse_text_spec(
     else:
         kind = AttentionKind.MHA
 
-    sliding = cfg.get("sliding_window") if cfg.get("use_sliding_window", True) else None
+    sliding = (
+        _get(cfg, "sliding_window", "local_attention") if model_type == "modernbert" else cfg.get("sliding_window")
+    ) if cfg.get("use_sliding_window", True) else None
     pattern = None
     if sliding:
         if cfg.get("sliding_window_pattern"):
             n = cfg["sliding_window_pattern"]
             pattern = f"{n - 1} local : 1 global"
+        elif model_type == "modernbert" and isinstance(cfg.get("global_attn_every_n_layers"), int) and cfg["global_attn_every_n_layers"] > 1:
+            pattern = f"{cfg['global_attn_every_n_layers'] - 1} local : 1 global"
         elif cfg.get("layer_types"):
             lt = cfg["layer_types"]
             pattern = f"{lt.count('sliding_attention')} local / {lt.count('full_attention')} global"
@@ -950,13 +1011,16 @@ def _parse_text_spec(
     )
     qk_norm_per_head = model_type not in POST_NORM_MODEL_TYPES
 
+    encoder_bias_default = modality == ModelModality.ENCODER_ONLY.value and model_type not in ("modernbert", "nomic_bert")
     # Qwen2 / Qwen2.5 / Qwen2-VL / Qwen2.5-VL have bias on Q/K/V projections only (not O_proj)
     if model_type in ("qwen2", "qwen2_vl", "qwen2_5_vl") or outer_mt in ("qwen2", "qwen2_vl", "qwen2_5_vl"):
         qkv_bias = bool(cfg.get("attention_bias", True))
         o_proj_bias = False
         att_bias = qkv_bias
     else:
-        att_bias = bool(cfg.get("attention_bias", cfg.get("qkv_bias", model_type in ("gpt2", "bloom"))))
+        att_bias = bool(
+            cfg.get("attention_bias", cfg.get("qkv_bias", model_type in ("gpt2", "bloom") or encoder_bias_default))
+        )
         qkv_bias = att_bias
         o_proj_bias = bool(cfg.get("o_proj_bias", att_bias))
 
@@ -1003,7 +1067,10 @@ def _parse_text_spec(
             shared_expert_intermediate_size=shared_inter,
         )
 
-    theta = _get(cfg, "rope_theta", "rotary_emb_base", "rope_embedding_base")
+    theta_keys = ("rope_theta", "rotary_emb_base", "rope_embedding_base")
+    if model_type == "modernbert":
+        theta_keys = (*theta_keys, "global_rope_theta", "local_rope_theta")
+    theta = _get(cfg, *theta_keys)
     if theta is None and isinstance(cfg.get("rope_parameters"), dict):
         theta = cfg["rope_parameters"].get("rope_theta")
     if cfg.get("alibi") or model_type == "bloom":
@@ -1013,38 +1080,71 @@ def _parse_text_spec(
     elif "alibi" in cfg or cfg.get("rotary"):
         positional = "rope"  # falcon-style: rotary unless alibi
         theta = 10000.0
-    elif model_type == "gpt2":
+    elif model_type == "gpt2" or (
+        modality == ModelModality.ENCODER_ONLY.value and ctx > 0 and not model_type.startswith("deberta")
+    ):
         positional = "learned"
     else:
         positional = "nope"
 
     is_ln = (
-        ("layer_norm_epsilon" in cfg or "layer_norm_eps" in cfg or model_type in ("gpt2", "opt", "bloom"))
+        (
+            "layer_norm_epsilon" in cfg
+            or "layer_norm_eps" in cfg
+            or model_type in ("gpt2", "opt", "bloom")
+            or modality == ModelModality.ENCODER_ONLY.value
+        )
         and "rms_norm_eps" not in cfg
     )
     norm_type = "layernorm" if is_ln else "rmsnorm"
 
     norm_mode_mt = model_type if model_type in (POST_NORM_MODEL_TYPES | SANDWICH_NORM_MODEL_TYPES) else outer_mt
+    encoder_post_norm = modality == ModelModality.ENCODER_ONLY.value and model_type != "modernbert" and not cfg.get("pre_layernorm")
     norm_mode = (
         "post"
-        if norm_mode_mt in POST_NORM_MODEL_TYPES
+        if norm_mode_mt in POST_NORM_MODEL_TYPES or encoder_post_norm
         else "sandwich" if norm_mode_mt in SANDWICH_NORM_MODEL_TYPES else "pre"
     )
 
-    gated = act in ("silu", "swiglu") or "gelu_pytorch_tanh" in act
+    gated = act in ("silu", "swiglu", "geglu", "reglu") or "gelu_pytorch_tanh" in act
     raw_mlp_bias = cfg.get("mlp_bias")
     mlp_bias = bool(raw_mlp_bias) if raw_mlp_bias is not None else (not gated)
+
+    encoder_head_type = None
+    num_labels = None
+    if modality == ModelModality.ENCODER_ONLY.value:
+        if any(tag in outer_arch for tag in ("MaskedLM", "LMHead", "ForPreTraining")):
+            encoder_head_type = "masked_lm"
+        elif any(
+            tag in outer_arch
+            for tag in ("ForSequenceClassification", "ForTokenClassification", "ForMultipleChoice", "ForQuestionAnswering")
+        ) or (isinstance(cfg.get("id2label"), dict) and outer_arch != "?" and not outer_arch.endswith("Model")):
+            encoder_head_type = "classifier"
+            num_labels = cfg.get("num_labels") or len(cfg["id2label"])
+        else:
+            encoder_head_type = "pooler"
 
     tied_val = cfg.get("tie_word_embeddings")
     if tied_val is None:
         tied_val = outer_cfg.get("tie_word_embeddings")
-    tied_embeddings = True if tied_val is None else bool(tied_val)
+    tied_embeddings = (
+        False
+        if modality == ModelModality.ENCODER_ONLY.value and encoder_head_type != "masked_lm"
+        else (True if tied_val is None else bool(tied_val))
+    )
+
+    layer_types = cfg.get("layer_types") if isinstance(cfg.get("layer_types"), list) else None
+    if layer_types is None and model_type == "modernbert" and isinstance(cfg.get("global_attn_every_n_layers"), int) and cfg["global_attn_every_n_layers"] > 1:
+        n_every = cfg["global_attn_every_n_layers"]
+        layer_types = ["full_attention" if i % n_every == 0 else "sliding_attention" for i in range(layers)]
 
     spec = ArchSpec(
         name=name,
         model_type=outer_mt if modality == ModelModality.VLM.value and outer_mt else model_type,
         architecture=outer_arch,
         modality=modality,
+        encoder_head_type=encoder_head_type,
+        num_labels=num_labels,
         param_source=ParamSource.CONFIG_ESTIMATE.value,
         hidden_size=hidden,
         num_layers=layers,
@@ -1058,7 +1158,7 @@ def _parse_text_spec(
         norm_mode=norm_mode,
         positional=positional,
         delta=_delta_spec(cfg, model_type),
-        layer_types=cfg.get("layer_types") if isinstance(cfg.get("layer_types"), list) else None,
+        layer_types=layer_types,
         rope_layers=_smol_rope_layers(cfg, layers) if model_type == "smollm3" else None,
         rope_theta=theta,
         hybrid_note=_hybrid_note(cfg, layers),
@@ -1160,11 +1260,11 @@ def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
         text_spec.active_params += vision.estimated_params + projector.estimated_params + cross_params
         return text_spec
 
-    # LLM (preserve text_config fallback if a wrapper has only text_config)
+    # Encoder-only or LLM (preserve text_config fallback if a wrapper has only text_config)
     text_raw = cfg
     if isinstance(cfg.get("text_config"), dict):
         text_raw = {**cfg["text_config"], "architectures": cfg.get("architectures")}
-    return _parse_text_spec(text_raw, cfg, name, outer_arch, outer_mt, ModelModality.LLM.value)
+    return _parse_text_spec(text_raw, cfg, name, outer_arch, outer_mt, modality)
 
 
 # --- parameter estimation ---
@@ -1214,7 +1314,7 @@ def _attn_params(s: ArchSpec) -> int:
 
 def _ffn_params(s: ArchSpec, intermediate: int) -> int:
     h = s.hidden_size
-    gated = s.activation in ("silu", "swiglu") or "gelu_pytorch_tanh" in s.activation
+    gated = s.activation in ("silu", "swiglu", "geglu", "reglu") or "gelu_pytorch_tanh" in s.activation
     has_bias = s.mlp_bias if s.mlp_bias is not None else (not gated)
     if gated:
         n = 3 * h * intermediate
@@ -1239,7 +1339,15 @@ def _estimate_params(s: ArchSpec) -> None:
     h = s.hidden_size
     vocab = s.vocab_size or 0
     embed = vocab * h + (s.context_length * h if s.positional == "learned" else 0)
-    head = 0 if s.tied_embeddings else vocab * h
+    if s.modality == ModelModality.ENCODER_ONLY.value:
+        if s.encoder_head_type == "masked_lm":
+            head = 0 if s.tied_embeddings else vocab * h
+        elif s.encoder_head_type == "classifier":
+            head = (s.num_labels or 2) * h
+        else:
+            head = 0
+    else:
+        head = 0 if s.tied_embeddings else vocab * h
     norms_per_block = 4 if s.norm_mode == "sandwich" else 2
     norm_mult = 2 if s.norm_type == "layernorm" else 1
     norms_per_layer = norms_per_block * norm_mult * h
@@ -1274,6 +1382,9 @@ def _estimate_params(s: ArchSpec) -> None:
     s.active_params = embed + head + active + final_norm
 
     # KV cache per token (fp16 = 2 bytes)
+    if s.modality in (ModelModality.VISION.value, ModelModality.ENCODER_ONLY.value):
+        s.kv_cache_per_token_bytes = 0
+        return
     a = s.attention
     if a.mla is not None:
         per_layer = a.mla.kv_lora_rank + a.mla.qk_rope_head_dim

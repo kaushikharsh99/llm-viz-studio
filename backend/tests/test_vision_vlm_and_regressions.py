@@ -531,3 +531,55 @@ def test_batch_a_bloom_siglip_swinv2_and_tts_guard():
             {"architectures": ["OmniVoice"], "model_type": "omnivoice", "llm_config": {"hidden_size": 1024, "num_hidden_layers": 28}},
             name="k2-fsa/OmniVoice",
         )
+
+
+def test_batch_b_encoder_only_families_and_mapping():
+    bert = parse_config(
+        {
+            "model_type": "bert",
+            "architectures": ["BertModel"],
+            "hidden_size": 384,
+            "num_hidden_layers": 6,
+            "num_attention_heads": 12,
+            "intermediate_size": 1536,
+            "max_position_embeddings": 512,
+            "vocab_size": 30522,
+        },
+        name="sentence-transformers/all-MiniLM-L6-v2",
+    )
+    assert bert.modality == "encoder_only"
+    assert bert.encoder_head_type == "pooler"
+    assert bert.norm_mode == "post"
+    assert bert.positional == "learned"
+    assert bert.kv_cache_per_token_bytes == 0
+    assert bert.tied_embeddings is False
+
+    modernbert = parse_config(
+        {
+            "model_type": "modernbert",
+            "architectures": ["ModernBertModel"],
+            "hidden_size": 384,
+            "num_hidden_layers": 12,
+            "num_attention_heads": 12,
+            "intermediate_size": 1536,
+            "hidden_act": "gelu",
+            "max_position_embeddings": 8192,
+            "local_attention": 128,
+            "global_attn_every_n_layers": 3,
+            "global_rope_theta": 80000,
+            "vocab_size": 50368,
+        },
+        name="ibm-granite/granite-embedding-small-english-r2",
+    )
+    assert modernbert.modality == "encoder_only"
+    assert modernbert.norm_mode == "pre"
+    assert modernbert.activation == "geglu"
+    assert modernbert.positional == "rope"
+    assert modernbert.layer_types is not None and modernbert.layer_types[0] == "full_attention"
+
+    assert map_tensor_full("bert.embeddings.LayerNorm.beta")[:4] == ("text", None, "embed_norm", "norm")
+    assert map_tensor_full("bert.encoder.layer.0.attention.self.query.weight")[:4] == ("text", 0, "attention", "attention")
+    assert map_tensor_full("layers.0.attn.Wqkv.weight")[:4] == ("text", 0, "attention_qkv_fused", "attention")
+    assert map_tensor_full("layers.0.mlp.Wi.weight")[:4] == ("text", 0, "mlp_gate_up_fused", "mlp")
+    assert map_tensor_full("new.encoder.layer.0.mlp.up_gate_proj.weight")[:4] == ("text", 0, "mlp_gate_up_fused", "mlp")
+    assert map_tensor_full("distilbert.transformer.layer.0.ffn.lin1.weight")[:4] == ("text", 0, "mlp", "mlp")

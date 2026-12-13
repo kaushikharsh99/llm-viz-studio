@@ -131,12 +131,96 @@ export function buildTextOutput(st: ColumnState, spec: ArchSpec, T: number, top:
   const lnR = -WT / 2 - GAP_X
   const lnC = lnR - WT / 2
   const normName = spec.norm_type === 'layernorm' ? 'LayerNorm' : 'RMSNorm'
-  sectionHeader(b, 'out_hdr', 'Output: predict the next token', `final ${normName} -> unembed to ${fmtNum(V)} logits -> softmax`, WT / 2 + 4, top + 0.4, ['final_norm', 'lm_head', 'output_logits'])
+  const isEncoderOnly = spec.modality === 'encoder_only'
+  const encHead = spec.encoder_head_type ?? 'pooler'
+  const hasFinalNormBlock = !isEncoderOnly || spec.norm_mode === 'pre'
+
+  if (isEncoderOnly && encHead !== 'masked_lm') {
+    const outCols = encHead === 'classifier' ? (spec.num_labels ?? 2) : H
+    const hdrTitle = encHead === 'classifier' ? 'Output: classification scores' : 'Output: contextual embeddings'
+    const hdrSub = encHead === 'classifier'
+      ? `pool [CLS] -> linear classifier (${fmtNum(outCols)} scores)`
+      : `bidirectional encoder representations [T=${T}, H=${fmtNum(H)}]`
+    sectionHeader(b, 'out_hdr', hdrTitle, hdrSub, WT / 2 + 4, top + 0.4, ['final_norm', 'lm_head', 'output_logits'])
+    const y = top - 3.2
+    const lnf = b.mk({
+      id: 'ln_f',
+      name: hasFinalNormBlock ? `Final ${normName}` : 'Contextual states',
+      desc: hasFinalNormBlock
+        ? 'Normalizes the final encoder hidden states.'
+        : 'Final hidden state vectors from the bidirectional encoder stack.',
+      role: 'act',
+      xc: lnC,
+      w: WT,
+      top: y,
+      h: fH,
+      cells: [T, H, 1],
+      shape: `[${T}, ${fmtNum(H)}]`,
+      dimX: `T = ${T}`,
+      dimY: `C = ${fmtNum(H)}`,
+      tokenAxis: 'x',
+      stream: 'text',
+    })
+    const wh = b.mk({
+      id: 'w_lm',
+      name: encHead === 'classifier' ? 'Classifier W_cls' : 'Pooler W_pool',
+      desc: encHead === 'classifier'
+        ? `Projects pooled [CLS] vector onto ${fmtNum(outCols)} output class/reranker logits.`
+        : `Pools [CLS] or mean token features into a ${fmtNum(H)}-dim sequence embedding.`,
+      role: 'weight',
+      right: lnC - WT / 2 - GAP_X,
+      w: featLen(outCols),
+      top: y,
+      h: fH,
+      cells: [outCols, H, 1],
+      shape: `[${fmtNum(H)}, ${fmtNum(outCols)}]`,
+      dimX: encHead === 'classifier' ? `K = ${fmtNum(outCols)}` : `C = ${fmtNum(H)}`,
+      dimY: `C = ${fmtNum(H)}`,
+      stream: 'text',
+    })
+    const yL = y - fH - GAP_Y
+    const logits = b.mk({
+      id: 'logits',
+      name: encHead === 'classifier' ? 'Score logits' : 'Pooled embedding',
+      desc: encHead === 'classifier'
+        ? 'Sequence classification or cross-encoder relevance scores.'
+        : 'Dense sequence representation ready for retrieval or similarity.',
+      role: 'agg',
+      right: wh.x + wh.dx / 2,
+      w: featLen(outCols),
+      top: yL,
+      h: 1.4,
+      cells: [outCols, 1, 1],
+      shape: `[${fmtNum(outCols)}]`,
+      dimX: encHead === 'classifier' ? `K = ${fmtNum(outCols)}` : `C = ${fmtNum(H)}`,
+      stream: 'text',
+    })
+    b.flow('final_norm', 'map', [{ dst: lnf.id, a: residIn.id }])
+    b.flow('lm_head', 'matmul', [{ dst: logits.id, a: lnf.id, b: wh.id }])
+    b.flow('output_logits', 'map', [{ dst: logits.id, a: logits.id }])
+    b.arrow('a_res_lnf', [-WT * 0.22, y - fH * 0.3], [lnR + 0.3, y - fH * 0.3], ACT_COLOR, ['final_norm'])
+    b.arrow('a_lnf_logits', [lnC, y - fH - 0.2], [lnC - WT / 2 - GAP_X - 2, yL - 0.7], ACT_COLOR, ['lm_head'], 0.9)
+    b.arrow('a_wh_logits', [wh.x, y - fH - 0.2], [wh.x, yL + 0.4], WEIGHT_COLOR, ['lm_head'], 0.9)
+    b.stream('s_final', residIn.y - residIn.dy / 2, y - fH * 0.3, WT * 0.38, ['final_norm'])
+    return { bottom: logits.y - logits.dy / 2 }
+  }
+
+  sectionHeader(
+    b,
+    'out_hdr',
+    isEncoderOnly ? 'Output: predict masked tokens' : 'Output: predict the next token',
+    isEncoderOnly ? `MLM transform -> unembed to ${fmtNum(V)} logits -> softmax` : `final ${normName} -> unembed to ${fmtNum(V)} logits -> softmax`,
+    WT / 2 + 4,
+    top + 0.4,
+    ['final_norm', 'lm_head', 'output_logits']
+  )
   const y = top - 3.2
   const lnf = b.mk({
     id: 'ln_f',
-    name: `Final ${normName}`,
-    desc: 'Normalizes the residual stream after the last layer.',
+    name: isEncoderOnly && !hasFinalNormBlock ? 'MLM transform' : `Final ${normName}`,
+    desc: isEncoderOnly && !hasFinalNormBlock
+      ? 'Dense + LayerNorm projection on masked positions before unembedding.'
+      : 'Normalizes the residual stream after the last layer.',
     role: 'act',
     xc: lnC,
     w: WT,

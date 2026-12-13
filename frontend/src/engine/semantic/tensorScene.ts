@@ -49,7 +49,7 @@ export interface TensorVolumeBlockSpec {
 
 export interface TensorSceneSpec {
   preset: DetailPreset
-  modality: 'llm' | 'vision' | 'vlm'
+  modality: 'llm' | 'encoder_only' | 'vision' | 'vlm'
   maskMode: MaskMode
   blocks: TensorVolumeBlockSpec[]
   totalNodes: number
@@ -293,6 +293,14 @@ export function resolveMaskMode(
       const vLayer = state?.selectedVisionLayer ?? 0
       const fullLayers = spec.vision.attention.fullatt_block_indexes ?? []
       return fullLayers.includes(vLayer) ? 'bidirectional' : 'windowed_vision'
+    }
+    return 'bidirectional'
+  }
+  if (spec?.modality === 'encoder_only') {
+    if (spec.attention?.sliding_window) {
+      const layer = state?.selectedLayer ?? 0
+      const lt = spec.layer_types?.[layer]
+      if (!lt || lt === 'sliding_attention') return 'windowed_vision'
     }
     return 'bidirectional'
   }
@@ -1374,7 +1382,8 @@ export function getWalkthroughSteps(
     })
   }
 
-  if (spec.modality === 'llm' || spec.modality === 'vlm') {
+  if (spec.modality === 'llm' || spec.modality === 'encoder_only' || spec.modality === 'vlm') {
+    const isEncoder = spec.modality === 'encoder_only'
     const isCurrentMoe = isLayerMoe(spec, selectedLayer)
     const isCrossLayer =
       spec.modality === 'vlm' &&
@@ -1427,7 +1436,7 @@ export function getWalkthroughSteps(
 
     steps.push({
       id: 'tour_norm',
-      phase: `Decoder Layer ${selectedLayer}`,
+      phase: `${isEncoder ? 'Encoder' : 'Decoder'} Layer ${selectedLayer}`,
       title: `Normalization (${spec.norm_type.toUpperCase()} · ${spec.norm_mode} mode)`,
       nodeId: findNodeId(['norm_1']),
       component: 'text',
@@ -1468,7 +1477,7 @@ export function getWalkthroughSteps(
 
     steps.push({
       id: 'tour_attn',
-      phase: `Decoder Layer ${selectedLayer}`,
+      phase: `${isEncoder ? 'Encoder' : 'Decoder'} Layer ${selectedLayer}`,
       title: isCrossLayer
         ? 'Cross-Attention (Q_text · K_visᵀ) + Gated Residual'
         : `${spec.attention.kind} Attention${spec.attention.qk_norm ? ' + QK-Norm' : ''}`,
@@ -1523,7 +1532,7 @@ export function getWalkthroughSteps(
     const sharedI = moe?.shared_expert_intermediate_size ?? moe?.moe_intermediate_size ?? I
     steps.push({
       id: 'tour_ffn',
-      phase: `Decoder Layer ${selectedLayer}`,
+      phase: `${isEncoder ? 'Encoder' : 'Decoder'} Layer ${selectedLayer}`,
       title: isCurrentMoe && moe
         ? `Mixture of Experts (${moe.experts_per_tok}/${moe.num_experts} active)`
         : spec.is_gated_mlp === false
@@ -1558,27 +1567,55 @@ export function getWalkthroughSteps(
       previewMatrix: buildPreviewMatrix('ffn', activeMask, spec),
     })
 
-    steps.push({
-      id: 'tour_output',
-      phase: 'Output Head',
-      title: `Final Norm & LM Head${spec.tied_embeddings ? ' (Weight-Tied)' : ''}`,
-      nodeId: findNodeId(['lm_head', 'final_norm']),
-      component: 'head',
-      summary: spec.tied_embeddings
-        ? `Normalizes final hidden state [B, S, ${H}] and multiplies by transposed token embeddings Eᵀ (0 unique head parameters).`
-        : `Normalizes final hidden state [B, S, ${H}] and projects onto vocabulary V=${V?.toLocaleString() ?? 'unknown'} via independent lm_head.`,
-      formula: `logits = Norm_final(h) · ${spec.tied_embeddings ? 'Eᵀ' : 'W_headᵀ'} ∈ ℝ^{B × S × ${V ?? 'V'}}`,
-      inputShape: `[B, S, ${H}]`,
-      outputShape: `[B, S, ${V ?? 'V'}]`,
-      pills: [
-        { label: `V=${V ? V.toLocaleString() : '—'}`, role: 'dim' },
-        { label: spec.tied_embeddings ? 'Tied (0 unique params)' : 'Untied W_head', role: 'weights' },
-      ],
-      tensors: collectEvidence(nodes, ['final_norm', 'lm_head']),
-      flopsPerToken: V ? 2 * H * V : null,
-      kvCacheBytesPerToken: 0,
-      previewMatrix: buildPreviewMatrix('head', activeMask, spec),
-    })
+    if (isEncoder && spec.encoder_head_type !== 'masked_lm') {
+      const isCls = spec.encoder_head_type === 'classifier'
+      const nl = spec.num_labels ?? 2
+      steps.push({
+        id: 'tour_output',
+        phase: 'Encoder Output',
+        title: isCls ? 'Classification / Reranker Head' : 'Sequence Pooling & Contextual Output',
+        nodeId: findNodeId(['lm_head', 'final_norm']),
+        component: 'head',
+        summary: isCls
+          ? `Pools contextual encoder hidden states [B, S, ${H}] and projects onto ${nl} output score${nl === 1 ? '' : 's'}.`
+          : `Outputs contextualized token embeddings [B, S, ${H}] and pooled sequence vector.`,
+        formula: isCls ? `logits = W_cls · Pool(h_final) ∈ ℝ^{B × ${nl}}` : `Z = Pool(h_final) ∈ ℝ^{B × ${H}}`,
+        inputShape: `[B, S, ${H}]`,
+        outputShape: isCls ? `[B, ${nl}]` : `[B, S, ${H}]`,
+        pills: [
+          { label: isCls ? `${nl} labels` : `H=${H}`, role: 'dim' },
+          { label: isCls ? 'Classifier' : 'Pooler', role: 'weights' },
+        ],
+        tensors: collectEvidence(nodes, ['final_norm', 'lm_head', 'encoder_pooler']),
+        flopsPerToken: isCls ? 2 * H * nl : null,
+        kvCacheBytesPerToken: 0,
+        previewMatrix: buildPreviewMatrix('head', activeMask, spec),
+      })
+    } else {
+      steps.push({
+        id: 'tour_output',
+        phase: 'Output Head',
+        title: isEncoder
+          ? `Masked LM Head${spec.tied_embeddings ? ' (Weight-Tied)' : ''}`
+          : `Final Norm & LM Head${spec.tied_embeddings ? ' (Weight-Tied)' : ''}`,
+        nodeId: findNodeId(['lm_head', 'final_norm']),
+        component: 'head',
+        summary: spec.tied_embeddings
+          ? `Normalizes final hidden state [B, S, ${H}] and multiplies by transposed token embeddings Eᵀ (0 unique head parameters).`
+          : `Normalizes final hidden state [B, S, ${H}] and projects onto vocabulary V=${V?.toLocaleString() ?? 'unknown'} via independent lm_head.`,
+        formula: `logits = Norm_final(h) · ${spec.tied_embeddings ? 'Eᵀ' : 'W_headᵀ'} ∈ ℝ^{B × S × ${V ?? 'V'}}`,
+        inputShape: `[B, S, ${H}]`,
+        outputShape: `[B, S, ${V ?? 'V'}]`,
+        pills: [
+          { label: `V=${V ? V.toLocaleString() : '—'}`, role: 'dim' },
+          { label: spec.tied_embeddings ? 'Tied (0 unique params)' : 'Untied W_head', role: 'weights' },
+        ],
+        tensors: collectEvidence(nodes, ['final_norm', 'lm_head']),
+        flopsPerToken: V ? 2 * H * V : null,
+        kvCacheBytesPerToken: 0,
+        previewMatrix: buildPreviewMatrix('head', activeMask, spec),
+      })
+    }
   } else {
     // Pure Vision final norm & head
     const vis = spec.vision

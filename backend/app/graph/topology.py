@@ -71,7 +71,7 @@ def build_graph(model_id: str, spec, tensors: list, available: bool, note: str |
         vision_layers=v_layers,
     )
     g.verified_params = sum(t.numel for t in tensors if t.category != "quant_scale")
-    if modality != "vision":
+    if modality != "vision" and (modality != "encoder_only" or getattr(spec, "encoder_head_type", None) == "masked_lm"):
         g.tied_note = (
             "lm_head absent from checkpoint (tied embeddings) — verified total excludes it"
             if available and not any("lm_head" in t.name for t in tensors)
@@ -312,7 +312,8 @@ def build_graph(model_id: str, spec, tensors: list, available: bool, note: str |
     else:
         E("embed", "blocks")
 
-    E("blocks", "final_norm"); E(bp, "blocks")
+    E("blocks", "final_norm")
+    E(bp, "blocks")
     fin = _group(tensors, None, "final_norm")
     N("final_norm", "Final normalization", "norm", component="text", ts=fin, conf="verified" if fin else "config")
     head = _group(tensors, None, "lm_head")
@@ -444,7 +445,8 @@ def build_graph(model_id: str, spec, tensors: list, available: bool, note: str |
               ev=expert_evidence)
             if shared:
                 N(pre + "shared", "Shared experts", "moe", level=2, parent=bp, layer=rep, component="text", ts=shared, conf="verified")
-            E(pre + "norm2", pre + "router"); E(pre + "router", pre + "experts")
+            E(pre + "norm2", pre + "router")
+            E(pre + "router", pre + "experts")
             if shared:
                 E(pre + "norm2", pre + "shared")
         elif mlp or gate_up:

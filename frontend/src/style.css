@@ -470,6 +470,11 @@ code {
   color: light-dark(#15803d, #90dfae);
 }
 
+.chip-modality-pill.is-encoder_only {
+  background: light-dark(#e0e7ff, #1e2952);
+  color: light-dark(#4338ca, #a5b4fc);
+}
+
 .chip-tag {
   font-weight: 600;
   color: var(--text-muted);
@@ -1798,6 +1803,11 @@ code {
 .modality-pill.is-vlm {
   background: light-dark(#dcfce7, #154726);
   color: light-dark(#15803d, #90dfae);
+}
+
+.modality-pill.is-encoder_only {
+  background: light-dark(#e0e7ff, #1e2952);
+  color: light-dark(#4338ca, #a5b4fc);
 }
 
 .verif-badge {

@@ -711,7 +711,7 @@ function layoutBlockStack(opts: {
   const table = byKind('ngram_table')
   const update = byKind('ple_update')
   if (table && update) orderedTopToBottom.push(update, table)
-  let y = blkTop + 34
+  let y = blkTop + 44
   const layoutedChildren: LayoutedNode[] = []
   let attnLayouted: LayoutedNode | undefined
   let ffnLayouted: LayoutedNode | undefined
@@ -1688,26 +1688,29 @@ export function computeDiagramLayout(
   allNodes.set(layoutedHead.id, layoutedHead)
 
   const finNorm = root.children?.find(c => c.kind === 'final_norm')
+  const hasFinNorm = Boolean(finNorm) || spec.modality !== 'encoder_only'
   const finY = 261 + headH + 38
   const finW = 260
   const finH = 50
-  const layoutedFinNorm = makeLayouted(
-    finNorm || {
-      id: 'final_norm',
-      kind: 'final_norm',
-      label: spec.norm_type === 'rmsnorm' ? 'Final RMSNorm' : 'Final LayerNorm',
-      is_expandable: false,
-      default_detail_level: 1,
-    },
-    cx,
-    finY,
-    finW,
-    finH,
-    false
-  )
-  allNodes.set(layoutedFinNorm.id, layoutedFinNorm)
+  const layoutedFinNorm = hasFinNorm
+    ? makeLayouted(
+        finNorm || {
+          id: 'final_norm',
+          kind: 'final_norm',
+          label: spec.norm_type === 'rmsnorm' ? 'Final RMSNorm' : 'Final LayerNorm',
+          is_expandable: false,
+          default_detail_level: 1,
+        },
+        cx,
+        finY,
+        finW,
+        finH,
+        false
+      )
+    : undefined
+  if (layoutedFinNorm) allNodes.set(layoutedFinNorm.id, layoutedFinNorm)
 
-  const blkTop = finY + finH + 42
+  const blkTop = hasFinNorm ? finY + finH + 42 : 261 + headH + 42
   const blockStack = layoutBlockStack({
     childrenList,
     cx,
@@ -1748,7 +1751,7 @@ export function computeDiagramLayout(
       id: 'ffn_magnified_inset',
       title: isMoeBlock
         ? `▲ Mixture-of-Experts (${preset === 3 ? 'Deep Operations' : 'Expanded'})`
-        : `▲ ${spec.is_gated_mlp === false ? '2-Layer MLP' : 'SwiGLU Feed-Forward'} (${preset === 3 ? 'Deep Operations' : 'Expanded'})`,
+        : `▲ ${spec.is_gated_mlp === false ? '2-Layer MLP' : spec.activation.toLowerCase() === 'geglu' ? 'GeGLU Feed-Forward' : 'SwiGLU Feed-Forward'} (${preset === 3 ? 'Deep Operations' : 'Expanded'})`,
     })
   }
 
@@ -1814,13 +1817,16 @@ export function computeDiagramLayout(
   allNodes.set(layoutedTok.id, layoutedTok)
 
   const spineEdges: DataflowEdge[] = [
-    { fromId: layoutedFinNorm.id, toId: layoutedHead.id, fromX: cx, fromY: layoutedFinNorm.topY, toX: cx, toY: layoutedHead.bottomY + 3 },
+    ...(layoutedFinNorm
+      ? [{ fromId: layoutedFinNorm.id, toId: layoutedHead.id, fromX: cx, fromY: layoutedFinNorm.topY, toX: cx, toY: layoutedHead.bottomY + 3 }]
+      : []),
     ...blockStack.spineEdges,
   ]
   const topBlockNode = blockStack.layoutedChildren[0]
   const botBlockNode = blockStack.layoutedChildren.find(n => n.kind === 'ple_update') ?? blockStack.layoutedChildren[blockStack.layoutedChildren.length - 1]
   if (topBlockNode) {
-    spineEdges.push({ fromId: topBlockNode.id, toId: layoutedFinNorm.id, fromX: cx, fromY: topBlockNode.topY - 12, toX: cx, toY: layoutedFinNorm.bottomY + 3 })
+    const topTarget = layoutedFinNorm ?? layoutedHead
+    spineEdges.push({ fromId: topBlockNode.id, toId: topTarget.id, fromX: cx, fromY: topBlockNode.topY - 12, toX: cx, toY: topTarget.bottomY + 3 })
   }
   if (botBlockNode) {
     spineEdges.push({ fromId: layoutedEmb.id, toId: botBlockNode.id, fromX: layoutedEmb.cx, fromY: layoutedEmb.topY, toX: cx, toY: botBlockNode.bottomY + 3 })
@@ -1904,7 +1910,7 @@ export function computeDiagramLayout(
 
   const rootNodes: LayoutedNode[] = [
     layoutedHead,
-    layoutedFinNorm,
+    ...(layoutedFinNorm ? [layoutedFinNorm] : []),
     ...blockStack.layoutedChildren,
     layoutedEmb,
   ]
@@ -1918,7 +1924,7 @@ export function computeDiagramLayout(
     width: totalWidth,
     height: totalHeight,
     viewBox: `0 0 ${totalWidth} ${totalHeight}`,
-    modality: 'llm',
+    modality: spec.modality,
     rootNodes,
     allNodes,
     residualRails: blockStack.residualRails,
@@ -1938,7 +1944,7 @@ export function computeDiagramLayout(
       w: blkW,
       h: blkH,
       numLayers: spec.num_layers,
-      label: `${spec.num_layers} × Decoder blocks${
+      label: `${spec.num_layers} × ${spec.modality === 'encoder_only' ? 'Encoder' : 'Decoder'} blocks${
         spec.norm_mode === 'sandwich'
           ? ' · 4-Norm Sandwich'
           : spec.norm_mode === 'post'

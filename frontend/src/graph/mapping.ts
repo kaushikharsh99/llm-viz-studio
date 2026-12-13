@@ -23,6 +23,9 @@ const TXT_PRE = '(?:(?:model\\.)?language_model\\.(?:model\\.)?|model\\.)?'
 const TXT_LAYER_PRE = '(?:(?:model\\.)?language_model\\.(?:model\\.)?|model\\.)layers\\.(?<layer>\\d+)\\.'
 const GPT2_LAYER_PRE = '(?:transformer\\.)?h\\.(?<layer>\\d+)\\.'
 const ANY_TEXT_LAYER_PRE = '(?:(?:(?:model\\.)?language_model\\.(?:model\\.)?|model\\.)layers|(?:transformer\\.)?h)\\.(?<layer>\\d+)\\.'
+const ENC_PRE = '(?:bert|roberta|distilbert|modernbert|new|deberta)\\.'
+const ENC_LAYER_PRE =
+  '(?:(?:(?:bert|roberta|new|deberta)\\.)?encoder\\.layers?|distilbert\\.transformer\\.layer|modernbert\\.layers|layers)\\.(?<layer>\\d+)\\.'
 const VISION_BLOCK_LOCAL_PRE =
   '(?:(?:model\\.)?(?:vision_tower\\.(?:vision_model\\.)?|vision_model\\.|vit\\.|dinov2\\.)(?:encoder|transformer)\\.(?:layers|layer)|(?:encoder|transformer)\\.(?:layers|layer)|(?:model\\.)?visual\\.blocks)\\.(?<layer>\\d+)\\.'
 const VISION_BLOCK_GLOBAL_PRE =
@@ -455,18 +458,75 @@ const RULES: PatternRule[] = [
     submodule: 'LM Head',
   },
   {
-    re: new RegExp(`^${TXT_PRE}(?:norm|final_layernorm)\\.(?:weight|bias)$`),
+    re: new RegExp(`^${TXT_PRE}(?:norm|final_layernorm|final_norm)\\.(?:weight|bias|gamma|beta)$`),
     component: 'text',
     module: 'final_norm',
     category: 'norm',
     submodule: 'Final Normalization',
   },
   {
-    re: /^(?:transformer\.)?ln_f\.(?:weight|bias)$/,
+    re: /^(?:transformer\.)?ln_f\.(?:weight|bias|gamma|beta)$/,
     component: 'text',
     module: 'final_norm',
     category: 'norm',
     submodule: 'Final Normalization',
+  },
+  // 1b. Encoder-Only Embeddings & Heads (BERT, RoBERTa, XLM-R, MPNet, ModernBERT, Nomic, GTE, DistilBERT)
+  {
+    re: new RegExp(`^(?:${ENC_PRE})?embeddings\\.(?:word_embeddings|tok_embeddings)\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'embedding',
+    category: 'embedding',
+    submodule: 'Token Embeddings',
+  },
+  {
+    re: new RegExp(`^(?:${ENC_PRE})?embeddings\\.position_embeddings\\.weight$`),
+    component: 'text',
+    module: 'pos_embedding',
+    category: 'embedding',
+    submodule: 'Learned Positional Embeddings',
+  },
+  {
+    re: new RegExp(`^(?:${ENC_PRE})?embeddings\\.token_type_embeddings\\.weight$`),
+    component: 'text',
+    module: 'token_type_embedding',
+    category: 'embedding',
+    submodule: 'Token Type / Segment Embeddings',
+  },
+  {
+    re: new RegExp(`^(?:(?:${ENC_PRE})?embeddings\\.(?:LayerNorm|norm)|emb_ln)\\.(?:weight|bias|gamma|beta)$`),
+    component: 'text',
+    module: 'embed_norm',
+    category: 'norm',
+    submodule: 'Embedding LayerNorm',
+  },
+  {
+    re: /^(?:bert\.|roberta\.)?pooler\.dense\.(?:weight|bias)$/,
+    component: 'head',
+    module: 'encoder_pooler',
+    category: 'head',
+    submodule: 'Encoder Pooler Dense',
+  },
+  {
+    re: /^(?:cls\.(?:predictions|seq_relationship)|lm_head\.(?:dense|layer_norm|decoder)|vocab_(?:transform|layer_norm|projector))\..*$/,
+    component: 'head',
+    module: 'lm_head',
+    category: 'lm_head',
+    submodule: 'Masked LM / Pretraining Head',
+  },
+  {
+    re: /^lm_head\.bias$/,
+    component: 'head',
+    module: 'lm_head',
+    category: 'lm_head',
+    submodule: 'LM / Masked LM Head Bias',
+  },
+  {
+    re: /^classifier\.(?:dense|out_proj)\.(?:weight|bias)$/,
+    component: 'head',
+    module: 'lm_head',
+    category: 'lm_head',
+    submodule: 'Classification Head',
   },
 
   // 2. Mllama Cross-Attention inside Text Decoder
@@ -803,11 +863,120 @@ const RULES: PatternRule[] = [
     category: 'moe',
     submodule: 'Routed Expert',
   },
+
+  // 12. Encoder-Only Layer Internals (BERT, RoBERTa, MPNet, ModernBERT, NomicBERT, GTE, DistilBERT, DeBERTa)
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}(?:attention\\.self\\.query|attention\\.attn\\.q|attention\\.q_lin)\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'q_proj',
+    category: 'attention',
+    submodule: 'Query Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}(?:attention\\.self\\.key|attention\\.attn\\.k|attention\\.k_lin)\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'k_proj',
+    category: 'attention',
+    submodule: 'Key Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}(?:attention\\.self\\.value|attention\\.attn\\.v|attention\\.v_lin)\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'v_proj',
+    category: 'attention',
+    submodule: 'Value Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}(?:attention\\.qkv_proj|attn\\.Wqkv)\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'attention_qkv_fused',
+    category: 'attention',
+    submodule: 'Fused QKV Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}(?:attention\\.output\\.dense|attention\\.attn\\.o|attention\\.out_lin|attention\\.o_proj|attn\\.(?:Wo|out_proj))\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'o_proj',
+    category: 'attention',
+    submodule: 'Attention Output Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}attn_norm\\.(?:weight|bias|gamma|beta)$`),
+    component: 'text',
+    module: 'input_layernorm',
+    category: 'norm',
+    submodule: 'Pre-Attention LayerNorm',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}(?:attention\\.(?:output\\.)?LayerNorm|sa_layer_norm|attn_ln|norm1)\\.(?:weight|bias|gamma|beta)$`),
+    component: 'text',
+    module: 'post_attention_layernorm',
+    category: 'norm',
+    submodule: 'Post-Attention LayerNorm',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}mlp_norm\\.(?:weight|bias|gamma|beta)$`),
+    component: 'text',
+    module: 'post_attention_layernorm',
+    category: 'norm',
+    submodule: 'Pre-FFN LayerNorm',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}mlp\\.(?:Wi|up_gate_proj)\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'mlp_gate_up_fused',
+    category: 'mlp',
+    submodule: 'Fused Gate-Up Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}mlp\\.fc11\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'gate_proj',
+    category: 'mlp',
+    submodule: 'Gate Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}mlp\\.fc12\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'up_proj',
+    category: 'mlp',
+    submodule: 'Up Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}mlp\\.(?:Wo|fc2|down_proj)\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'down_proj',
+    category: 'mlp',
+    submodule: 'Down Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}(?:intermediate\\.dense|ffn\\.lin1)\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'fc1',
+    category: 'mlp',
+    submodule: 'FFN Up / FC1 Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}(?:output\\.dense|ffn\\.lin2)\\.(?:weight|bias)$`),
+    component: 'text',
+    module: 'fc2',
+    category: 'mlp',
+    submodule: 'FFN Down / FC2 Projection',
+  },
+  {
+    re: new RegExp(`^${ENC_LAYER_PRE}(?:output\\.LayerNorm|output_layer_norm|mlp_ln|norm2)\\.(?:weight|bias|gamma|beta)$`),
+    component: 'text',
+    module: 'post_feedforward_layernorm',
+    category: 'norm',
+    submodule: 'Post-FFN LayerNorm',
+  },
 ]
 
 const VISION_GLOBAL_FALLBACK_RE = new RegExp(`^${VISION_BLOCK_GLOBAL_PRE}`)
 const VISION_LOCAL_FALLBACK_RE = new RegExp(`^${VISION_BLOCK_LOCAL_PRE}`)
-const TXT_LAYER_FALLBACK_RE = new RegExp(`^${ANY_TEXT_LAYER_PRE}`)
+const TXT_LAYER_FALLBACK_RE = new RegExp(
+  '^(?:(?:(?:model\\.)?language_model\\.(?:model\\.)?|model\\.)layers|(?:transformer\\.)?h|(?:(?:bert|roberta|new|deberta)\\.)?encoder\\.layers?|distilbert\\.transformer\\.layer|modernbert\\.layers|layers)\\.(?<layer>\\d+)\\.'
+)
 
 export function mapTensorDetailed(name: string): MappingResult {
   // Check scales before broad expert rules can treat them as model parameters.
@@ -860,7 +1029,18 @@ export function mapTensorDetailed(name: string): MappingResult {
         component = 'vision'
       } else if (name.startsWith('multi_modal_projector.') || name.startsWith('mlp1.')) {
         component = 'projector'
-      } else if (name.startsWith('language_model.') || name.startsWith('model.') || name.startsWith('transformer.')) {
+      } else if (
+        name.startsWith('language_model.') ||
+        name.startsWith('model.') ||
+        name.startsWith('transformer.') ||
+        name.startsWith('bert.') ||
+        name.startsWith('roberta.') ||
+        name.startsWith('distilbert.') ||
+        name.startsWith('modernbert.') ||
+        name.startsWith('encoder.') ||
+        name.startsWith('new.') ||
+        name.startsWith('deberta.')
+      ) {
         component = 'text'
       }
     }

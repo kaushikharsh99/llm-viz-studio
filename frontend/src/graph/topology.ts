@@ -384,7 +384,10 @@ export function buildGraph(
     estimated_params: spec.estimated_params ?? spec.total_params,
     verification,
     tied_note:
-      spec.modality !== 'vision' && available && !idx.find(null, 'lm_head').length
+      spec.modality !== 'vision' &&
+      (spec.modality !== 'encoder_only' || spec.encoder_head_type === 'masked_lm') &&
+      available &&
+      !idx.find(null, 'lm_head').length
         ? 'lm_head absent from checkpoint (tied embeddings) — verified parameter total excludes it'
         : null,
     nodes: [],

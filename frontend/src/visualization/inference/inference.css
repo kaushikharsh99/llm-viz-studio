@@ -26,6 +26,8 @@
 .inference-dialog :is(p, h2, h3, h4) { margin: 0; }
 .inference-top-zone {
   flex-shrink: 0;
+  min-width: 0;
+  max-width: 100%;
   background: var(--bg-surface, #fff);
   border-bottom: 1px solid light-dark(#d7e4ea, #31505e);
   z-index: 3;
@@ -543,7 +545,7 @@
 }
 
 /* ---- Tour transport bar ---- */
-.tour-transport { display: grid; grid-template-columns: auto minmax(180px, 1fr) auto; gap: 14px; align-items: center; padding: 9px 22px; background: var(--bg-app, #f8fafc); }
+.tour-transport { display: grid; grid-template-columns: auto minmax(180px, 1fr) auto; gap: 14px; align-items: center; padding: 9px 22px; background: var(--bg-app, #f8fafc); min-width: 0; max-width: 100%; box-sizing: border-box; }
 .tour-transport-buttons { display: flex; align-items: center; gap: 6px; }
 .tour-icon-btn {
   width: 32px; height: 32px; border-radius: 9px; border: 1px solid var(--border-strong, #cbd5e1); background: var(--bg-surface, #fff); color: var(--text-main, #1e293b);
@@ -566,10 +568,10 @@
   background: linear-gradient(90deg, #0d9488 0 var(--tour-pct, 0%), light-dark(#dbe4ea, #354b5a) var(--tour-pct, 0%) 100%); outline: none; }
 .tour-scrubber::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; border-radius: 50%; background: var(--bg-surface, #fff); border: 3px solid #0d9488; box-shadow: 0 2px 6px rgba(15,23,42,.25); }
 .tour-scrubber::-moz-range-thumb { width: 12px; height: 12px; border-radius: 50%; background: var(--bg-surface, #fff); border: 3px solid #0d9488; }
-.tour-transport-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.tour-transport-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: flex-end; min-width: 0; }
 .tour-prompt { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; font-weight: 700; color: var(--text-muted, #475569); text-transform: uppercase; letter-spacing: .04em; }
 .tour-prompt input, .tour-prompt select { height: 30px; border: 1px solid var(--border-strong, #cbd5e1); border-radius: 8px; padding: 0 9px; font-size: 12.5px; color: var(--text-main, #0f172a); background: var(--bg-surface, #fff); text-transform: none; letter-spacing: 0; font-weight: 500; }
-.tour-prompt input { width: 210px; }
+.tour-prompt input { width: min(210px, 100%); }
 .tour-prompt input:focus, .tour-prompt select:focus { outline: 2px solid light-dark(#99f6e4, #206f5f); border-color: #0d9488; }
 .tour-close { height: 32px; }
 .inference-tabs button:disabled { opacity: .45; cursor: default; }
@@ -615,7 +617,8 @@
 /* ---- Tour shell (same window for 3D and step cards) ---- */
 .inference-dialog.is-tour { border-color: light-dark(#d5dee6, #35485a); background: var(--bg-app, #f5f7fb); }
 .inference-dialog.is-tour .inference-header { padding: 14px 20px; }
-.tour-title h2 { font-size: 19px; letter-spacing: -0.01em; color: var(--text-main, #0f172a); }
+.tour-title { min-width: 0; flex: 1 1 260px; }
+.tour-title h2 { font-size: 19px; letter-spacing: -0.01em; color: var(--text-main, #0f172a); overflow-wrap: anywhere; }
 .tour-title p { margin-top: 2px; }
 .tour-close {
   width: 34px; height: 34px; border-radius: 10px; border: 1px solid light-dark(#dbe3ea, #35495a); background: var(--bg-surface, #fff); color: var(--text-muted, #334155);

@@ -39,7 +39,21 @@ This file is the canonical inventory of what **LLMViz Studio** supports across T
 
 ---
 
-## 3. Pure Vision Encoders
+## 3. Bidirectional Text Encoders (`encoder_only`)
+
+Bidirectional encoders enforce **non-causal bidirectional** attention (`is_causal = false`), `kv_cache_per_token_bytes = 0`, accurate Post-LN vs Pre-LN ordering, and head classification (`pooler`, `masked_lm`, `classifier`, or `none`).
+
+| Family (`model_type`) | Key Architectural Traits Handled | SafeTensors Map | Backend Parity |
+| --- | --- | --- | --- |
+| **BERT / RoBERTa / XLM-RoBERTa / CamemBERT / ERNIE** (`bert`, `roberta`, `xlm-roberta`, `camembert`, `ernie`) | Post-LN (`norm_mode: 'post'`), `learned` pos + `token_type_embeddings`, bidirectional MHA, `[CLS]` pooler / MLM (`lm_head.*` or `cls.predictions.*`) / Classifier | Full (`encoder.layer.*`, `.beta`/`.gamma`) | Full (`spec.py`, `mapping.py`, `topology.py`) |
+| **MPNet / ALBERT / ELECTRA / DeBERTa / DeBERTa-v2** (`mpnet`, `albert`, `electra`, `deberta`, `deberta-v2`) | Relative or learned position encodings, Post-LN bidirectional MHA, tied MLM / pooler / classifier | Full | Full |
+| **DistilBERT** (`distilbert`) | 6-layer Post-LN bidirectional MHA (`hidden_dim` FFN key), no pooler (`encoder_head_type: 'masked_lm'` / `'classifier'`) | Full (`distilbert.transformer.layer.*`, `q_lin/k_lin/v_lin/out_lin`, `lin1/lin2`) | Full |
+| **ModernBERT** (`modernbert`) | Pre-LN (`norm_mode: 'pre'`), GeGLU (`Wi`/`Wo`), fused `Wqkv`, local sliding-window + global RoPE (`global_attn_every_n_layers`) | Full (`layers.*`, `Wqkv/Wo/Wi`) | Full |
+| **NomicBERT & GTE Multilingual** (`nomic_bert`, `gte`) | Post-LN bidirectional RoPE encoders; SwiGLU `fc11/fc12/fc2` (`nomic_bert`) or GeGLU `up_gate_proj` (`gte`) + fused `Wqkv` | Full | Full |
+
+---
+
+## 4. Pure Vision Encoders
 
 All Pure Vision encoders enforce **bidirectional (non-causal)** attention (`is_causal = false`) and filter out LLM-only metrics (Vocab Size, Context Length, KV Cache). Dual-encoder repos (`CLIPModel`, `SiglipModel`, `Siglip2Model`) automatically isolate and display the **Vision Encoder**.
 
@@ -54,7 +68,7 @@ All Pure Vision encoders enforce **bidirectional (non-causal)** attention (`is_c
 
 ---
 
-## 4. Vision-Language Models (VLMs) & Projectors
+## 5. Vision-Language Models (VLMs) & Projectors
 
 VLMs combine a **Vision Encoder Tower** + **Multimodal Projector / Merger** + **LLM Text Decoder** with either **Token Concatenation** or **Cross-Attention** fusion.
 
@@ -73,7 +87,7 @@ VLMs combine a **Vision Encoder Tower** + **Multimodal Projector / Merger** + **
 
 ---
 
-## 5. Known Gaps & Unsupported Scopes (Avoid Loopholes)
+## 6. Known Gaps & Unsupported Scopes (Avoid Loopholes)
 
 Be transparent about what is **not** yet fully supported so users never see silent misrepresentation:
 
@@ -82,16 +96,16 @@ Be transparent about what is **not** yet fully supported so users never see sile
 3. **Pure Audio, Speech, Robotics, Diffusion, & Text-to-Image/Video:** Models without standard causal decoder or vision encoder config fields (e.g., UNet/DiT image/video generators, custom TTS/audio-codec configs like `Kokoro-82M` / `OmniVoice` / `qwen3_tts`) raise clean explicit parse errors rather than guessing.
 4. **Backend (`spec.py`) vs Frontend (`spec.ts`) Minor Deltas & Discovered Edge Cases:**
    - `MOE_TYPES` in `frontend/src/graph/topology.ts` includes `dbrx` and `arctic` (in addition to `spec.moe` detection), whereas `backend/app/graph/topology.py` lists `qwen3_vl_moe` explicitly (`spec.moe` handles DBRX/Arctic dynamically when `num_experts > 1`).
-   - **Text Encoders & Seq2Seq (`bert`, `xlm-roberta`, `t5`, `whisper`):** Currently accepted by fallback decoder heuristics in `parseConfig` / `parse_config` as causal `llm` rather than dedicated `encoder_only` / `encoder_decoder` / `audio` modalities (`MODEL_SUPPORT_CHECKLIST.md` Batches B–E).
+   - **Seq2Seq & Audio Encoders (`t5`, `whisper`, `wav2vec2`, `clap`):** Currently accepted by fallback heuristics in `parseConfig` / `parse_config` rather than dedicated `encoder_decoder` / `audio` modalities (`MODEL_SUPPORT_CHECKLIST.md` Batches C–E).
 
 ---
 
-## 6. How to Add or Request a New Architecture
+## 7. How to Add or Request a New Architecture
 
 ### Checklist for Requesting an Architecture (GitHub Issue)
 Include:
 1. Public ungated Hugging Face repo ID (e.g., `org/model-name`) and its `config.json` `model_type` + `architectures`.
-2. Modality (`llm`, `vision`, or `vlm`) and distinctive architectural primitives (attention mask, QK-norm, norm mode, RoPE/M-RoPE, MoE routing, projector/merger type, hybrid layers).
+2. Modality (`llm`, `encoder_only`, `vision`, or `vlm`) and distinctive architectural primitives (attention mask, QK-norm, norm mode, RoPE/M-RoPE, MoE routing, projector/merger type, hybrid layers).
 3. Sample `model.safetensors.index.json` key patterns if tensor names deviate from standard `model.layers.{i}.*` / `visual.*`.
 
 ### Checklist for Implementing an Architecture (Contributors / Agents)

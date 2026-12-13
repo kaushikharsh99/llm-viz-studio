@@ -312,7 +312,15 @@ export function renderSemanticDiagram(
     // Top Output Arrow
     if (head) {
       g.arrow(head.cx, head.y, head.cx, Math.max(108, head.y - 96))
-      g.text(head.cx, Math.max(94, head.y - 112), 'Output logits', 22, 'mono', 'middle')
+      const topOutLabel =
+        spec.modality === 'encoder_only'
+          ? spec.encoder_head_type === 'masked_lm'
+            ? 'Masked token logits'
+            : spec.encoder_head_type === 'classifier'
+              ? 'Classification scores'
+              : 'Contextual embeddings'
+          : 'Output logits'
+      g.text(head.cx, Math.max(94, head.y - 112), topOutLabel, 22, 'mono', 'middle')
     } else if (visHead) {
       g.arrow(visHead.cx, visHead.y, visHead.cx, Math.max(108, visHead.y - 72))
       const outLbl =
@@ -335,8 +343,8 @@ export function renderSemanticDiagram(
       g.text(img.cx, img.bottomY + 82, 'Input image [B, C, H, W]', 17, 'mono', 'middle')
     }
 
-    // Left-side RoPE pill for pure LLM
-    if (spec.modality === 'llm' && usesRope(spec, L) && attn) {
+    // Left-side RoPE pill for pure LLM / Encoder-Only
+    if ((spec.modality === 'llm' || spec.modality === 'encoder_only') && usesRope(spec, L) && attn) {
       const ropeCx = 145
       const ropeY = attn.y + attn.height / 2 - 26
       g.rect(ropeCx - 105, ropeY, 210, 52, 14, 'pill')

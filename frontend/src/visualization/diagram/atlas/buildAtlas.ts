@@ -136,7 +136,18 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
     if (spec.modality !== 'vlm') heroIds.push(...stack.openedIds.slice(0, 18))
     const toutStart = b.blocks.length
     buildTextOutput(st, spec, T, stack.bottom - 1, stack.residOut, opts.predictions ?? [])
-    b.section('text_output', 'Output head', `${fmtNum(spec.vocab_size ?? 0)} vocabulary logits`, b.blocks.slice(toutStart).map(x => x.id), '#9a5a0b')
+    const textOutSub =
+      spec.modality !== 'encoder_only'
+        ? `${fmtNum(spec.vocab_size ?? 0)} vocabulary logits`
+        : spec.encoder_head_type === 'masked_lm'
+          ? `${fmtNum(spec.vocab_size ?? 0)} masked LM logits`
+          : spec.encoder_head_type === 'classifier'
+            ? (() => {
+                const nl = spec.num_labels ?? 2
+                return `${fmtNum(nl)} classification score${nl === 1 ? '' : 's'}`
+              })()
+            : `${T} × ${fmtNum(spec.hidden_size)} contextual embeddings`
+    b.section('text_output', 'Output head', textOutSub, b.blocks.slice(toutStart).map(x => x.id), '#9a5a0b')
 
     if (hasVision && projOut) {
       // Place the text column to the right of the vision column, starting where the projector ends.
@@ -174,7 +185,7 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
 
   // Give the long decoder stack more horizontal space. Apply the same layout transform
   // to connectors and labels before measuring sections, hit targets and camera bounds.
-  if (spec.modality === 'llm') {
+  if (spec.modality === 'llm' || spec.modality === 'encoder_only') {
     const widthScale = detailed ? 1.65 : 1.35
     for (const block of b.blocks) {
       block.x *= widthScale

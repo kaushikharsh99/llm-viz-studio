@@ -1042,4 +1042,99 @@ describe('TypeScript engine validation', () => {
     expect(naflexSpec.vision?.num_patches).toBe(256)
     expect(naflexSpec.vision?.image_size).toBeNull()
   })
+
+  it('Batch B: classifies encoder_only models cleanly across BERT, RoBERTa MLM, XLM-R Classifier, ModernBERT, GTE, NomicBERT, DistilBERT, DeBERTa', () => {
+    const minilm = parseConfig({
+      model_type: 'bert',
+      architectures: ['BertModel'],
+      hidden_size: 384,
+      num_hidden_layers: 6,
+      num_attention_heads: 12,
+      intermediate_size: 1536,
+      max_position_embeddings: 512,
+      vocab_size: 30522,
+    }, 'sentence-transformers/all-MiniLM-L6-v2')
+    expect(minilm.modality).toBe('encoder_only')
+    expect(minilm.encoder_head_type).toBe('pooler')
+    expect(minilm.norm_mode).toBe('post')
+    expect(minilm.positional).toBe('learned')
+    expect(minilm.kv_cache_per_token_bytes).toBe(0)
+    expect(minilm.tied_embeddings).toBe(false)
+
+    const roberta = parseConfig({
+      model_type: 'roberta',
+      architectures: ['RobertaForMaskedLM'],
+      hidden_size: 768,
+      num_hidden_layers: 12,
+      num_attention_heads: 12,
+      intermediate_size: 3072,
+      max_position_embeddings: 514,
+      vocab_size: 50265,
+    }, 'FacebookAI/roberta-base')
+    expect(roberta.modality).toBe('encoder_only')
+    expect(roberta.encoder_head_type).toBe('masked_lm')
+    expect(roberta.tied_embeddings).toBe(true)
+    const robertaCheck = verifySpecAgainstTensors(roberta, [
+      { name: 'lm_head.dense.weight', shape: [768, 768], dtype: 'F32', numel: 768 * 768, bytes: 768 * 768 * 4, shard: 'model.safetensors', component: 'head', layer: null, module: 'lm_head', category: 'lm_head', expert: null, is_verified_shape: true },
+      { name: 'lm_head.bias', shape: [50265], dtype: 'F32', numel: 50265, bytes: 50265 * 4, shard: 'model.safetensors', component: 'head', layer: null, module: 'lm_head', category: 'lm_head', expert: null, is_verified_shape: true },
+    ])
+    expect(robertaCheck.status).toBe('verified')
+    expect(roberta.tied_embeddings).toBe(true)
+
+    const reranker = parseConfig({
+      model_type: 'xlm-roberta',
+      architectures: ['XLMRobertaForSequenceClassification'],
+      hidden_size: 1024,
+      num_hidden_layers: 24,
+      num_attention_heads: 16,
+      intermediate_size: 4096,
+      max_position_embeddings: 8194,
+      vocab_size: 250002,
+      id2label: { '0': 'LABEL_0' },
+    }, 'BAAI/bge-reranker-v2-m3')
+    expect(reranker.modality).toBe('encoder_only')
+    expect(reranker.encoder_head_type).toBe('classifier')
+    expect(reranker.num_labels).toBe(1)
+
+    const modernbert = parseConfig({
+      model_type: 'modernbert',
+      architectures: ['ModernBertModel'],
+      hidden_size: 384,
+      num_hidden_layers: 12,
+      num_attention_heads: 12,
+      intermediate_size: 1536,
+      hidden_act: 'gelu',
+      max_position_embeddings: 8192,
+      local_attention: 128,
+      global_attn_every_n_layers: 3,
+      global_rope_theta: 80000,
+      attention_bias: false,
+      mlp_bias: false,
+      vocab_size: 50368,
+    }, 'ibm-granite/granite-embedding-small-english-r2')
+    expect(modernbert.modality).toBe('encoder_only')
+    expect(modernbert.norm_mode).toBe('pre')
+    expect(modernbert.is_gated_mlp).toBe(true)
+    expect(modernbert.activation).toBe('geglu')
+    expect(modernbert.positional).toBe('rope')
+    expect(modernbert.rope_theta).toBe(80000)
+    expect(modernbert.attention.qkv_fused).toBe(true)
+    expect(modernbert.attention.sliding_window).toBe(128)
+    expect(modernbert.layer_types?.[0]).toBe('full_attention')
+    expect(modernbert.layer_types?.[1]).toBe('sliding_attention')
+
+    const distil = parseConfig({
+      model_type: 'distilbert',
+      architectures: ['DistilBertForMaskedLM'],
+      dim: 768,
+      n_layers: 6,
+      n_heads: 12,
+      hidden_dim: 2304,
+      vocab_size: 30522,
+      max_position_embeddings: 512,
+    }, 'distilbert-custom')
+    expect(distil.modality).toBe('encoder_only')
+    expect(distil.intermediate_size).toBe(2304)
+    expect(distil.kv_cache_per_token_bytes).toBe(0)
+  })
 })

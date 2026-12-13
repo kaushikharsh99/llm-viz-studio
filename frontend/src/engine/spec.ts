@@ -36,6 +36,27 @@ const QWEN_VL_MODEL_TYPES = new Set([
 ])
 export const POST_NORM_MODEL_TYPES = new Set(['olmo2', 'olmo3'])
 export const SANDWICH_NORM_MODEL_TYPES = new Set(['gemma2', 'gemma3', 'gemma3_text'])
+export const ENCODER_ONLY_MODEL_TYPES = new Set([
+  'bert',
+  'roberta',
+  'xlm-roberta',
+  'xlm_roberta',
+  'mpnet',
+  'modernbert',
+  'nomic_bert',
+  'gte',
+  'deberta',
+  'deberta-v2',
+  'deberta_v2',
+  'distilbert',
+  'camembert',
+  'albert',
+  'electra',
+  'ernie',
+])
+
+const ENCODER_ONLY_ARCH_RE =
+  /^(?:Bert|Roberta|XLMRoberta|MPNet|ModernBert|NomicBert|Gte|DistilBert|Deberta(?:V2)?|Camembert|Albert|Electra|Ernie)(?:Model|ForMaskedLM|ForSequenceClassification|ForTokenClassification|ForQuestionAnswering|ForMultipleChoice|ForNextSentencePrediction)$/
 
 export const VISION_MODEL_TYPES = new Set([
   'vit',
@@ -88,7 +109,8 @@ const LOCAL_DTYPE_BYTES: Record<string, number> = {
 }
 
 export type AttentionKind = 'MHA' | 'GQA' | 'MQA' | 'MLA'
-export type ModelModality = 'llm' | 'vision' | 'vlm'
+export type ModelModality = 'llm' | 'encoder_only' | 'vision' | 'vlm'
+export type EncoderHeadType = 'pooler' | 'masked_lm' | 'classifier' | 'none'
 export type ParamSource = 'safetensors' | 'config_estimate' | 'partial' | 'unknown'
 
 export type VisionPositionalKind =
@@ -236,6 +258,8 @@ export interface ArchSpec {
   intermediate_size: number
   activation: string
   is_gated_mlp?: boolean
+  encoder_head_type?: EncoderHeadType
+  num_labels?: number | null
   attention: Attention
   moe: MoE | null
   norm_type: string
@@ -492,7 +516,7 @@ function ffnParams(s: ArchSpec, intermediate: number): number {
 }
 
 export function computeKvCachePerTokenBytes(s: ArchSpec, dtypeBytes = 2): number {
-  if (s.modality === 'vision') return 0
+  if (s.modality === 'vision' || s.modality === 'encoder_only') return 0
   const a = s.attention
   const perLayer = a.mla
     ? a.mla.kv_lora_rank + a.mla.qk_rope_head_dim
@@ -507,7 +531,7 @@ function buildKvCacheNote(
   dtypeName: string | null,
   assumed: boolean
 ): string | null {
-  if (s.modality === 'vision') return null
+  if (s.modality === 'vision' || s.modality === 'encoder_only') return null
   const parts: string[] = [
     assumed ? 'FP16/BF16 (2B/elem) assumed' : `${dtypeName ?? 'Checkpoint'} (${dtypeBytes}B/elem)`,
   ]
@@ -542,7 +566,18 @@ function estimateTextParams(s: ArchSpec, dtypeBytes: number, dtypeName: string |
   const h = s.hidden_size
   const vocab = s.vocab_size || 0
   const embed = vocab * h + (s.positional === 'learned' ? s.context_length * h : 0)
-  const head = s.tied_embeddings ? 0 : vocab * h
+  const head =
+    s.modality === 'encoder_only'
+      ? s.encoder_head_type === 'masked_lm'
+        ? s.tied_embeddings
+          ? 0
+          : vocab * h
+        : s.encoder_head_type === 'classifier'
+          ? (s.num_labels ?? 2) * h
+          : 0
+      : s.tied_embeddings
+        ? 0
+        : vocab * h
   const normWeightMultiplier = s.norm_type === 'layernorm' ? 2 : 1
   const singleNormParams = normWeightMultiplier * h
   const normsPerBlock = s.norm_mode === 'sandwich' ? 4 : s.norm_mode === 'parallel' ? 1 : 2
@@ -1144,14 +1179,28 @@ function parseTextSpec(
       'seq_length',
       'model_max_length'
     ) ?? 0
-  const inter =
-    getVal<number>(cfg, 'intermediate_size', 'n_inner', 'ffn_hidden_size', 'ffn_dim', 'block_ff_dim') ??
+  let inter =
+    getVal<number>(
+      cfg,
+      'intermediate_size',
+      'n_inner',
+      'ffn_hidden_size',
+      'ffn_dim',
+      'block_ff_dim',
+      ...(mtLower === 'distilbert' ? ['hidden_dim'] : [])
+    ) ??
     interOverride ??
     4 * hidden
-  const act =
+  let act =
     getVal<string>(cfg, 'hidden_act', 'hidden_activation', 'activation_function') ??
     actOverride ??
     (cfg.block_use_swiglu ? 'silu' : 'gelu')
+  if (mtLower === 'gte' || mtLower === 'modernbert') {
+    if (act === 'gelu' || act === 'gelu_new') act = 'geglu'
+  }
+  if (mtLower === 'nomic_bert' && String(cfg.activation_function || '').toLowerCase() === 'swiglu') {
+    act = 'swiglu'
+  }
 
   let mla: MLAConfig | null = null
   const mlaKeys = ['kv_lora_rank', 'qk_nope_head_dim', 'qk_rope_head_dim', 'v_head_dim']
@@ -1171,11 +1220,16 @@ function parseTextSpec(
     kind = 'GQA'
   }
 
-  const sliding = (cfg.use_sliding_window ?? true) ? getVal<number>(cfg, 'sliding_window') : null
+  const sliding =
+    (cfg.use_sliding_window ?? true)
+      ? getVal<number>(cfg, 'sliding_window', ...(mtLower === 'modernbert' ? ['local_attention'] : []))
+      : null
   let pattern: string | null = null
   if (sliding) {
     if (cfg.sliding_window_pattern) {
       pattern = `${cfg.sliding_window_pattern - 1} local : 1 global`
+    } else if (mtLower === 'modernbert' && typeof cfg.global_attn_every_n_layers === 'number' && cfg.global_attn_every_n_layers > 1) {
+      pattern = `${cfg.global_attn_every_n_layers - 1} local : 1 global`
     } else if (Array.isArray(cfg.layer_types)) {
       const lt = cfg.layer_types
       const local = lt.filter((x: any) => x === 'sliding_attention').length
@@ -1202,7 +1256,11 @@ function parseTextSpec(
     mtLower === 'qwen2_5_vl' ||
     outerMtLower === 'qwen2_vl' ||
     outerMtLower === 'qwen2_5_vl'
-  const attentionBias = Boolean(cfg.attention_bias ?? cfg.qkv_bias ?? (mtLower === 'gpt2' || mtLower === 'bloom' || qwenAttnBiasDefault))
+  const encoderBiasDefault =
+    modality === 'encoder_only' && mtLower !== 'modernbert' && mtLower !== 'nomic_bert'
+  const attentionBias = Boolean(
+    cfg.attention_bias ?? cfg.qkv_bias ?? (mtLower === 'gpt2' || mtLower === 'bloom' || qwenAttnBiasDefault || encoderBiasDefault)
+  )
   const oProjBias = Boolean(
     cfg.o_proj_bias ?? (qwenAttnBiasDefault ? false : attentionBias)
   )
@@ -1210,6 +1268,9 @@ function parseTextSpec(
     cfg.qkv_fused ||
       mtLower === 'gpt2' ||
       mtLower === 'bloom' ||
+      mtLower === 'gte' ||
+      mtLower === 'modernbert' ||
+      mtLower === 'nomic_bert' ||
       mtLower === 'phi3' ||
       mtLower === 'phi4' ||
       outerArch.includes('Phi3') ||
@@ -1260,7 +1321,13 @@ function parseTextSpec(
     }
   }
 
-  const rawTheta = getVal<number>(cfg, 'rope_theta', 'rotary_emb_base', 'rope_embedding_base')
+  const rawTheta = getVal<number>(
+    cfg,
+    'rope_theta',
+    'rotary_emb_base',
+    'rope_embedding_base',
+    ...(mtLower === 'modernbert' ? ['global_rope_theta', 'local_rope_theta'] : [])
+  )
   const theta = rawTheta ?? cfg.rope_parameters?.rope_theta ?? (mtLower === 'llama' && !cfg.alibi ? 10000 : null)
   let positional: 'rope' | 'learned' | 'alibi' | 'nope' = 'nope'
   if (cfg.alibi || mtLower === 'bloom') {
@@ -1269,12 +1336,16 @@ function parseTextSpec(
     positional = 'rope'
   } else if ('alibi' in cfg || cfg.rotary) {
     positional = 'rope'
-  } else if (mtLower === 'gpt2') {
+  } else if (mtLower === 'gpt2' || (modality === 'encoder_only' && ctx > 0 && !mtLower.startsWith('deberta'))) {
     positional = 'learned'
   }
 
   const normType =
-    'layer_norm_epsilon' in cfg || 'layer_norm_eps' in cfg || String(cfg.norm_type || '').toLowerCase() === 'layernorm' || mtLower === 'bloom'
+    'layer_norm_epsilon' in cfg ||
+    'layer_norm_eps' in cfg ||
+    String(cfg.norm_type || '').toLowerCase() === 'layernorm' ||
+    mtLower === 'bloom' ||
+    (modality === 'encoder_only' && !('rms_norm_eps' in cfg))
       ? 'layernorm'
       : 'rmsnorm'
   // Attention and MLP read the same normalized input and are summed into the stream in one step.
@@ -1287,33 +1358,57 @@ function parseTextSpec(
     mtLower === 'codegen' ||
     mtLower === 'phi' ||
     mtLower === 'cohere'
+  const encoderPostNorm =
+    modality === 'encoder_only' && mtLower !== 'modernbert' && !cfg.pre_layernorm
   const normMode: ArchSpec['norm_mode'] = parallelBlock
     ? 'parallel'
-    : POST_NORM_MODEL_TYPES.has(mtLower)
+    : POST_NORM_MODEL_TYPES.has(mtLower) || encoderPostNorm
       ? 'post'
       : SANDWICH_NORM_MODEL_TYPES.has(mtLower) || SANDWICH_NORM_MODEL_TYPES.has(outerMtLower)
         ? 'sandwich'
         : 'pre'
 
   const gatedMlp = isGatedActivation(act, cfg)
-  const defaultMlpBias = !gatedMlp && (mtLower === 'gpt2' || mtLower === 'opt' || mtLower === 'phi' || mtLower === 'bloom')
+  const defaultMlpBias =
+    !gatedMlp &&
+    (mtLower === 'gpt2' || mtLower === 'opt' || mtLower === 'phi' || mtLower === 'bloom' || encoderBiasDefault)
   const mlpBias = Boolean(cfg.mlp_bias ?? defaultMlpBias)
-  const tiedEmbeddings = cfg.tie_word_embeddings !== undefined && cfg.tie_word_embeddings !== null
-    ? Boolean(cfg.tie_word_embeddings)
-    : true
+  const encoderHeadType: EncoderHeadType | undefined =
+    modality === 'encoder_only'
+      ? /MaskedLM|LMHead|ForPreTraining/i.test(outerArch)
+        ? 'masked_lm'
+        : /For(?:Sequence|Token|MultipleChoice|Question)Classification|ForQuestionAnswering/i.test(outerArch) ||
+            (Boolean(cfg.id2label) && outerArch !== '?' && !outerArch.endsWith('Model'))
+          ? 'classifier'
+          : 'pooler'
+      : undefined
+  const numLabels =
+    encoderHeadType === 'classifier'
+      ? getVal<number>(cfg, 'num_labels') ?? (cfg.id2label && typeof cfg.id2label === 'object' ? Object.keys(cfg.id2label).length : 2)
+      : null
+  const tiedEmbeddings =
+    modality === 'encoder_only' && encoderHeadType !== 'masked_lm'
+      ? false
+      : cfg.tie_word_embeddings !== undefined && cfg.tie_word_embeddings !== null
+        ? Boolean(cfg.tie_word_embeddings)
+        : true
 
   const { bytes: dtypeBytes, dtype: dtypeName, assumed: dtypeAssumed } = dtypeFromConfig(cfg)
 
   const layerTypes: string[] | null = Array.isArray(cfg.layer_types)
     ? cfg.layer_types
-    : typeof cfg.sliding_window_pattern === 'number' && cfg.sliding_window_pattern > 1
+    : mtLower === 'modernbert' && typeof cfg.global_attn_every_n_layers === 'number' && cfg.global_attn_every_n_layers > 1
       ? Array.from({ length: layers }, (_, i) =>
-          (i + 1) % cfg.sliding_window_pattern === 0 ? 'full_attention' : 'sliding_attention'
+          i % cfg.global_attn_every_n_layers === 0 ? 'full_attention' : 'sliding_attention'
         )
-      : mtLower === 'gemma2' && getVal<number>(cfg, 'sliding_window')
-        ? // HF Gemma2: is_sliding = not (layer_idx % 2) -> even layers local, odd layers global
-          Array.from({ length: layers }, (_, i) => (i % 2 === 0 ? 'sliding_attention' : 'full_attention'))
-        : null
+      : typeof cfg.sliding_window_pattern === 'number' && cfg.sliding_window_pattern > 1
+        ? Array.from({ length: layers }, (_, i) =>
+            (i + 1) % cfg.sliding_window_pattern === 0 ? 'full_attention' : 'sliding_attention'
+          )
+        : mtLower === 'gemma2' && getVal<number>(cfg, 'sliding_window')
+          ? // HF Gemma2: is_sliding = not (layer_idx % 2) -> even layers local, odd layers global
+            Array.from({ length: layers }, (_, i) => (i % 2 === 0 ? 'sliding_attention' : 'full_attention'))
+          : null
 
   const spec: ArchSpec = {
     name,
@@ -1328,6 +1423,8 @@ function parseTextSpec(
     intermediate_size: inter,
     activation: act,
     is_gated_mlp: gatedMlp,
+    ...(encoderHeadType ? { encoder_head_type: encoderHeadType } : {}),
+    ...(numLabels != null ? { num_labels: numLabels } : {}),
     attention,
     moe,
     norm_type: normType,
@@ -1516,7 +1613,7 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
     return textSpec
   }
 
-  // 4. LLM (with optional text_config / llm_config unwrapping while preserving top-level metadata)
+  // 4. Encoder-only or Causal LLM (with optional text_config / llm_config unwrapping)
   const textRaw = rawCfg.text_config ?? rawCfg.llm_config
   const cfg = textRaw
     ? {
@@ -1528,7 +1625,14 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
         torch_dtype: textRaw.torch_dtype ?? rawCfg.torch_dtype,
       }
     : rawCfg
-  return parseTextSpec(cfg, name, outerMt, 'llm')
+  const resolvedMt = String(cfg.model_type || outerMt).toLowerCase()
+  const resolvedArch = String((cfg.architectures && cfg.architectures[0]) || outerArch)
+  const isEncoderOnly =
+    cfg.is_decoder !== true &&
+    cfg.is_encoder_decoder !== true &&
+    rawCfg.is_encoder_decoder !== true &&
+    (ENCODER_ONLY_MODEL_TYPES.has(resolvedMt) || ENCODER_ONLY_ARCH_RE.test(resolvedArch))
+  return parseTextSpec(cfg, name, outerMt, isEncoderOnly ? 'encoder_only' : 'llm')
 }
 
 export function verifySpecAgainstTensors(
@@ -1560,18 +1664,30 @@ export function verifySpecAgainstTensors(
   const verifiedTotal = hasVerifiedTensor ? verifiedParams : null
   const completeCheckpoint = coverage ? coverage.shardsNotInspected === 0 : true
 
-  // 1. Tied embeddings & KV-cache dtype (LLM / VLM)
+  // 1. Tied embeddings & KV-cache dtype (LLM / VLM / Masked LM Encoder)
   if (spec.modality !== 'vision') {
-    const hasLmHead = tensors.some(
-      t =>
-        t.module === 'lm_head' ||
-        t.name === 'lm_head.weight' ||
-        t.name === 'language_model.lm_head.weight'
-    )
-    if (hasLmHead) {
-      spec.tied_embeddings = false
-    } else if (completeCheckpoint) {
-      spec.tied_embeddings = true
+    if (spec.modality !== 'encoder_only' || spec.encoder_head_type === 'masked_lm') {
+      const hasLmHead =
+        spec.modality === 'encoder_only'
+          ? tensors.some(
+              t =>
+                t.module === 'lm_head' &&
+                t.name.endsWith('.weight') &&
+                Array.isArray(t.shape) &&
+                t.shape.length === 2 &&
+                t.shape[0] === spec.vocab_size
+            )
+          : tensors.some(
+              t =>
+                t.module === 'lm_head' ||
+                t.name === 'lm_head.weight' ||
+                t.name === 'language_model.lm_head.weight'
+            )
+      if (hasLmHead) {
+        spec.tied_embeddings = false
+      } else if (completeCheckpoint) {
+        spec.tied_embeddings = true
+      }
     }
 
     const kvSample = tensors.find(

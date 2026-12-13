@@ -1174,16 +1174,21 @@ function buildDecoderLayerAndHeadStages(opts: {
   const ffnId = isMoe ? `layer_${L}_moe` : `layer_${L}_ffn`
   const res2Id = `layer_${L}_res2`
 
+  const isEncoder = spec.modality === 'encoder_only'
   const isSlidingLlm = Boolean(
     spec.attention.sliding_window && (!spec.layer_types || spec.layer_types[L] === 'sliding_attention')
   )
   const maskKind: AttentionMaskKind = isCrossLayer
     ? 'cross_attention'
-    : isVlmPrefixBidir
-      ? 'prefix_bidirectional'
-      : isSlidingLlm
-        ? 'sliding_window'
-        : 'causal'
+    : isEncoder
+      ? isSlidingLlm
+        ? 'windowed'
+        : 'bidirectional'
+      : isVlmPrefixBidir
+        ? 'prefix_bidirectional'
+        : isSlidingLlm
+          ? 'sliding_window'
+          : 'causal'
 
   const tokLabels = Array.from({ length: Math.min(10, S) }, (_, idx) => {
     if (isVlmPrefixBidir && idx < prefixLen) return `V${idx}`
@@ -1248,22 +1253,30 @@ function buildDecoderLayerAndHeadStages(opts: {
     subtitle: isCrossLayer
       ? `${qHeads} Q_text heads attending to K_vis, V_vis`
       : `${qHeads} Q heads, ${kvHeads} KV groups, d=${headDim}${
-          isVlmPrefixBidir
-            ? isSlidingLlm
-              ? ` · Prefix-Bidir + Sliding (W=${spec.attention.sliding_window})`
-              : ' · Prefix-Bidir + Full Causal'
-            : maskKind === 'sliding_window'
-              ? ` · Sliding Window (W=${spec.attention.sliding_window})`
-              : ' · Causal'
+          isEncoder
+            ? maskKind === 'windowed'
+              ? ` · Bidirectional Window (W=${spec.attention.sliding_window})`
+              : ' · Bidirectional'
+            : isVlmPrefixBidir
+              ? isSlidingLlm
+                ? ` · Prefix-Bidir + Sliding (W=${spec.attention.sliding_window})`
+                : ' · Prefix-Bidir + Full Causal'
+              : maskKind === 'sliding_window'
+                ? ` · Sliding Window (W=${spec.attention.sliding_window})`
+                : ' · Causal'
         }`,
     formula:
       spec.attention.kind === 'MLA'
         ? 'Softmax((Q_nope·K_nope^T + Q_rope·K_rope^T) / sqrt(d_qk) + M) · V'
-        : isVlmPrefixBidir
-          ? `Softmax(Q·K^T / sqrt(${headDim}) + M_prefix_bidir) · V`
-          : maskKind === 'sliding_window'
-            ? `Softmax(Q·K^T / sqrt(${headDim}) + M_sliding) · V`
-            : `Softmax(Q·K^T / sqrt(${headDim}) + M_causal) · V`,
+        : isEncoder
+          ? maskKind === 'windowed'
+            ? `Softmax(Q·K^T / sqrt(${headDim}) + M_window) · V`
+            : `Softmax(Q·K^T / sqrt(${headDim})) · V`
+          : isVlmPrefixBidir
+            ? `Softmax(Q·K^T / sqrt(${headDim}) + M_prefix_bidir) · V`
+            : maskKind === 'sliding_window'
+              ? `Softmax(Q·K^T / sqrt(${headDim}) + M_sliding) · V`
+              : `Softmax(Q·K^T / sqrt(${headDim}) + M_causal) · V`,
     role: 'activation',
     targetNodeIds: resolver.pick([attnId]),
     edgeFlowFromIds: spec.norm_mode === 'post' ? incomingNodeIds : resolver.pick([norm1Id]),
@@ -1454,25 +1467,37 @@ function buildDecoderLayerAndHeadStages(opts: {
         id: 'attn_scores_softmax',
         title: spec.delta?.indexBudget ? 'Indexed causal mask + softmax' : isCrossLayer
           ? 'Cross-Attention Softmax'
-          : isVlmPrefixBidir
-            ? 'Prefix-Bidirectional + Causal Softmax'
-            : maskKind === 'sliding_window'
-              ? `Sliding Window Causal (W=${spec.attention.sliding_window}) + Softmax`
-              : 'Causal Mask + Softmax',
+          : isEncoder
+            ? maskKind === 'windowed'
+              ? `Bidirectional Window (W=${spec.attention.sliding_window}) + Softmax`
+              : 'Bidirectional Attention + Softmax'
+            : isVlmPrefixBidir
+              ? 'Prefix-Bidirectional + Causal Softmax'
+              : maskKind === 'sliding_window'
+                ? `Sliding Window Causal (W=${spec.attention.sliding_window}) + Softmax`
+                : 'Causal Mask + Softmax',
         subtitle: spec.delta?.indexBudget ? `Input-dependent selection · budget ${spec.delta.indexBudget}` : isCrossLayer
           ? `Full attention over visual keys [${qHeads}, ${S}, N_vis]`
-          : isVlmPrefixBidir
-            ? `Bidirectional on image prefix, causal on text [${qHeads}, ${S}, ${S}]`
-            : maskKind === 'sliding_window'
-              ? `Banded lower-triangular i - ${spec.attention.sliding_window} < j <= i [${qHeads}, ${S}, ${S}]`
-              : `Lower-triangular causal mask (upper triangle = 0) [${qHeads}, ${S}, ${S}]`,
+          : isEncoder
+            ? maskKind === 'windowed'
+              ? `Bidirectional local window of ${spec.attention.sliding_window} tokens [${qHeads}, ${S}, ${S}]`
+              : `Every token attends to all other tokens [${qHeads}, ${S}, ${S}]`
+            : isVlmPrefixBidir
+              ? `Bidirectional on image prefix, causal on text [${qHeads}, ${S}, ${S}]`
+              : maskKind === 'sliding_window'
+                ? `Banded lower-triangular i - ${spec.attention.sliding_window} < j <= i [${qHeads}, ${S}, ${S}]`
+                : `Lower-triangular causal mask (upper triangle = 0) [${qHeads}, ${S}, ${S}]`,
         formula: spec.delta?.indexBudget ? 'Softmax(Q · Kᵀ / √d + indexed causal mask)' : isCrossLayer
           ? `Softmax(Q_txt · K_vis^T / sqrt(${headDim}))`
-          : isVlmPrefixBidir
-            ? `Softmax(Q · K^T / sqrt(${headDim}) + M_prefix_bidir)`
-            : maskKind === 'sliding_window'
-              ? `Softmax(Q · K^T / sqrt(${headDim}) + M_sliding)`
-              : `Softmax(Q · K^T / sqrt(${headDim}) + M_causal)`,
+          : isEncoder
+            ? maskKind === 'windowed'
+              ? `Softmax(Q · K^T / sqrt(${headDim}) + M_window)`
+              : `Softmax(Q · K^T / sqrt(${headDim}))`
+            : isVlmPrefixBidir
+              ? `Softmax(Q · K^T / sqrt(${headDim}) + M_prefix_bidir)`
+              : maskKind === 'sliding_window'
+                ? `Softmax(Q · K^T / sqrt(${headDim}) + M_sliding)`
+                : `Softmax(Q · K^T / sqrt(${headDim}) + M_causal)`,
         role: 'aggregate',
         targetNodeIds: resolver.pick([scoresId, softmaxId], [attnId]),
         edgeFlowFromIds: resolver.pick([ropeId, qkNormId, ...qkvTargets], [attnId]),
@@ -1759,45 +1784,84 @@ function buildDecoderLayerAndHeadStages(opts: {
 
   const vocabLabel = spec.vocab_size != null ? spec.vocab_size.toLocaleString() : 'vocab'
   const vocabShape = spec.vocab_size != null ? String(spec.vocab_size) : 'V'
-  stages.push(
-    {
-      id: 'final_norm',
-      title: `Final ${normName}`,
-      subtitle: `Normalizes final layer output after ${spec.num_layers} layers [${H}]`,
-      formula: spec.norm_type === 'layernorm' ? 'LN_final(X_L)' : 'RMSNorm_final(X_L)',
-      role: 'aggregate',
-      targetNodeIds: resolver.pick(['final_norm']),
-      edgeFlowFromIds: resolver.pick([res2Id]),
-      edgeFlowToIds: resolver.pick(['lm_head']),
-      tensorShape: `[1, ${S}, ${H}]`,
-      minPreset: 1,
-    },
-    {
-      id: 'lm_head',
-      title: spec.tied_embeddings ? 'LM Head (Tied to Embed)' : 'LM Head Unembedding',
-      subtitle: `Projects ${H} -> ${vocabLabel} vocabulary logits`,
-      formula: 'logits = h_final · W_lm_head^T',
-      role: 'weights',
-      targetNodeIds: resolver.pick(['lm_head']),
-      edgeFlowFromIds: resolver.pick(['final_norm']),
-      edgeFlowToIds: resolver.pick(['lm_head']),
-      tensorShape: `[1, ${S}, ${vocabShape}]`,
-      minPreset: 1,
-    },
-    {
-      id: 'output_logits',
-      title: 'Next-Token Probabilities',
-      subtitle: `Softmax over last-position logits [1, ${vocabLabel}]`,
-      formula: 'P(x_{t+1} | x_{<=t}) = Softmax(logits[-1])',
-      role: 'output',
-      targetNodeIds: resolver.pick(['lm_head']),
-      edgeFlowFromIds: resolver.pick(['lm_head']),
-      edgeFlowToIds: [],
-      tensorShape: `[1, ${vocabShape}]`,
-      topPredictions: buildTextPredictions(prompt, spec),
-      minPreset: 1,
-    }
-  )
+  const encHead = spec.encoder_head_type ?? 'pooler'
+  if (isEncoder && encHead !== 'masked_lm') {
+    const nl = spec.num_labels ?? 2
+    stages.push(
+      ...(resolver.has('final_norm')
+        ? [
+            {
+              id: 'final_norm',
+              title: `Final ${normName}`,
+              subtitle: `Normalizes final encoder output after ${spec.num_layers} layers [${H}]`,
+              formula: spec.norm_type === 'layernorm' ? 'LN_final(X_L)' : 'RMSNorm_final(X_L)',
+              role: 'aggregate' as const,
+              targetNodeIds: resolver.pick(['final_norm']),
+              edgeFlowFromIds: resolver.pick([res2Id]),
+              edgeFlowToIds: resolver.pick(['lm_head']),
+              tensorShape: `[1, ${S}, ${H}]`,
+              minPreset: 1 as const,
+            },
+          ]
+        : []),
+      {
+        id: 'lm_head',
+        title: encHead === 'classifier' ? 'Classifier / Reranker Head' : 'Sequence Pooling ([CLS] / Mean)',
+        subtitle: encHead === 'classifier' ? `Projects pooled vector ${H} -> ${nl} score${nl === 1 ? '' : 's'}` : `Produces contextualized token & pooled sentence embeddings [${H}]`,
+        formula: encHead === 'classifier' ? 'y = W_cls · tanh(W_pool · h_[CLS])' : 'z = Pool(H_final) ∈ R^H',
+        role: encHead === 'classifier' ? 'weights' : 'output',
+        targetNodeIds: resolver.pick(['lm_head']),
+        edgeFlowFromIds: resolver.pick(['final_norm', res2Id]),
+        edgeFlowToIds: [],
+        tensorShape: encHead === 'classifier' ? `[1, ${nl}]` : `[1, ${S}, ${H}]`,
+        minPreset: 1,
+      }
+    )
+  } else {
+    stages.push(
+      ...(resolver.has('final_norm') || !isEncoder
+        ? [
+            {
+              id: 'final_norm',
+              title: `Final ${normName}`,
+              subtitle: `Normalizes final layer output after ${spec.num_layers} layers [${H}]`,
+              formula: spec.norm_type === 'layernorm' ? 'LN_final(X_L)' : 'RMSNorm_final(X_L)',
+              role: 'aggregate' as const,
+              targetNodeIds: resolver.pick(['final_norm']),
+              edgeFlowFromIds: resolver.pick([res2Id]),
+              edgeFlowToIds: resolver.pick(['lm_head']),
+              tensorShape: `[1, ${S}, ${H}]`,
+              minPreset: 1 as const,
+            },
+          ]
+        : []),
+      {
+        id: 'lm_head',
+        title: isEncoder ? (spec.tied_embeddings ? 'Masked LM Head (Tied)' : 'Masked LM Head') : spec.tied_embeddings ? 'LM Head (Tied to Embed)' : 'LM Head Unembedding',
+        subtitle: `Projects ${H} -> ${vocabLabel} vocabulary logits`,
+        formula: 'logits = h_final · W_lm_head^T',
+        role: 'weights',
+        targetNodeIds: resolver.pick(['lm_head']),
+        edgeFlowFromIds: resolver.pick(['final_norm', res2Id]),
+        edgeFlowToIds: resolver.pick(['lm_head']),
+        tensorShape: `[1, ${S}, ${vocabShape}]`,
+        minPreset: 1,
+      },
+      {
+        id: 'output_logits',
+        title: isEncoder ? 'Masked Token Probabilities' : 'Next-Token Probabilities',
+        subtitle: isEncoder ? `Softmax over masked positions [1, ${vocabLabel}]` : `Softmax over last-position logits [1, ${vocabLabel}]`,
+        formula: isEncoder ? 'P(x_mask | context) = Softmax(logits[mask])' : 'P(x_{t+1} | x_{<=t}) = Softmax(logits[-1])',
+        role: 'output',
+        targetNodeIds: resolver.pick(['lm_head']),
+        edgeFlowFromIds: resolver.pick(['lm_head']),
+        edgeFlowToIds: [],
+        tensorShape: `[1, ${vocabShape}]`,
+        topPredictions: buildTextPredictions(prompt, spec),
+        minPreset: 1,
+      }
+    )
+  }
 
   return stages
 }

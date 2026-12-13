@@ -9,7 +9,17 @@ import type { FlowStage } from '../../engine/semantic/flowSimulation'
 interface VisualProps {
   stage: FlowStage
   tokens: Array<{ text: string; tokenId: number }>
-  dims: { H: number; I: number; V: number | null; dh: number; heads: number; kvHeads: number }
+  dims: {
+    H: number
+    I: number
+    V: number | null
+    dh: number
+    heads: number
+    kvHeads: number
+    modality?: string
+    encoderHead?: string | null
+    numLabels?: number | null
+  }
   playing?: boolean
   speed?: number
 }
@@ -585,11 +595,39 @@ export default function TourStepVisual({ stage, tokens: tokenObjs, dims, playing
         />
       )
     case 'logits':
+      if (dims.modality === 'encoder_only' && dims.encoderHead !== 'masked_lm') {
+        if (dims.encoderHead === 'classifier') {
+          const nl = dims.numLabels ?? 2
+          return (
+            <MatmulVisual
+              inLabel="pooled [CLS]"
+              wLabel="classifier"
+              outLabel="class scores"
+              inSub={`[1, ${H}]`}
+              wSub={`[${H}, ${nl}]`}
+              outSub={`[1, ${nl}]`}
+              seed={seed}
+              T={1}
+            />
+          )
+        }
+        return (
+          <VectorOpVisual
+            op="pool"
+            inLabel="hidden states"
+            outLabel="embedding"
+            sub={`[${tok}, ${H}] -> [1, ${H}]`}
+            second="[CLS] / mean pooler"
+            T={Tseq}
+            seed={seed}
+          />
+        )
+      }
       return (
         <MatmulVisual
           inLabel="final hidden"
-          wLabel="LM head"
-          outLabel="logits"
+          wLabel={dims.modality === 'encoder_only' ? 'MLM head' : 'LM head'}
+          outLabel={dims.modality === 'encoder_only' ? 'masked logits' : 'logits'}
           inSub={`[${tok}, ${H}]`}
           wSub={`[${H}, ${fmt(dims.V)}]`}
           outSub={`[${tok}, ${fmt(dims.V)}]`}

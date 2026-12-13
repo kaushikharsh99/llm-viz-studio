@@ -23,6 +23,13 @@ import { parallelTopology, sequentialTopology } from './topologies'
 
 /* ---------------------------------------------- arch plugins: config -> layer config refinements */
 
+// Encoder-only models use full bidirectional self-attention instead of a causal mask.
+registerArchPlugin({
+  id: 'encoder-bidirectional',
+  matches: spec => spec.modality === 'encoder_only',
+  textLayer: cfg => ({ ...cfg, mask: MASK.none }),
+})
+
 // VLMs whose image tokens attend to each other bidirectionally (prefix mask), e.g. Gemma 3, PaliGemma.
 registerArchPlugin({
   id: 'vlm-prefix-mask',
@@ -30,7 +37,7 @@ registerArchPlugin({
   textLayer: cfg => ({ ...cfg, mask: MASK.prefix, maskParam: Math.max(1, cfg.prefixLen || Math.floor(cfg.T / 2)) }),
 })
 
-// Sliding-window attention: every layer (Mistral) or only the layers marked sliding (Gemma 2/3, ...).
+// Sliding-window attention: every layer (Mistral) or only the layers marked sliding (Gemma 2/3, ModernBERT, ...).
 registerArchPlugin({
   id: 'sliding-window',
   matches: spec => Boolean(spec.attention?.sliding_window),
@@ -38,6 +45,9 @@ registerArchPlugin({
     const lt = spec.layer_types?.[layer]
     if (lt && lt !== 'sliding_attention') return { ...cfg, slidingWindow: null, layerType: lt }
     const win = spec.attention!.sliding_window!
+    if (spec.modality === 'encoder_only') {
+      return { ...cfg, mask: MASK.windowed, maskParam: win, slidingWindow: win, layerType: lt ?? 'sliding_attention' }
+    }
     if (cfg.mask === MASK.prefix) return { ...cfg, slidingWindow: win, layerType: lt ?? 'sliding_attention' }
     return { ...cfg, mask: MASK.sliding, maskParam: win, slidingWindow: win, layerType: lt ?? 'sliding_attention' }
   },

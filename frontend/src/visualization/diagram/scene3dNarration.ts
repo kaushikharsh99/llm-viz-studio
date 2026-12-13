@@ -518,11 +518,30 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
         legend: [{ role: 'act', text: 'Final normalized stream.' }],
       }
     case 'lm_head':
+      if (spec.modality === 'encoder_only' && spec.encoder_head_type !== 'masked_lm') {
+        const isCls = spec.encoder_head_type === 'classifier'
+        const nl = spec.num_labels ?? 2
+        return {
+          chapter: 'Output',
+          headline: isCls ? 'Score the sequence or pair' : 'Pool contextual embeddings',
+          body: [
+            isCls
+              ? `Pools the [CLS] representation into a ${nl}-score linear classification or reranking head.`
+              : `Combines contextualized token vectors into a dense ${n(H)}-dimensional sequence embedding for retrieval or similarity.`,
+          ],
+          legend: [
+            { role: 'weight', text: isCls ? 'Classifier projection matrix.' : 'Pooling projection weights.' },
+            { role: 'act', text: isCls ? 'Classification / relevance scores.' : 'Contextualized sequence embedding.' },
+          ],
+        }
+      }
       return {
         chapter: 'Output',
-        headline: 'Score every word in the vocabulary',
+        headline: spec.modality === 'encoder_only' ? 'Predict masked tokens' : 'Score every word in the vocabulary',
         body: [
-          `Each final token vector is compared (dot product) with all ${n(V)} vocabulary vectors. The result is one score ("logit") per possible next token.`,
+          spec.modality === 'encoder_only'
+            ? `Each masked position vector is compared with all ${n(V)} vocabulary vectors to score candidate fill-in tokens.`
+            : `Each final token vector is compared (dot product) with all ${n(V)} vocabulary vectors. The result is one score ("logit") per possible next token.`,
           spec.tied_embeddings ? 'This model reuses the embedding table for this step (tied weights).' : 'This model has a separate un-embedding matrix.',
         ],
         legend: [
@@ -531,6 +550,20 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
         ],
       }
     case 'output_logits':
+      if (spec.modality === 'encoder_only') {
+        return {
+          chapter: 'Output',
+          headline: 'Pick masked token candidates',
+          body: [
+            'Softmax turns each masked position row into probabilities across the vocabulary.',
+            'Probabilities shown here are illustrative because no weights are loaded in the browser.',
+          ],
+          legend: [
+            { role: 'agg', text: 'Amber probability matrix.' },
+            { role: 'io', text: 'Top candidate tokens.' },
+          ],
+        }
+      }
       return {
         chapter: 'Output',
         headline: 'Pick the next token',

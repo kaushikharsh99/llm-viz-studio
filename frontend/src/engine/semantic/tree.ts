@@ -731,26 +731,35 @@ function buildTextAttentionNode(
     }
 
     const layerType = spec.layer_types?.[L]
+    const isEncoder = spec.modality === 'encoder_only'
     const isPrefixBidir = Boolean(spec.modality === 'vlm' && spec.fusion?.image_token_bidirectional)
     const isSliding = Boolean(
       spec.attention?.sliding_window && (!spec.layer_types || layerType === 'sliding_attention')
     )
-    const maskLabel = isPrefixBidir
+    const maskLabel = isEncoder
       ? isSliding
-        ? `Prefix-Bidirectional (Image) + Sliding (W=${spec.attention.sliding_window})`
-        : spec.layer_types
-          ? 'Prefix-Bidirectional (Image) + Full Causal'
-          : 'Prefix-Bidirectional (Image) + Causal (Text) + Softmax'
-      : isSliding
-        ? `Sliding Window Causal (W=${spec.attention.sliding_window}) + Softmax`
-        : 'Causal Mask + Softmax'
-    const maskSublabel = isPrefixBidir
+        ? `Bidirectional Window (W=${spec.attention.sliding_window}) + Softmax`
+        : 'Bidirectional Attention + Softmax'
+      : isPrefixBidir
+        ? isSliding
+          ? `Prefix-Bidirectional (Image) + Sliding (W=${spec.attention.sliding_window})`
+          : spec.layer_types
+            ? 'Prefix-Bidirectional (Image) + Full Causal'
+            : 'Prefix-Bidirectional (Image) + Causal (Text) + Softmax'
+        : isSliding
+          ? `Sliding Window Causal (W=${spec.attention.sliding_window}) + Softmax`
+          : 'Causal Mask + Softmax'
+    const maskSublabel = isEncoder
       ? isSliding
-        ? `image bidir, text W=${spec.attention.sliding_window} causal`
-        : 'image bidir, text causal'
-      : isSliding
-        ? `window ${spec.attention.sliding_window}, causal`
-        : 'causal, rows sum to 1'
+        ? `window ${spec.attention.sliding_window}, bidirectional`
+        : 'all tokens attend bidirectionally'
+      : isPrefixBidir
+        ? isSliding
+          ? `image bidir, text W=${spec.attention.sliding_window} causal`
+          : 'image bidir, text causal'
+        : isSliding
+          ? `window ${spec.attention.sliding_window}, causal`
+          : 'causal, rows sum to 1'
 
     attnChildren.push(
       {
@@ -771,12 +780,12 @@ function buildTextAttentionNode(
       },
       {
         id: `layer_${L}_softmax`,
-        kind: 'softmax_op',
+        kind: isEncoder ? 'softmax_bidir_op' : 'softmax_op',
         label: maskLabel,
         sublabel: maskSublabel,
         badge: 'SOFTMAX',
         layerIndex: L,
-        is_causal: true,
+        is_causal: !isEncoder,
         component: 'text',
         shape_str: `[${qHeads}, seq, seq]`,
         is_expandable: false,
@@ -833,20 +842,27 @@ function buildTextAttentionNode(
       (hasQkNorm ? (spec.attention?.qk_norm_per_head !== false ? 2 * headDim : qDim + kvDim) : 0)
   }
 
+  const isEncoderOnly = spec.modality === 'encoder_only'
   const attnKindLabel = spec.delta?.indexBudget ? 'Indexed grouped-query attention' : isMLA
     ? 'Multi-head Latent Attention'
-    : spec.attention?.kind === 'GQA'
-      ? 'Masked grouped-query attention'
-      : spec.attention?.kind === 'MQA'
-        ? 'Masked multi-query attention'
-        : 'Masked multi-head attention'
+    : isEncoderOnly
+      ? spec.attention?.kind === 'GQA'
+        ? 'Bidirectional grouped-query attention'
+        : spec.attention?.kind === 'MQA'
+          ? 'Bidirectional multi-query attention'
+          : 'Bidirectional multi-head attention'
+      : spec.attention?.kind === 'GQA'
+        ? 'Masked grouped-query attention'
+        : spec.attention?.kind === 'MQA'
+          ? 'Masked multi-query attention'
+          : 'Masked multi-head attention'
 
   const layerTypeTag = spec.layer_types?.[L]
   const modeHint =
     spec.modality === 'vlm' && spec.fusion?.image_token_bidirectional
       ? ' · Prefix-Bidir + Causal'
       : layerTypeTag === 'sliding_attention' && spec.attention.sliding_window
-        ? ` · Sliding ${spec.attention.sliding_window}`
+        ? ` · ${isEncoderOnly ? 'Local Window' : 'Sliding'} ${spec.attention.sliding_window}`
         : layerTypeTag === 'full_attention'
           ? spec.delta?.indexBudget ? ` · Index budget ${spec.delta.indexBudget}` : ' · Full Global'
           : ''
@@ -858,14 +874,14 @@ function buildTextAttentionNode(
     sublabel: `${qHeads} heads, ${kvHeads} KV groups, head_dim ${headDim}${modeHint}`,
     badge: 'ATTENTION',
     layerIndex: L,
-    is_causal: true,
+    is_causal: !isEncoderOnly,
     component: 'text',
     tensors: attnAllTs.map(tref),
     ...resolveParamInfo(attnAllTs, attnEstParams),
     is_expandable: true,
     default_detail_level: 1,
     children: attnChildren,
-    description: `Causal self-attention with ${qHeads} query heads and ${kvHeads} KV groups.`,
+    description: `${isEncoderOnly ? 'Bidirectional' : 'Causal'} self-attention with ${qHeads} query heads and ${kvHeads} KV groups.`,
     evidence: attnAllTs[0]?.name || `model.layers.${L}.self_attn`,
   }
 }
@@ -1335,7 +1351,7 @@ function buildTextDecoderNodes(
   embNode: SemanticNode
   posEmbNode?: SemanticNode
   layersContainer: SemanticNode
-  finNormNode: SemanticNode
+  finNormNode?: SemanticNode
   lmHeadNode: SemanticNode
 } {
   const h = spec.hidden_size
@@ -1603,10 +1619,11 @@ function buildTextDecoderNodes(
     })
   }
 
+  const isEncoder = spec.modality === 'encoder_only'
   const layerBlockNode: SemanticNode = {
     id: `layer_${L}_block`,
     kind: 'layer_block',
-    label: `Transformer Block (Layer ${L})`,
+    label: `${isEncoder ? 'Encoder' : 'Transformer'} Block (Layer ${L})`,
     sublabel: blockOrderLabel,
     badge: 'BLOCK',
     layerIndex: L,
@@ -1619,67 +1636,125 @@ function buildTextDecoderNodes(
   const layersContainer: SemanticNode = {
     id: 'layers_container',
     kind: 'layers_container',
-    label: `${spec.num_layers} × Repeated Transformer Blocks`,
+    label: isEncoder ? `${spec.num_layers} × Encoder Blocks` : `${spec.num_layers} × Repeated Transformer Blocks`,
     badge: `×${spec.num_layers}`,
     component: 'text',
     is_expandable: true,
     default_detail_level: 1,
     children: [layerBlockNode],
-    description: `Sequence of ${spec.num_layers} Transformer decoder layers.`,
+    description: isEncoder
+      ? `Sequence of ${spec.num_layers} bidirectional Transformer encoder layers.`
+      : `Sequence of ${spec.num_layers} Transformer decoder layers.`,
   }
 
-  // Final Norm
+  // Final Norm (optional on post-LN encoders without final_norm tensor)
   const finTs = findAny(idx, null, 'final_norm', 'text')
-  const finNormNode = buildNormNode({
-    id: 'final_norm',
-    kind: 'final_norm',
-    label: `Final ${normLabelBase}`,
-    sublabel: `Final Output Normalization [${h}]`,
-    h,
-    normType: spec.norm_type,
-    component: 'text',
-    ts: finTs,
-    fallbackEvidence: isGpt2 ? 'transformer.ln_f.weight' : isBloom ? 'ln_f.weight' : 'model.norm.weight',
-    description: 'Final normalization applied before the language model unembedding head.',
-  })
+  const includeFinNorm = !isEncoder || finTs.length > 0 || spec.norm_mode === 'pre'
+  const finNormNode = includeFinNorm
+    ? buildNormNode({
+        id: 'final_norm',
+        kind: 'final_norm',
+        label: `Final ${normLabelBase}`,
+        sublabel: `Final Output Normalization [${h}]`,
+        h,
+        normType: spec.norm_type,
+        component: 'text',
+        ts: finTs,
+        fallbackEvidence: isGpt2 ? 'transformer.ln_f.weight' : isBloom ? 'ln_f.weight' : 'model.norm.weight',
+        description: isEncoder
+          ? 'Final normalization applied after the encoder stack.'
+          : 'Final normalization applied before the language model unembedding head.',
+      })
+    : undefined
 
-  // LM Head (NEVER fabricate h*v for tied embeddings or missing vocab!)
-  const headTs = findAny(idx, null, 'lm_head', 'head')
-  const isTied = Boolean(spec.tied_embeddings && headTs.length === 0)
-  const headEst = isTied ? 0 : v != null ? h * v : null
-  const headP = isTied
-    ? { params: 0, verified_params: null, estimated_params: 0, param_source: 'config_estimate' as ParamSource }
-    : resolveParamInfo(headTs, headEst)
+  // Output Head (LM head, Masked LM, Classifier/Reranker, or Encoder Pooler)
+  const headTs = [
+    ...findAny(idx, null, 'lm_head', 'head'),
+    ...(isEncoder ? findAny(idx, null, 'encoder_pooler', 'head') : []),
+    ...(isEncoder && spec.encoder_head_type === 'classifier' ? findAny(idx, null, 'vision_classifier', 'vision') : []),
+  ]
+  let lmHeadNode: SemanticNode
+  if (isEncoder && spec.encoder_head_type === 'pooler') {
+    const poolTs = findAny(idx, null, 'encoder_pooler', 'head')
+    lmHeadNode = {
+      id: 'lm_head',
+      kind: 'lm_head',
+      label: poolTs.length > 0 ? 'Encoder Pooler ([CLS])' : 'Encoder Sequence Output',
+      sublabel: poolTs.length > 0 ? `Pooled dense [${h} → ${h}] + tanh` : `Bidirectional representations [B, S, ${h}]`,
+      badge: 'POOLER',
+      component: 'head',
+      tensors: poolTs.map(tref),
+      ...resolveParamInfo(poolTs, poolTs.length > 0 ? h * h + h : 0),
+      in_dim: h,
+      out_dim: h,
+      shape_str: poolTs[0]?.shape ? getShapeStr(poolTs[0].shape) : `[B, S, ${h}]`,
+      dtype: poolTs[0]?.dtype || null,
+      is_expandable: false,
+      default_detail_level: 1,
+      description: 'Outputs contextualized token embeddings or a pooled sentence representation.',
+      evidence: poolTs[0]?.name || 'Hidden state output from final encoder layer',
+    }
+  } else if (isEncoder && spec.encoder_head_type === 'classifier') {
+    const nl = spec.num_labels ?? 2
+    lmHeadNode = {
+      id: 'lm_head',
+      kind: 'lm_head',
+      label: 'Classifier / Reranker Head',
+      sublabel: `Projects ${h} → ${nl} output score${nl === 1 ? '' : 's'}`,
+      badge: 'HEAD',
+      component: 'head',
+      tensors: headTs.map(tref),
+      ...resolveParamInfo(headTs, nl * h),
+      in_dim: h,
+      out_dim: nl,
+      shape_str: headTs[0]?.shape ? getShapeStr(headTs[0].shape) : `[${nl} × ${h}]`,
+      dtype: headTs[0]?.dtype || null,
+      is_expandable: false,
+      default_detail_level: 1,
+      description: 'Scores sequences or pairs using pooled encoder representations.',
+      evidence: headTs[0]?.name || 'classifier.weight',
+    }
+  } else {
+    const isTied = Boolean(
+      spec.tied_embeddings && !headTs.some(t => t.shape && t.shape.length === 2 && t.shape[0] === v)
+    )
+    const headEst = isTied ? 0 : v != null ? h * v : null
+    const headP = isTied
+      ? { params: 0, verified_params: null, estimated_params: 0, param_source: 'config_estimate' as ParamSource }
+      : resolveParamInfo(headTs, headEst)
 
-  const lmHeadNode: SemanticNode = {
-    id: 'lm_head',
-    kind: 'lm_head',
-    label: isTied ? 'Linear output layer (tied)' : 'Linear output layer',
-    sublabel: isTied
-      ? v != null
-        ? `Tied to embed_tokens (${h} → ${v.toLocaleString()}, 0 unique params)`
-        : 'Tied to embed_tokens (0 unique params)'
-      : v != null
-        ? `Unembeds ${h} → ${v.toLocaleString()} logits`
-        : `Unembeds ${h} → unknown vocab logits`,
-    badge: isTied ? 'TIED HEAD' : 'HEAD',
-    component: 'head',
-    tensors: headTs.map(tref),
-    ...headP,
-    in_dim: h,
-    out_dim: v,
-    shape_str: headTs[0]?.shape
-      ? getShapeStr(headTs[0].shape)
-      : v != null
-        ? `[${v} × ${h}]${isTied ? ' (tied)' : ''}`
-        : null,
-    dtype: headTs[0]?.dtype || embTs[0]?.dtype || null,
-    is_expandable: true,
-    default_detail_level: 1,
-    description: isTied
-      ? 'Weight-tied to embed_tokens (0 additional trainable parameters); projects final hidden states to vocabulary logits.'
-      : 'Projects final hidden representations into vocabulary logits.',
-    evidence: headTs[0]?.name || (isTied ? 'Tied with embed_tokens (tie_word_embeddings=true)' : 'lm_head.weight'),
+    lmHeadNode = {
+      id: 'lm_head',
+      kind: 'lm_head',
+      label: isEncoder ? (isTied ? 'Masked LM Head (tied)' : 'Masked LM Head') : isTied ? 'Linear output layer (tied)' : 'Linear output layer',
+      sublabel: isTied
+        ? v != null
+          ? `Tied to embed_tokens (${h} → ${v.toLocaleString()}, 0 unique params)`
+          : 'Tied to embed_tokens (0 unique params)'
+        : v != null
+          ? `Unembeds ${h} → ${v.toLocaleString()} logits`
+          : `Unembeds ${h} → unknown vocab logits`,
+      badge: isEncoder ? (isTied ? 'TIED MLM' : 'MLM HEAD') : isTied ? 'TIED HEAD' : 'HEAD',
+      component: 'head',
+      tensors: headTs.map(tref),
+      ...headP,
+      in_dim: h,
+      out_dim: v,
+      shape_str: headTs[0]?.shape
+        ? getShapeStr(headTs[0].shape)
+        : v != null
+          ? `[${v} × ${h}]${isTied ? ' (tied)' : ''}`
+          : null,
+      dtype: headTs[0]?.dtype || embTs[0]?.dtype || null,
+      is_expandable: true,
+      default_detail_level: 1,
+      description: isEncoder
+        ? 'Projects masked token hidden states back onto the vocabulary to predict masked tokens.'
+        : isTied
+          ? 'Weight-tied to embed_tokens (0 additional trainable parameters); projects final hidden states to vocabulary logits.'
+          : 'Projects final hidden representations into vocabulary logits.',
+      evidence: headTs[0]?.name || (isTied ? 'Tied with embed_tokens (tie_word_embeddings=true)' : 'lm_head.weight'),
+    }
   }
 
   return { embNode, posEmbNode, layersContainer, finNormNode, lmHeadNode }
@@ -2939,7 +3014,9 @@ export function buildSemanticTree(
     if (spec.fusion.strategy === 'token_concat') {
       rootChildren.push(buildMmFusionNode(spec, spec.fusion, spec.projector))
     }
-    rootChildren.push(layersContainer, finNormNode, lmHeadNode)
+    rootChildren.push(layersContainer)
+    if (finNormNode) rootChildren.push(finNormNode)
+    rootChildren.push(lmHeadNode)
 
     return {
       id: 'model_root',
@@ -2968,7 +3045,7 @@ export function buildSemanticTree(
     }
   }
 
-  // 3. Standard LLM Decoder
+  // 3. Standard LLM Decoder or Encoder-Only Stack
   const { embNode, posEmbNode, layersContainer, finNormNode, lmHeadNode } = buildTextDecoderNodes(
     spec,
     idx,
@@ -2976,18 +3053,21 @@ export function buildSemanticTree(
   )
   const children: SemanticNode[] = [embNode]
   if (posEmbNode) children.push(posEmbNode)
-  children.push(layersContainer, finNormNode, lmHeadNode)
+  children.push(layersContainer)
+  if (finNormNode) children.push(finNormNode)
+  children.push(lmHeadNode)
 
   return {
     id: 'model_root',
     kind: 'model',
     label: spec.name,
     badge: spec.architecture,
+    is_causal: spec.modality !== 'encoder_only',
     is_expandable: true,
     default_detail_level: 1,
     children,
     details: {
-      modality: 'llm',
+      modality: spec.modality,
       total_params: spec.total_params,
       active_params: spec.active_params,
       verified_params: spec.verified_params,
