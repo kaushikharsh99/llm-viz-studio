@@ -35,6 +35,14 @@ See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level p
 - [x] **MPNet / DistilBERT / ALBERT / ELECTRA / DeBERTa-v2** (`mpnet`, `distilbert`, `albert`, `electra`, `deberta`, `deberta-v2` — relative/learned position encodings, `hidden_dim` intermediate key & `q_lin/lin1` mapping on DistilBERT, bidirectional non-causal attention)
 - [x] **ModernBERT** (`modernbert` — Pre-LN, GeGLU `Wi` + fused `Wqkv`, local sliding-window + periodic global RoPE)
 - [x] **NomicBERT & GTE Multilingual** (`nomic_bert`, `gte` — RoPE bidirectional encoders, SwiGLU `fc11/fc12/fc2` & GeGLU `up_gate_proj` + fused `Wqkv`)
+- [x] **Chronos-2 Time-Series Encoder** (`t5` / `Chronos2Model` — bidirectional time+group attention, `input_patch_embedding` / `output_patch_embedding`, `d_kv`, RoPE)
+
+### Encoder-Decoder & Vision-Seq2Seq (`modality: 'encoder_decoder'`)
+- [x] **T5 / mT5 / Chronos-Bolt** (`t5`, `mt5`, `umt5` / `T5ForConditionalGeneration`, `ChronosBoltModelForForecasting` — bidirectional encoder stack + cross-attention causal decoder stack, `d_kv`, relative bias / patch I/O)
+- [x] **Florence-2** (`florence2` / `Florence2ForConditionalGeneration` — 4-stage DaViT vision encoder + `image_projection` + Post-LN BART encoder/decoder)
+
+### Universal Structural Fallback (`modality: 'structural'`)
+- [x] **Multi-Container Diffusers, `timm` CNNs & Local `.safetensors`** (`model_index.json`, `timm`, multi-container repos, browser local checkpoint files — structural hierarchy with repeat collapsing across 2D, 3D, and Tour)
 
 ### Pure Vision Encoders (`modality: 'vision'`)
 - [x] **ViT** (`vit` / `ViTModel`, `ViTForImageClassification`)
@@ -58,9 +66,9 @@ See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level p
 ## 2. Roadmap Queue: Adding Support One by One
 
 Out of the **100 most downloaded & top Hugging Face models** audited below:
-- **`[x]` Fully Supported:** 51 models
-- **`[~]` Partial / Misclassified / Heuristic Fallback:** 16 models
-- **`[ ]` Unsupported / Diffusers / Gated:** 33 models
+- **`[x]` Fully Supported:** 56 semantic models (plus Diffusers/`timm`/non-Transformers `.safetensors` pipelines inspectable via `structural` auto-discovery)
+- **`[~]` Partial / Misclassified / Heuristic Fallback:** 12 models
+- **`[ ]` Unsupported / Diffusers / Gated:** 32 models
 
 Recommended execution order to unlock the highest real-world Hugging Face coverage first:
 
@@ -70,8 +78,8 @@ Recommended execution order to unlock the highest real-world Hugging Face covera
    - [x] Fix `swinv2` list-valued `num_heads` / `patch_size` handling in `spec.ts` & `spec.py`, and prevent non-LLM TTS/custom configs (`Kokoro-82M`, `OmniVoice`, `Qwen3-TTS`) from silently matching fallback `n_layer`.
 2. **Batch B — Bidirectional Text Encoders (`encoder_only` Modality — 24 of Top 100 Models)** *(Completed)*
    - [x] Introduce `modality: 'encoder_only'` (`is_causal: false`, `kv_cache_per_token_bytes: 0`, post-LN vs pre-LN, masked-LM / pooling / classifier heads) for `bert`, `xlm-roberta`, `roberta`, `mpnet`, `modernbert`, `nomic_bert`, `gte`, `deberta`, `deberta-v2`, `distilbert`, `camembert`, `albert`, `electra`, `ernie` across TS & Python, 2D semantic diagrams, 3D Atlas, and Live Explanation tour.
-3. **Batch C — Encoder-Decoder & Vision-Seq2Seq (`encoder_decoder` Modality)**
-   - [ ] Add two-stack Encoder + Decoder cross-attention topology for `t5` (`google-t5/t5-small`, `autogluon/chronos-2`, `chronos-bolt-small`) and `florence2` (`DaViT` vision tower + `BART` seq2seq).
+3. **Batch C — Encoder-Decoder & Vision-Seq2Seq (`encoder_decoder` Modality)** *(Completed)*
+   - [x] Add two-stack Encoder + Decoder cross-attention topology for `t5` (`google-t5/t5-small`, `autogluon/chronos-2`, `chronos-bolt-small`) and `florence2` (`DaViT` vision tower + `BART` seq2seq) on top of unified `ArchitectureIR` and modular `t5AndSeq2Seq` family plugin.
 4. **Batch D — Frontier 2025/2026 LLMs & VLMs (Dedicated Specs & SafeTensors Maps)**
    - [ ] `deepseek_v32` (`index_head_dim` / `index_topk` Sparse Indexer Attention).
    - [ ] `deepseek_v4` & `deepseek_v41` (Hyper-Connections `hc_mult`, indexer attention, DeepSeek V4.1 vision tower).
@@ -99,7 +107,7 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | # | Status | Model ID | Downloads | Likes | Pipeline Tag | `model_type` / Architecture | Verified Status & Next Action |
 | --- | --- | --- | ---: | ---: | --- | --- | --- |
 | 1 | `[x]` | [sentence-transformers/all-MiniLM-L6-v2](https://huggingface.co/sentence-transformers/all-MiniLM-L6-v2) | 148.36M | 5,914 | `sentence-similarity` | `bert` / `BertModel` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
-| 2 | `[~]` | [autogluon/chronos-2](https://huggingface.co/autogluon/chronos-2) | 114.65M | 49 | `time-series-forecasting` | `t5` / `Chronos2Model` | Partial — `t5` parses as flat decoder `llm`; needs `encoder_decoder` + cross-attention |
+| 2 | `[x]` | [autogluon/chronos-2](https://huggingface.co/autogluon/chronos-2) | 114.65M | 49 | `time-series-forecasting` | `t5` / `Chronos2Model` | Supported — `encoder_only` bidirectional time+group attention + patch I/O |
 | 3 | `[ ]` | [argmaxinc/whisperkit-coreml](https://huggingface.co/argmaxinc/whisperkit-coreml) | 104.86M | 225 | `automatic-speech-recognition` | `-` / `-` | Unsupported — CoreML model bundle without HF Transformer `config.json` |
 | 4 | `[x]` | [cross-encoder/ms-marco-MiniLM-L6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L6-v2) | 49.86M | 331 | `text-ranking` | `bert` / `BertForSequenceClassification` | Supported — `encoder_only` (`bert`, bidirectional, classifier) |
 | 5 | `[x]` | [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | 39.26M | 586 | `feature-extraction` | `bert` / `BertModel` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
@@ -112,8 +120,8 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 12 | `[x]` | [Qwen/Qwen3-4B-Instruct-2507](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) | 16.96M | 1,087 | `text-generation` | `qwen3` / `Qwen3ForCausalLM` | Supported — `llm` (`qwen3`) |
 | 13 | `[~]` | [jonatasgrosman/wav2vec2-large-xlsr-53-japanese](https://huggingface.co/jonatasgrosman/wav2vec2-large-xlsr-53-japanese) | 16.18M | 67 | `automatic-speech-recognition` | `wav2vec2` / `Wav2Vec2ForCTC` | Partial — `wav2vec2` audio/speech model parsed generically as causal text `llm` |
 | 14 | `[x]` | [openai/clip-vit-base-patch32](https://huggingface.co/openai/clip-vit-base-patch32) | 15.73M | 1,058 | `zero-shot-image-classification` | `clip` / `CLIPModel` | Supported — `vision` (`clip`) |
-| 15 | `[~]` | [google-t5/t5-small](https://huggingface.co/google-t5/t5-small) | 15.57M | 634 | `translation` | `t5` / `T5ForConditionalGeneration` | Partial — `t5` parses as flat decoder `llm`; needs `encoder_decoder` + cross-attention |
-| 16 | `[ ]` | [microsoft/Florence-2-base](https://huggingface.co/microsoft/Florence-2-base) | 15.37M | 427 | `image-text-to-text` | `florence2` / `Florence2ForConditionalGeneration` | Unsupported — DaViT vision encoder + BART encoder-decoder |
+| 15 | `[x]` | [google-t5/t5-small](https://huggingface.co/google-t5/t5-small) | 15.57M | 634 | `translation` | `t5` / `T5ForConditionalGeneration` | Supported — `encoder_decoder` (bidirectional encoder + cross-attn decoder) |
+| 16 | `[x]` | [microsoft/Florence-2-base](https://huggingface.co/microsoft/Florence-2-base) | 15.37M | 427 | `image-text-to-text` | `florence2` / `Florence2ForConditionalGeneration` | Supported — `encoder_decoder` (DaViT vision tower + `image_projection` + BART seq2seq) |
 | 17 | `[~]` | [deepseek-ai/DeepSeek-V3.2](https://huggingface.co/deepseek-ai/DeepSeek-V3.2) | 15.01M | 1,539 | `text-generation` | `deepseek_v32` / `DeepseekV32ForCausalLM` | Partial (Heuristic) — `llm` (`deepseek_v32` uses generic fallback; add dedicated sublayer/mapping) |
 | 18 | `[ ]` | [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) | 14.03M | 7,503 | `text-to-speech` | `-` / `-` | Unsupported — StyleTTS2 (`istftnet`/`plbert`) explicitly rejected rather than false-positive parsed as `llm` |
 | 19 | `[x]` | [BAAI/bge-reranker-v2-m3](https://huggingface.co/BAAI/bge-reranker-v2-m3) | 13.09M | 1,249 | `text-classification` | `xlm-roberta` / `XLMRobertaForSequenceClassification` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, classifier) |
@@ -121,7 +129,7 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 21 | `[ ]` | [ai-coustics/quail-voice-focus](https://huggingface.co/ai-coustics/quail-voice-focus) | 12.65M | 33 | `audio-to-audio` | `-` / `-` | Unsupported — Custom audio-enhancement config without HF Transformer layer keys |
 | 22 | `[x]` | [Alibaba-NLP/gte-multilingual-base](https://huggingface.co/Alibaba-NLP/gte-multilingual-base) | 12.63M | 388 | `sentence-similarity` | `gte` / `GteModel` | Supported — `encoder_only` (`gte`, RoPE, GeGLU, bidirectional) |
 | 23 | `[x]` | [Qwen/Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) | 11.97M | 1,868 | `text-generation` | `qwen3` / `Qwen3ForCausalLM` | Supported — `llm` (`qwen3`) |
-| 24 | `[~]` | [amazon/chronos-2](https://huggingface.co/amazon/chronos-2) | 11.86M | 513 | `time-series-forecasting` | `t5` / `Chronos2Model` | Partial — `t5` parses as flat decoder `llm`; needs `encoder_decoder` + cross-attention |
+| 24 | `[x]` | [amazon/chronos-2](https://huggingface.co/amazon/chronos-2) | 11.86M | 513 | `time-series-forecasting` | `t5` / `Chronos2Model` | Supported — `encoder_only` bidirectional time+group attention + patch I/O |
 | 25 | `[ ]` | [audio-cpp/audio.cpp-gguf](https://huggingface.co/audio-cpp/audio.cpp-gguf) | 11.01M | 364 | `text-to-speech` | `-` / `-` | Unsupported — No HF `config.json` (`audio.cpp`) |
 | 26 | `[x]` | [intfloat/multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) | 10.70M | 441 | `sentence-similarity` | `bert` / `BertModel` | Supported — `encoder_only` (`bert`, bidirectional, pooler) |
 | 27 | `[ ]` | [Systran/faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small) | 9.27M | 92 | `automatic-speech-recognition` | `-` / `-` | Unsupported — CTranslate2 Whisper weights without HF Transformer `config.json` |
@@ -151,7 +159,7 @@ Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositorie
 | 51 | `[x]` | [intfloat/multilingual-e5-base](https://huggingface.co/intfloat/multilingual-e5-base) | 5.01M | 403 | `sentence-similarity` | `xlm-roberta` / `XLMRobertaModel` | Supported — `encoder_only` (`xlm-roberta`, bidirectional, pooler) |
 | 52 | `[x]` | [Qwen/Qwen2.5-7B-Instruct](https://huggingface.co/Qwen/Qwen2.5-7B-Instruct) | 5.00M | 1,611 | `text-generation` | `qwen2` / `Qwen2ForCausalLM` | Supported — `llm` (`qwen2`) |
 | 53 | `[~]` | [zai-org/GLM-5.3-Flash](https://huggingface.co/zai-org/GLM-5.3-Flash) | 4.88M | 3,309 | `image-text-to-text` | `glm5_next` / `Glm5NextForConditionalGeneration` | Partial (Heuristic) — `vlm` (`glm5_next` uses generic fallback; add dedicated sublayer/mapping) |
-| 54 | `[~]` | [autogluon/chronos-bolt-small](https://huggingface.co/autogluon/chronos-bolt-small) | 4.85M | 32 | `time-series-forecasting` | `t5` / `ChronosBoltModelForForecasting` | Partial — `t5` parses as flat decoder `llm`; needs `encoder_decoder` + cross-attention |
+| 54 | `[x]` | [autogluon/chronos-bolt-small](https://huggingface.co/autogluon/chronos-bolt-small) | 4.85M | 32 | `time-series-forecasting` | `t5` / `ChronosBoltModelForForecasting` | Supported — `encoder_decoder` (T5 seq2seq + time-series patch input & quantile forecast head) |
 | 55 | `[x]` | [Qwen/Qwen3-Embedding-0.6B](https://huggingface.co/Qwen/Qwen3-Embedding-0.6B) | 4.85M | 1,325 | `feature-extraction` | `qwen3` / `Qwen3ForCausalLM` | Supported — `llm` (`qwen3`) |
 | 56 | `[ ]` | [pyannote/speaker-diarization-community-1](https://huggingface.co/pyannote/speaker-diarization-community-1) | 4.84M | 5,711 | `automatic-speech-recognition` | `-` / `-` | Gated (gated repo; unauthenticated HF fetch blocked) |
 | 57 | `[x]` | [dphn/dolphin-2.9.1-yi-1.5-34b](https://huggingface.co/dphn/dolphin-2.9.1-yi-1.5-34b) | 4.83M | 73 | `text-generation` | `llama` / `LlamaForCausalLM` | Supported — `llm` (`llama`) |

@@ -27,6 +27,10 @@ User Input (HF URL or org/repo)
   ├─► engine/spec.ts: verifySpecAgainstTensors(spec, tensors, coverage)
   │     └─ Cross-checks tied embeddings, QK-Norm, KV dtype, patch_embed shape, CLS, fused QKV, MoE
   │
+├─► engine/families/* + traits.json: Plugin registry for family overrides & SafeTensors tensorRules
+  ├─► engine/structural/* + graph/discovery.ts: Multi-container Diffusers/SafeTensors & local checkpoint fallback
+  ├─► engine/ir/architectureIR.ts: Unified ArchitectureIR shared by tree.ts, atlas/, & flowSimulation.ts
+  │
   └─► graph/topology.ts: buildGraph(name, spec, tensors, ...)
         └─ Canonical hierarchical ArchGraph (Levels 0..3) + JSON/DOT export
 ```
@@ -51,8 +55,14 @@ User Input (HF URL or org/repo)
 ### Modality Detection Order (`parseConfig`)
 1. **Dual-Encoder Check:** `CLIPModel`, `SiglipModel`, `Siglip2Model` (without `ForConditionalGeneration` / `Chat`) are classified as Pure Vision (`modality = 'vision'`) showing the Vision Encoder.
 2. **Pure Vision Check:** Matches `VISION_MODEL_TYPES`, `VISION_ARCHITECTURES`, or top-level `image_size` + `patch_size` without text vocab/sub-config.
-3. **VLM Check:** Configs with `vision_config` **plus** `text_config` / `llm_config` (or top-level `vocab_size` + `hidden_size`) -> `modality = 'vlm'`. Wraps `parseVisionConfig`, `parseTextSpec`, `parseProjectorConfig`, and `parseFusionConfig`, summing text + vision + projector + cross-attention parameters.
-4. **Text LLM Fallback:** Unwraps `text_config` / `llm_config` if nested while preserving top-level `architectures`, `model_type`, `tie_word_embeddings`, `vocab_size`, and `torch_dtype`, then parses via `parseTextSpec`.
+3. **Encoder-Decoder & Vision-Seq2Seq Check:** Configs with `is_encoder_decoder === true` (top-level or `text_config`) or `model_type === 'florence2'` classify as `modality = 'encoder_decoder'` (with dual encoder + decoder cross-attention stacks, plus optional `vision` + `projector` towers such as DaViT + BART).
+4. **VLM Check:** Configs with `vision_config` **plus** `text_config` / `llm_config` (or top-level `vocab_size` + `hidden_size`) -> `modality = 'vlm'`. Wraps `parseVisionConfig`, `parseTextSpec`, `parseProjectorConfig`, and `parseFusionConfig`, summing text + vision + projector + cross-attention parameters.
+5. **Encoder-Only & Text LLM:** Matches bidirectional encoders (`ENCODER_ONLY_MODEL_TYPES`, `Chronos2Model`, `T5EncoderModel`) to `'encoder_only'`, otherwise unwraps `text_config` / `llm_config` into `'llm'`.
+6. **Universal Structural Auto-Discovery (`modality = 'structural'`):** When a Hugging Face repository has no Transformer `config.json` (e.g. Diffusers `model_index.json`, `timm` CNNs/Vision, multi-container audio, or local `.safetensors` files dropped in browser), `graph/discovery.ts` and `engine/structural/structuralGraph.ts` construct a hierarchical repeated-module tree directly from bounded SafeTensors headers without fabricated dimensions.
+
+### Modular Family Plugins & Unified `ArchitectureIR`
+- **Family Registry (`frontend/src/engine/families/*`):** Declarative family plugins (`qwen.ts`, `gemma.ts`, `olmoSmol.ts`, `classicAndParallel.ts`, `encoders.ts`, `t5AndSeq2Seq.ts`, `visionVlm.ts`) register text/vision/projector overrides and SafeTensors regex rules via `registerArchFamily`. Shared trait lists live in `traits.json` and are verified 1:1 against Python in `backend/tests/test_family_traits_sync.py`.
+- **Unified `ArchitectureIR` (`frontend/src/engine/ir/architectureIR.ts`):** `buildArchitectureIR(spec, opts)` emits a single canonical sequence of `IRTower` descriptors (`vision`, `projector`, `encoder`, `decoder`, `structural`) consumed uniformly by 2D semantic trees (`tree.ts` + `layout.ts`), the 3D WebGL Atlas (`buildAtlas.ts` + `layerConfig.ts`), and Watch Live Explanation (`flowSimulation.ts`).
 
 ### Key Parameter & Architecture Derivations
 - **Attention Kind (`AttentionKind`):**
@@ -103,3 +113,12 @@ OLMo 3 normalizes each full Q and K projection before splitting heads. The atten
   - `GET /api/v1/models/diagram` & `GET /api/v1/models/download` — SVG & CairoSVG PNG exports.
   - `GET /api/v1/models/graph`, `/tensors`, `/graph/download` — canonical graph & verified tensor inventory.
 - **Parity Requirement:** Every fixture in `backend/tests/fixtures/*.json` should produce matching `modality`, layer counts, `active_params`, projector kinds, and tensor counts between `backend/app/` (`pytest`) and `frontend/src/` (`vitest`).
+
+---
+
+## 6. Roadmap Wishlist (Deferred Beyond Modular Engine PR 3)
+
+Tracked for future dedicated PRs after landing the modular architecture engine on `main`:
+1. **Interactive Architecture Sandbox:** Fork any loaded Hugging Face model into an editable sandbox (layers, hidden size, GQA/MHA/MLA, MoE, norm mode, RoPE) with live tensor shape & parameter recalculation (explicitly badged as hypothetical estimates, separate from SafeTensors Verified models; see issue #64).
+2. **Hardware & Inference Cost Explorer:** Analytical memory & throughput panel decomposing weight memory, KV-cache growth over context length & batch size, activation memory, quantization precision, and GPU/TP fit.
+3. **Enhanced Side-by-Side Compare & Local Tensor Explorer:** Deepened Tensor/GGUF header treemaps and cross-modality structural diffing.

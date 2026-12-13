@@ -12,7 +12,8 @@ function attnLines(s: ArchSpec, n: LayoutedNode): [string, string][][] {
   }
   if (n.kind === 'vision_attention' || n.is_causal === false) {
     if (n.kind === 'cross_attention') {
-      return [[['Cross-Attention', 'white']], [['(Q_text · K,V_visᵀ)', 'accent-dark']]]
+      const sub = s.modality === 'encoder_decoder' ? '(Q_dec · K,V_encᵀ)' : '(Q_text · K,V_visᵀ)'
+      return [[['Cross-Attention', 'white']], [[sub, 'accent-dark']]]
     }
     const mode = s.vision?.attention.attention_mode
     if (mode === 'windowed_plus_full') {
@@ -123,24 +124,39 @@ export function renderSemanticDiagram(
     g.text(primaryCx, 54, title, titleSize, 'accent', 'middle', 800)
   }
 
-  // Draw Vision Containers (if present)
-  if (layout.visionOuterContainer) {
-    const voc = layout.visionOuterContainer
-    g.rect(voc.x, voc.y, voc.w, voc.h, 36, 'visionouter')
-  }
-  if (layout.visionRepeatedBlockContainer) {
-    const vrbc = layout.visionRepeatedBlockContainer
-    g.rect(vrbc.x, vrbc.y, vrbc.w, vrbc.h, 28, 'visionblockc')
-    const vLabel = vrbc.label || `${vrbc.numLayers} × Vision Blocks (Bidirectional)`
-    const vSize = fitFontSize(vLabel, vrbc.w - 32, 15, true)
-    g.text(vrbc.x + 16, vrbc.y + 26, vLabel, vSize, 'accent', 'start', 700)
-    if (vrbc.numLayers > 1) {
-      const braceBot = vrbc.y + vrbc.h - 16
-      const braceTop = Math.max(vrbc.y + 44, braceBot - 92)
-      g.curlyBrace(vrbc.x - 16, braceTop, braceBot, 13)
-      g.text(vrbc.x - 22, (braceTop + braceBot) / 2 + 7, `${vrbc.numLayers} ×`, 18, 'accent', 'end', 800)
+  const drawSecondaryTower = (
+    outer: DiagramLayout['visionOuterContainer'] | undefined,
+    repeated: { x: number; y: number; w: number; h: number; numLayers: number; label?: string } | undefined,
+    fallbackLabel: string,
+  ) => {
+    if (outer) {
+      g.rect(outer.x, outer.y, outer.w, outer.h, 36, 'visionouter')
+    }
+    if (repeated) {
+      g.rect(repeated.x, repeated.y, repeated.w, repeated.h, 28, 'visionblockc')
+      const lbl = repeated.label || fallbackLabel
+      const size = fitFontSize(lbl, repeated.w - 32, 15, true)
+      g.text(repeated.x + 16, repeated.y + 26, lbl, size, 'accent', 'start', 700)
+      if (repeated.numLayers > 1) {
+        const braceBot = repeated.y + repeated.h - 16
+        const braceTop = Math.max(repeated.y + 44, braceBot - 92)
+        g.curlyBrace(repeated.x - 16, braceTop, braceBot, 13)
+        g.text(repeated.x - 22, (braceTop + braceBot) / 2 + 7, `${repeated.numLayers} ×`, 18, 'accent', 'end', 800)
+      }
     }
   }
+
+  // Draw secondary towers (Vision, Encoder in Encoder-Decoder)
+  drawSecondaryTower(
+    layout.visionOuterContainer,
+    layout.visionRepeatedBlockContainer,
+    `${layout.visionRepeatedBlockContainer?.numLayers ?? 1} × Vision Blocks (Bidirectional)`,
+  )
+  drawSecondaryTower(
+    layout.encoderOuterContainer,
+    layout.encoderRepeatedBlockContainer,
+    `${layout.encoderRepeatedBlockContainer?.numLayers ?? 1} × Encoder Blocks (Bidirectional)`,
+  )
 
   // Draw LLM / Decoder Containers (if present)
   if (layout.outerContainer) {

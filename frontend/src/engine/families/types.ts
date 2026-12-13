@@ -1,5 +1,5 @@
 import type { ModelComponent } from '../../graph/types'
-import type { ArchSpec, FusionSpec, ModelModality, ProjectorSpec, VisionSpec } from '../spec'
+import type { ArchSpec, EncoderDecoderSpec, FusionSpec, ModelModality, ProjectorSpec, VisionSpec } from '../spec'
 
 export interface FamilyPatternRule {
   re: RegExp
@@ -14,6 +14,7 @@ export interface TextFamilyOverrides {
   hidden?: number
   layers?: number
   heads?: number
+  headDimKeys?: string[]
   intermediateSize?: number
   intermediateKeys?: string[]
   slidingWindowKeys?: string[]
@@ -36,6 +37,9 @@ export interface TextFamilyOverrides {
   layerTypes?: string[] | null
   ropeLayers?: boolean[] | null
   delta?: ArchSpec['delta']
+  encoderDecoder?: EncoderDecoderSpec | null
+  encoderHeadType?: ArchSpec['encoder_head_type']
+  extraAttnSublayers?: number
   diffNote?: string | null
 }
 
@@ -68,6 +72,7 @@ export interface VisionFamilyOverrides {
   postNorm?: boolean
   attentionBiasDefault?: boolean
   headType?: VisionSpec['head_type']
+  stages?: VisionSpec['stages']
   diffNote?: string | null
 }
 

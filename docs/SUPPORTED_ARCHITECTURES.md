@@ -50,6 +50,19 @@ Bidirectional encoders enforce **non-causal bidirectional** attention (`is_causa
 | **DistilBERT** (`distilbert`) | 6-layer Post-LN bidirectional MHA (`hidden_dim` FFN key), no pooler (`encoder_head_type: 'masked_lm'` / `'classifier'`) | Full (`distilbert.transformer.layer.*`, `q_lin/k_lin/v_lin/out_lin`, `lin1/lin2`) | Full |
 | **ModernBERT** (`modernbert`) | Pre-LN (`norm_mode: 'pre'`), GeGLU (`Wi`/`Wo`), fused `Wqkv`, local sliding-window + global RoPE (`global_attn_every_n_layers`) | Full (`layers.*`, `Wqkv/Wo/Wi`) | Full |
 | **NomicBERT & GTE Multilingual** (`nomic_bert`, `gte`) | Post-LN bidirectional RoPE encoders; SwiGLU `fc11/fc12/fc2` (`nomic_bert`) or GeGLU `up_gate_proj` (`gte`) + fused `Wqkv` | Full | Full |
+| **Chronos-2 Time-Series Encoder** (`t5` / `Chronos2Model`) | Pre-RMSNorm bidirectional encoder (`extraAttnSublayers`: time + group self-attention), `d_kv`, RoPE, `input_patch_embedding` / `output_patch_embedding` | Full (`encoder.block.*`, `*patch_embedding*`) | Full |
+
+---
+
+## 3b. Encoder-Decoder & Vision-Seq2Seq (`encoder_decoder`)
+
+Encoder-Decoder models render dual **Bidirectional Encoder Stack -> Cross-Attention Bridge -> Causal Decoder Stack** columns across 2D SVG, 3D WebGL Atlas, and Live Flow Simulation (`ArchitectureIR`).
+
+| Family (`model_type`) | Key Architectural Traits Handled | SafeTensors Map | Backend Parity |
+| --- | --- | --- | --- |
+| **T5 / mT5 / Flan-T5** (`t5`, `mt5`, `umt5`) | `d_kv` head dim, relative attention bucket bias, Pre-RMSNorm, `DenseReluDense` (`wi`/`wo` or gated `wi_0`/`wi_1`/`wo`), `EncDecAttention` cross-attention | Full (`encoder.block.*`, `decoder.block.*`, `shared.weight`) | Full (`spec.py`, `mapping.py`) |
+| **Chronos-Bolt Forecasting** (`t5` / `ChronosBoltModelForForecasting`) | T5 Encoder-Decoder backbone + continuous time-series `input_patch_embedding` & quantile `output_patch_embedding` head | Full (`encoder.block.*`, `decoder.block.*`, `*patch_embedding*`) | Full |
+| **Florence-2 Vision-Seq2Seq** (`florence2` / `davit` + BART) | 4-stage hierarchical **DaViT** vision encoder + `image_projection` (`1024 -> 768`) + Post-LN BART 6-layer encoder & 6-layer cross-attention decoder | Full (`vision_tower.*`, `image_projection*`, `language_model.model.*`) | Full (`spec.py`, `mapping.py`) |
 
 ---
 
@@ -93,10 +106,10 @@ Be transparent about what is **not** yet fully supported so users never see sile
 
 1. **Specialized sublayers**. Mamba, KDA and deepstack merger weights may remain unknown. Qwen 4 maps indexer, hyper-connection, n-gram and multi-token prediction weights by name. The diagrams group residual streams and omit auxiliary towers. They show the sparse attention budget without simulating token selection.
 2. **Router Auxiliary Biases & Custom Offsets:** Tensors like `mlp.gate.e_score_correction_bias` (MiniCPM5) or `self_attn.softmax_offset` map to `unknown` (`0.2%` of weights; they do not distort main parameter verification).
-3. **Pure Audio, Speech, Robotics, Diffusion, & Text-to-Image/Video:** Models without standard causal decoder or vision encoder config fields (e.g., UNet/DiT image/video generators, custom TTS/audio-codec configs like `Kokoro-82M` / `OmniVoice` / `qwen3_tts`) raise clean explicit parse errors rather than guessing.
-4. **Backend (`spec.py`) vs Frontend (`spec.ts`) Minor Deltas & Discovered Edge Cases:**
-   - `MOE_TYPES` in `frontend/src/graph/topology.ts` includes `dbrx` and `arctic` (in addition to `spec.moe` detection), whereas `backend/app/graph/topology.py` lists `qwen3_vl_moe` explicitly (`spec.moe` handles DBRX/Arctic dynamically when `num_experts > 1`).
-   - **Seq2Seq & Audio Encoders (`t5`, `whisper`, `wav2vec2`, `clap`):** Currently accepted by fallback heuristics in `parseConfig` / `parse_config` rather than dedicated `encoder_decoder` / `audio` modalities (`MODEL_SUPPORT_CHECKLIST.md` Batches C–E).
+3. **Audio, Speech, Robotics, & Diffusion Configs:** Transformer speech/audio models (`whisper`, `wav2vec2`, `clap`) and diffusion/custom checkpoints without HF Transformer text/vision configs fall back cleanly to **Universal Structural SafeTensors Auto-Discovery** (`modality: 'structural'`, reading Diffusers `model_index.json`, `timm`, or arbitrary `.safetensors` container hierarchies) or raise explicit unsupported-TTS errors when uninspectable.
+4. **Remaining Gaps:**
+   - **Audio Encoders / Whisper (`whisper`, `wav2vec2`, `clap`):** Queued for dedicated Conv1d/mel-spectrogram `audio` modality semantics in Batch E (`MODEL_SUPPORT_CHECKLIST.md`).
+   - **MOE_TYPES parity:** `frontend/src/engine/families/traits.json` is enforced 1:1 against `backend/app/engine/spec.py` and `topology.py` by `backend/tests/test_family_traits_sync.py`.
 
 ---
 
@@ -105,12 +118,12 @@ Be transparent about what is **not** yet fully supported so users never see sile
 ### Checklist for Requesting an Architecture (GitHub Issue)
 Include:
 1. Public ungated Hugging Face repo ID (e.g., `org/model-name`) and its `config.json` `model_type` + `architectures`.
-2. Modality (`llm`, `encoder_only`, `vision`, or `vlm`) and distinctive architectural primitives (attention mask, QK-norm, norm mode, RoPE/M-RoPE, MoE routing, projector/merger type, hybrid layers).
+2. Modality (`llm`, `encoder_only`, `encoder_decoder`, `vision`, or `vlm`) and distinctive architectural primitives (attention mask, QK-norm, norm mode, RoPE/M-RoPE, MoE routing, projector/merger type, hybrid layers).
 3. Sample `model.safetensors.index.json` key patterns if tensor names deviate from standard `model.layers.{i}.*` / `visual.*`.
 
 ### Checklist for Implementing an Architecture (Contributors / Agents)
-1. **Spec Normalization (TS + Python):** Update `frontend/src/engine/spec.ts` and `backend/app/engine/spec.py` (`QK_NORM_MODEL_TYPES`, `POST_NORM_MODEL_TYPES`, `SANDWICH_NORM_MODEL_TYPES`, `VISION_MODEL_TYPES`, `parseVisionConfig`, `parseProjectorConfig`, `parseFusionConfig`).
-2. **SafeTensors Tensor Mapping (TS + Python):** Add prefix/suffix regexes in `frontend/src/graph/mapping.ts` and `backend/app/graph/mapping.py`, plus `MOE_TYPES` / node wiring in `topology.ts` and `topology.py`.
+1. **Modular Family Plugin & Parity (`families/` + Python):** Add a declarative plugin under `frontend/src/engine/families/` (`registerArchFamily`, including `tensorRules`) and update shared trait lists in `traits.json`, mirroring parsing in `backend/app/engine/spec.py`, `backend/app/graph/mapping.py`, and `topology.py`.
+2. **Unified IR & Verification:** Check `frontend/src/engine/ir/architectureIR.ts` and `backend/tests/test_family_traits_sync.py`.
 3. **2D Semantic View:** Verify `engine/semantic/tree.ts`, `layout.ts`, and `render.ts` expand and label all new layers, masks, and projectors without overlaps.
 4. **3D Atlas Plugins:** Prefer adding a targeted plugin via `registerArchPlugin`, `registerMixer`, `registerFfn`, `registerTopology`, `registerVision`, `registerProjector`, or `registerFlowAnimator` in `visualization/diagram/atlas/` (instead of hardcoding `if (modelType)` branches in `Scene3DCanvas.tsx`). Ensure `flowSimulation.ts` and `scene3dNarration.ts` emit matching steps and chapters.
 5. **Fixtures & Verification:** Add a stripped JSON fixture under `backend/tests/fixtures/` (and/or `atlas/__fixtures__/`), add Vitest + Pytest parity assertions checking zero unexpected `unknown` tensors, run `npm run check:all`, and **update this file**.

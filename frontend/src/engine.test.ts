@@ -1137,4 +1137,155 @@ describe('TypeScript engine validation', () => {
     expect(distil.intermediate_size).toBe(2304)
     expect(distil.kv_cache_per_token_bytes).toBe(0)
   })
+
+  it('Batch C: renders encoder_decoder (T5, Chronos-Bolt, Florence-2) & Chronos-2 across tree, 2D SVG, 3D Atlas, and Flow', async () => {
+    const { buildSemanticTree } = await import('./engine/semantic/tree')
+    const { computeDiagramLayout } = await import('./engine/semantic/layout')
+    const { renderSemanticDiagram } = await import('./engine/semantic/render')
+    const { buildFlowTimeline } = await import('./engine/semantic/flowSimulation')
+    const { buildModelAtlas } = await import('./visualization/diagram/atlas/buildAtlas')
+
+    const t5 = parseConfig({
+      model_type: 't5',
+      architectures: ['T5ForConditionalGeneration'],
+      is_encoder_decoder: true,
+      d_model: 512,
+      d_ff: 2048,
+      d_kv: 64,
+      num_heads: 8,
+      num_layers: 6,
+      vocab_size: 32128,
+      relative_attention_num_buckets: 32,
+    }, 'google-t5/t5-small')
+
+    expect(t5.modality).toBe('encoder_decoder')
+    expect(t5.encoder_decoder?.encoder_layers).toBe(6)
+    expect(t5.encoder_decoder?.decoder_layers).toBe(6)
+    expect(t5.kv_cache_per_token_bytes).toBe(6 * 2 * 8 * 64 * 2)
+
+    const mapped = annotate([
+      { name: 'encoder.block.0.layer.0.SelfAttention.q.weight', shape: [512, 512], dtype: 'F32', numel: 262144, bytes: 1048576, shard: 'm.safetensors', layer: null, module: 'unknown', category: 'unknown', expert: null, is_verified_shape: true },
+      { name: 'decoder.block.0.layer.1.EncDecAttention.k.weight', shape: [512, 512], dtype: 'F32', numel: 262144, bytes: 1048576, shard: 'm.safetensors', layer: null, module: 'unknown', category: 'unknown', expert: null, is_verified_shape: true },
+      { name: 'decoder.block.0.layer.2.DenseReluDense.wi.weight', shape: [2048, 512], dtype: 'F32', numel: 1048576, bytes: 4194304, shard: 'm.safetensors', layer: null, module: 'unknown', category: 'unknown', expert: null, is_verified_shape: true },
+    ])
+    expect(mapped[0].component).toBe('encoder')
+    expect(mapped[1].component).toBe('decoder')
+    expect(mapped[1].module).toBe('cross_attention')
+    expect(mapped[2].module).toBe('mlp')
+
+    const state = {
+      preset: 2 as const,
+      expandedIds: new Set<string>(),
+      collapsedIds: new Set<string>(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+    const tree = buildSemanticTree(t5, mapped, 0, 0)
+    const layout = computeDiagramLayout(tree, t5, state)
+    const svg = renderSemanticDiagram(layout, t5, state)
+    expect(svg).toContain('Encoder blocks')
+    expect(svg).toContain('Decoder blocks')
+    expect(svg).toContain('Cross-Attention')
+
+    const timeline = buildFlowTimeline(t5, tree, layout, { preset: 2, selectedLayer: 0, selectedVisionLayer: 0, prompt: 'translate English to German:' })
+    expect(timeline.some(s => s.id === 'enc_attention')).toBe(true)
+    expect(timeline.some(s => s.id === 'cross_attention')).toBe(true)
+
+    const { narrateStage } = await import('./visualization/diagram/scene3dNarration')
+    const atlas = buildModelAtlas(t5, {
+      preset: 2,
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      tokens: [{ text: 'hello', tokenId: 1 }],
+      grid: null,
+      depth: 'standard',
+    })
+    expect(atlas.sections.some(s => s.id === 'enc_output')).toBe(true)
+    expect(atlas.sections.some(s => s.id === 'enc_opened')).toBe(true)
+    expect(atlas.blockById.has('enc_memory')).toBe(true)
+    const secIds = atlas.sections.map(s => s.id)
+    expect(new Set(secIds).size).toBe(secIds.length)
+
+    const crossStage = timeline.find(s => s.id === 'cross_attention')!
+    const crossNarr = narrateStage(crossStage, { spec: t5, tokens: ['hello'], grid: null, layer: 0, visionLayer: 0 })
+    expect(crossNarr.chapter).toBe('Cross-Attention')
+    expect(crossNarr.headline).toContain('encoder memory')
+    const encAfterStage = timeline.find(s => s.id === 'enc_layer_stack_after')
+    expect(encAfterStage).toBeTruthy()
+    const encAfterNarr = narrateStage(encAfterStage!, { spec: t5, tokens: ['hello'], grid: null, layer: 0, visionLayer: 0 })
+    expect(encAfterNarr.chapter).toBe('Encoder layers 1-5')
+
+    const florence = parseConfig({
+      _name_or_path: 'florence2',
+      model_type: 'florence2',
+      architectures: ['Florence2ForConditionalGeneration'],
+      is_encoder_decoder: true,
+      projection_dim: 768,
+      vision_config: {
+        model_type: 'davit',
+        dim_embed: [128, 256, 512, 1024],
+        depths: [1, 1, 9, 1],
+        num_heads: [4, 8, 16, 32],
+        num_groups: [4, 8, 16, 32],
+        patch_size: [7, 3, 3, 3],
+        patch_stride: [4, 2, 2, 2],
+        patch_padding: [3, 1, 1, 1],
+        window_size: 12,
+        projection_dim: 768,
+      },
+      text_config: {
+        is_encoder_decoder: true,
+        d_model: 768,
+        encoder_layers: 6,
+        decoder_layers: 6,
+        encoder_attention_heads: 12,
+        decoder_attention_heads: 12,
+        encoder_ffn_dim: 3072,
+        decoder_ffn_dim: 3072,
+        vocab_size: 51289,
+        max_position_embeddings: 1024,
+        normalize_before: false,
+        num_hidden_layers: 6,
+      },
+    }, 'microsoft/Florence-2-base')
+    expect(florence.modality).toBe('encoder_decoder')
+    expect(florence.vision?.num_layers).toBe(12)
+    expect(florence.projector?.in_dim).toBe(1024)
+    expect(florence.projector?.out_dim).toBe(768)
+    const flTree = buildSemanticTree(florence, [], 0, 0)
+    const flLayout = computeDiagramLayout(flTree, florence, state)
+    const flSvg = renderSemanticDiagram(flLayout, florence, state)
+    expect(flSvg).toContain('Vision Blocks')
+    expect(flSvg).toContain('Encoder blocks')
+    expect(flSvg).toContain('Decoder blocks')
+    const flAtlas = buildModelAtlas(florence, {
+      preset: 2,
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      tokens: [{ text: 'hello', tokenId: 1 }],
+      grid: null,
+      depth: 'standard',
+    })
+    const flSecIds = flAtlas.sections.map(s => s.id)
+    expect(new Set(flSecIds).size).toBe(flSecIds.length)
+
+    const chronos2 = parseConfig({
+      model_type: 't5',
+      architectures: ['Chronos2Model'],
+      d_model: 768,
+      d_ff: 3072,
+      d_kv: 64,
+      num_heads: 12,
+      num_layers: 12,
+      vocab_size: 2,
+      rope_theta: 10000.0,
+    }, 'autogluon/chronos-2')
+    const c2Tree = buildSemanticTree(chronos2, [], 0, 0)
+    const c2Layout = computeDiagramLayout(c2Tree, chronos2, state)
+    const c2Svg = renderSemanticDiagram(c2Layout, chronos2, state)
+    expect(c2Svg).not.toContain('0k')
+    expect(c2Svg).toContain('>2<')
+  })
 })

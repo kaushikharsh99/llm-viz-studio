@@ -108,6 +108,7 @@ function formatModalityLabel(modality?: ArchSpec['modality']): string {
   if (modality === 'vision') return 'Vision Encoder'
   if (modality === 'vlm') return 'Vision-Language (VLM)'
   if (modality === 'encoder_only') return 'Encoder-Only'
+  if (modality === 'encoder_decoder') return 'Encoder-Decoder'
   if (modality === 'structural') return 'Structural Auto-Discovery'
   return 'LLM'
 }
@@ -1206,8 +1207,14 @@ export default function DiagramView({ model }: { model: string }) {
       rows.push(['Estimate scope', 'Core model', 'Excludes auxiliary prediction, n-gram tables, indexer and hyper-connection overhead.'])
     }
     const isEncoderOnly = spec.modality === 'encoder_only'
+    const isEncDec = spec.modality === 'encoder_decoder' && spec.encoder_decoder
     rows.push(
-      [isVlm ? 'Text Layers' : isEncoderOnly ? 'Encoder Layers' : 'Layers', fmtNum(spec.num_layers)],
+      ...(isEncDec
+        ? ([
+            ['Encoder Layers', fmtNum(spec.encoder_decoder!.encoder_layers)],
+            ['Decoder Layers', fmtNum(spec.encoder_decoder!.decoder_layers)],
+          ] as [string, string][])
+        : ([[isVlm ? 'Text Layers' : isEncoderOnly ? 'Encoder Layers' : 'Layers', fmtNum(spec.num_layers)]] as [string, string][])),
       ['Hidden Dimension', fmtNum(spec.hidden_size)],
       ['Head Dimension', fmtNum(delta?.valueDim ?? spec.attention?.head_dim)],
       ['Attention Kind', delta ? 'Gated DeltaNet' : spec.delta?.indexBudget ? 'Indexed GQA' : spec.attention?.kind || '—'],

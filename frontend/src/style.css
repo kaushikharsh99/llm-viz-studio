@@ -1307,7 +1307,7 @@ code {
 .inspector-model-overview table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 13px;
+  font-size: 12.5px;
   margin-bottom: 16px;
 }
 
@@ -1813,6 +1813,11 @@ code {
 .modality-pill.is-encoder_only {
   background: light-dark(#e0e7ff, #1e2952);
   color: light-dark(#4338ca, #a5b4fc);
+}
+
+.modality-pill.is-encoder_decoder {
+  background: light-dark(#ccfbf1, #134e4a);
+  color: light-dark(#0f766e, #5eead4);
 }
 
 .modality-pill.is-structural {

@@ -358,6 +358,8 @@ export interface ColumnState {
   WT: number
   tokenLabels: string[]
   stream: 'text' | 'vision'
+  sectionPrefix?: string
+  word?: string
 }
 
 export function sectionHeader(b: AtlasBuilder, id: string, title: string, subtitle: string | null, x: number, y: number, stages: string[]): void {

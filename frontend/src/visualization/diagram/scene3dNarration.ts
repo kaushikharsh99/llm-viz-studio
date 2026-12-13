@@ -460,6 +460,20 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
       }
     case 'mm_fusion':
     case 'cross_attention':
+      if (stage.id === 'cross_attention' && spec.modality === 'encoder_decoder') {
+        const ed = spec.encoder_decoder
+        return {
+          chapter: 'Cross-Attention',
+          headline: 'Decoder attends to encoder memory',
+          body: [
+            `Each of the ${ed?.decoder_layers ?? spec.num_layers} decoder layers runs cross-attention where decoder hidden states form queries Q and the encoder output H_enc supplies keys K and values V.`,
+            spec.vision
+              ? 'Because Florence-2 merges vision embeddings into the encoder input, H_enc carries both visual and text context.'
+              : 'Encoder K/V projections are computed once from the source sequence and reused at every autoregressive decoding step.',
+          ],
+          legend: [{ role: 'adapter', text: 'Pink connector carrying encoder memory H_enc into decoder cross-attention.' }],
+        }
+      }
       return {
         chapter: 'Fusion',
         headline: stage.id === 'cross_attention' ? 'Text attends to the image' : 'Image tokens join the sentence',
@@ -472,15 +486,18 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
       }
     case 'layer_stack_before':
     case 'layer_stack_after':
+    case 'enc_layer_stack_before':
+    case 'enc_layer_stack_after':
     case 'vision_layer_stack_before':
     case 'vision_layer_stack_after': {
       const isVision = stage.id.startsWith('vision')
+      const isEnc = stage.id.startsWith('enc_')
       const [from, to] = stage.layerRange ?? [0, 0]
       const count = to - from + 1
-      const word = isVision ? 'vision layer' : 'layer'
+      const word = isVision ? 'vision layer' : isEnc ? 'encoder layer' : spec.modality === 'encoder_decoder' ? 'decoder layer' : 'layer'
       const opened = isVision ? ctx.visionLayer : ctx.layer
       const facts: string[] = []
-      if (!isVision) {
+      if (!isVision && !isEnc) {
         const types = spec.layer_types ?? []
         if (types.length) {
           let sliding = 0
@@ -505,7 +522,7 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
         }
       }
       return {
-        chapter: isVision ? `Vision layers ${from}-${to}` : `Layers ${from}-${to}`,
+        chapter: isVision ? `Vision layers ${from}-${to}` : isEnc ? `Encoder layers ${from}-${to}` : spec.modality === 'encoder_decoder' ? `Decoder layers ${from}-${to}` : `Layers ${from}-${to}`,
         headline:
           stage.id.endsWith('before')
             ? `First, ${count} ${word}${count === 1 ? '' : 's'} before the one we opened`

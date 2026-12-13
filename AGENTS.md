@@ -11,11 +11,11 @@ The production web app runs **100% client-side in the browser** (`frontend/`) wi
 | Area | Path | Responsibility |
 | --- | --- | --- |
 | Root Scripts & Config | `package.json`, `scripts/pre_pr_check.sh`, `scripts/check_repo_hygiene.py`, `scripts/e2e_webgl_smoke.py` | Workspace commands, hygiene/bundle checks, Chromium WebGL2 smoke suite |
-| Frontend App Shell | `frontend/index.html`, `frontend/src/App.tsx`, `frontend/src/theme.ts`, `frontend/src/style.css` | Landing page, pre-paint theme bootstrap & toggle, HF search & presets (`EXAMPLES`), routing |
-| HF API & Range Fetch | `frontend/src/shared/api/api.ts`, `frontend/src/graph/tensors.ts` | HF search, `config.json` fetch, bounded SafeTensors Range header inspector, error classification |
-| Core Spec & Verification | `frontend/src/engine/spec.ts`, `frontend/src/shared/model-metadata/types.ts` | Normalizes `config.json` -> `ArchSpec`, parameter/KV-cache math, SafeTensors verification |
-| Tensor Mapping & Graph | `frontend/src/graph/mapping.ts`, `frontend/src/graph/topology.ts`, `frontend/src/graph/export.ts` | Maps SafeTensors weight names to modules, emits canonical `ArchGraph`, SVG/PNG exports |
-| 2D Semantic Diagrams | `frontend/src/engine/semantic/types.ts`, `tree.ts`, `layout.ts`, `render.ts`, `frontend/src/engine/render/` | Builds 3-preset expandable trees, coordinates, and publication-grade interactive SVG |
+| Frontend App Shell | `frontend/index.html`, `frontend/src/App.tsx`, `frontend/src/data/curatedModels.ts`, `frontend/src/theme.ts`, `frontend/src/style.css` | Landing page, curated presets (`EXAMPLES`), pre-paint theme bootstrap & toggle, HF search, routing |
+| HF API & Range Fetch | `frontend/src/shared/api/api.ts`, `frontend/src/graph/discovery.ts`, `frontend/src/graph/tensors.ts` | HF search, `config.json` / multi-container SafeTensors & Diffusers discovery, bounded Range header inspector |
+| Modular Architecture Engine | `frontend/src/engine/spec.ts`, `families/*` (`traits.json`, `registry.ts`), `structural/*`, `ir/architectureIR.ts` | Family plugin registry, structural auto-discovery (`localCheckpoint.ts`), unified `ArchitectureIR` across 2D/3D/Tour |
+| Tensor Mapping & Graph | `frontend/src/graph/mapping.ts`, `frontend/src/graph/topology.ts`, `frontend/src/graph/export.ts` | Maps SafeTensors weight names (core + family plugin rules) to modules, emits `ArchGraph`, SVG/PNG exports |
+| 2D Semantic Diagrams | `frontend/src/engine/semantic/types.ts`, `tree.ts`, `layout.ts`, `render.ts`, `walkthroughSteps.ts`, `frontend/src/engine/render/` | Builds 3-preset expandable trees (from `ArchitectureIR`), coordinates, walkthrough steps, interactive SVG |
 | Main Workspace & Compare | `frontend/src/visualization/diagram/DiagramView.tsx` | Unified 2D/3D canvas, detail presets, layer/stage controls, search, Focus Mode, Compare modal, exports |
 | Modular 3D Tensor Atlas | `frontend/src/visualization/diagram/atlas/` (`core.ts`, `plugins.ts`, `builtins.ts`, `animators.ts`, `topologies.ts`, `sections.ts`, `buildAtlas.ts`) | Extensible plugin registries converting `ArchSpec` into 3D blocks, residual streams & animations |
 | 3D WebGL2 Canvas | `frontend/src/visualization/diagram/Scene3DCanvas.tsx`, `scene3dModels.ts`, `scene3dNarration.ts` | Three.js `GLSL3` shader renderer, Orbit/Pan/Zoom controls, tour clock (`stepTourClock`), HUD |
@@ -46,8 +46,9 @@ Read the relevant guide(s) **before** modifying a subsystem:
    - **Zero Unicode emojis** anywhere in `frontend/src/**` or `backend/app/**` (enforced by both hygiene script and `App.test.tsx`). Use crisp SVG icons from `frontend/src/shared/ui/Icons.tsx`.
    - **Zero personal filesystem paths** (e.g. local home directories) in source, tests, configs, or Markdown docs.
    - **Per-chunk bundle budget:** Production JS chunks under `frontend/dist/assets/*.js` must stay `<= 750 kB`.
-4. **Ungated Curated Examples:** Every curated preset in `EXAMPLES` (`frontend/src/App.tsx`) must remain publicly accessible (`gated: false`, HTTP 200 on `config.json` and SafeTensors headers without an HF token).
+4. **Ungated Curated Examples:** Every curated preset in `EXAMPLES` (`frontend/src/data/curatedModels.ts`, re-exported from `App.tsx`) must remain publicly accessible (`gated: false`, HTTP 200 on `config.json` and SafeTensors headers without an HF token).
 5. **Protected `main` Branch:** Repository ruleset **`Protect main`** requires Pull Requests and all 4 GitHub Actions CI checks (`Hygiene, Typecheck & Build`, `Frontend Unit & Integration Tests`, `Backend Compile, Lint & Pytest`, `Playwright WebGL2 E2E Smoke`). Never push directly to `main`.
+6. **Modular Family Registry & Trait Sync:** New model-family defaults/quirks/regexes belong in `frontend/src/engine/families/*` (`registerArchFamily`) rather than hardcoded JSX/TSX or monolithic `spec.ts` branches, and `frontend/src/engine/families/traits.json` must stay 1:1 with `backend/app/engine/spec.py` & `topology.py` (`backend/tests/test_family_traits_sync.py`).
 
 ---
 
@@ -55,9 +56,9 @@ Read the relevant guide(s) **before** modifying a subsystem:
 
 | Task | Primary Files to Inspect & Edit | Docs to Read & Sync |
 | --- | --- | --- |
-| Add/fix LLM, Vision, or VLM config parsing | `frontend/src/engine/spec.ts`, `backend/app/engine/spec.py` | `docs/SUPPORTED_ARCHITECTURES.md`, `docs/ARCHITECTURE.md`, (`docs/VISION_AND_VLM.md` if multimodal) |
-| Add/fix SafeTensors weight-name regexes | `frontend/src/graph/mapping.ts`, `backend/app/graph/mapping.py`, `topology.ts`/`topology.py` | `docs/SUPPORTED_ARCHITECTURES.md`, `docs/ARCHITECTURE.md` |
-| Change homepage presets or search UX | `frontend/src/App.tsx`, `frontend/src/shared/api/api.ts`, `frontend/src/App.test.tsx` | `README.md`, `AGENTS.md` |
+| Add/fix LLM, Vision, Seq2Seq, or VLM family parsing | `frontend/src/engine/families/*`, `spec.ts`, `traits.json`, `backend/app/engine/spec.py` | `docs/SUPPORTED_ARCHITECTURES.md`, `docs/ARCHITECTURE.md`, (`docs/VISION_AND_VLM.md` if multimodal) |
+| Add/fix SafeTensors weight-name regexes | `frontend/src/engine/families/*` (`tensorRules`), `graph/mapping.ts`, `backend/app/graph/mapping.py`, `topology.ts`/`topology.py` | `docs/SUPPORTED_ARCHITECTURES.md`, `docs/ARCHITECTURE.md` |
+| Change homepage presets or search UX | `frontend/src/data/curatedModels.ts`, `App.tsx`, `frontend/src/shared/api/api.ts`, `frontend/src/App.test.tsx` | `README.md`, `AGENTS.md` |
 | Edit 2D diagram layout, colors, or labels | `frontend/src/engine/semantic/tree.ts`, `layout.ts`, `render.ts`, `engine/render/tokens.ts` | `docs/DIAGRAMS_2D.md` |
 | Add/edit 3D block layouts or animators | `frontend/src/visualization/diagram/atlas/` (`builtins.ts`, `animators.ts`, `topologies.ts`, `sections.ts`) | `docs/DIAGRAMS_3D_AND_TOUR.md`, `frontend/src/visualization/diagram/atlas/README.md` |
 | Fix 3D WebGL2 shaders, camera, or Pause clock | `frontend/src/visualization/diagram/Scene3DCanvas.tsx`, `scene3dModels.ts` | `docs/DIAGRAMS_3D_AND_TOUR.md` |

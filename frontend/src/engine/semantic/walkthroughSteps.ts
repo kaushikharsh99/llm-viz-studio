@@ -200,7 +200,7 @@ export function getWalkthroughSteps(
   const headDim = spec.attention?.head_dim ?? Math.floor(H / Math.max(1, Hq))
   const kvBytes = spec.kv_cache_per_token_bytes ?? 0
 
-  if (spec.modality === 'vision' || spec.modality === 'vlm') {
+  if (spec.modality === 'vision' || spec.modality === 'vlm' || (spec.modality === 'encoder_decoder' && spec.vision)) {
     const vis = spec.vision
     const Dv = vis?.hidden_size ?? H
     const P = vis?.patch_size ?? 14
@@ -299,7 +299,7 @@ export function getWalkthroughSteps(
     })
   }
 
-  if (spec.modality === 'vlm' && spec.projector) {
+  if (spec.projector && (spec.modality === 'vlm' || spec.modality === 'encoder_decoder')) {
     const proj = spec.projector
     const m = proj.spatial_merge_size
     steps.push({
@@ -326,8 +326,33 @@ export function getWalkthroughSteps(
     })
   }
 
-  if (spec.modality === 'llm' || spec.modality === 'encoder_only' || spec.modality === 'vlm') {
+  if (spec.modality === 'llm' || spec.modality === 'encoder_only' || spec.modality === 'encoder_decoder' || spec.modality === 'vlm') {
     const isEncoder = spec.modality === 'encoder_only'
+    const isSeq2Seq = spec.modality === 'encoder_decoder'
+    if (isSeq2Seq && spec.encoder_decoder) {
+      const ed = spec.encoder_decoder
+      steps.push({
+        id: 'tour_seq2seq_encoder',
+        phase: `Encoder Stack (${ed.encoder_layers} layers)`,
+        title: `Bidirectional Encoder Memory (d_model=${ed.encoder_hidden_size})`,
+        nodeId: nodes.find(n => n.id === 'enc_layers_container' || n.id === 'enc_final_norm')?.id,
+        component: 'text',
+        summary: `Processes source sequence bidirectionally across ${ed.encoder_layers} encoder blocks (${ed.encoder_heads} heads, FFN=${ed.encoder_intermediate_size}) to produce memory H_enc for decoder cross-attention.`,
+        formula: `H_enc = EncNorm(EncoderBlocks(X_src)) ∈ ℝ^{B × S_enc × ${ed.encoder_hidden_size}}`,
+        inputShape: `[B, S_enc, ${ed.encoder_hidden_size}]`,
+        outputShape: `[B, S_enc, ${ed.encoder_hidden_size}]`,
+        pills: [
+          { label: `${ed.encoder_layers} Enc Layers`, role: 'dim' },
+          { label: 'Bidirectional', role: 'aggregate' },
+          { label: ed.chronos ? 'Time-Series Patch' : 'Cross-Attn Memory', role: 'adapter' },
+        ],
+        tensors: collectEvidence(nodes, ['enc_layers_container', 'enc_final_norm']),
+        flopsPerToken: ed.encoder_layers * (8 * ed.encoder_hidden_size * ed.encoder_hidden_size + 4 * ed.encoder_hidden_size * ed.encoder_intermediate_size),
+        kvCacheBytesPerToken: 0,
+        maskMode: 'bidirectional',
+        previewMatrix: buildPreviewMatrix('mask', 'bidirectional', spec),
+      })
+    }
     const isCurrentMoe = isLayerMoe(spec, selectedLayer)
     const isCrossLayer =
       spec.modality === 'vlm' &&

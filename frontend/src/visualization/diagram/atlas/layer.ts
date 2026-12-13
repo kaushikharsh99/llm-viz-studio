@@ -174,11 +174,13 @@ export function buildLayerStack(
   }
   if (globalStage) b.flow(globalStage, 'focus', [], condensedIds)
   // Layer-by-layer steps for the layers that are not opened (see insertLayerStackStages).
-  const stackKey = (where: 'before' | 'after') => `${st.stream === 'vision' ? 'vision_' : ''}layer_stack_${where}`
+  const secPrefix = st.sectionPrefix ?? st.stream
+  const stagePrefix = st.sectionPrefix ? `${st.sectionPrefix}_` : st.stream === 'vision' ? 'vision_' : ''
+  const stackKey = (where: 'before' | 'after') => `${stagePrefix}layer_stack_${where}`
   const mlpOf = (pp: FlowPair) => pp.b!.replace(/_attn$/, '_mlp')
   if (beforePairs.length) b.flow(stackKey('before'), 'cascade', beforePairs, beforePairs.map(mlpOf))
   if (afterPairs.length) b.flow(stackKey('after'), 'cascade', afterPairs, afterPairs.map(mlpOf))
-  const word = st.stream === 'vision' ? 'Vision layer' : 'Layer'
+  const word = st.word ?? (st.stream === 'vision' ? 'Vision layer' : 'Layer')
   const cfg = cfgForLayer(selected)
   const summary = [
     cfg.delta ? `${cfg.delta.keyHeads} K · ${cfg.delta.valueHeads} V heads` : cfg.indexBudget ? `Index budget ${fmtNum(cfg.indexBudget)}` : cfg.slidingWindow ? `Window ${fmtNum(cfg.slidingWindow)}` : cfg.hasAttention ? `${cfg.nh} heads` : 'Token mixer',
@@ -187,22 +189,22 @@ export function buildLayerStack(
   ].filter(Boolean).join(' · ')
   const before = condensedIds.filter(id => (b.blockById.get(id)?.layer ?? 0) < selected)
   const after = condensedIds.filter(id => (b.blockById.get(id)?.layer ?? 0) > selected)
-  if (before.length) b.section(`${st.stream}_stack_before`, selected === 1 ? `${word} 0` : `${word}s 0-${selected - 1}`, 'Before selected layer', before)
+  if (before.length) b.section(`${secPrefix}_stack_before`, selected === 1 ? `${word} 0` : `${word}s 0-${selected - 1}`, 'Before selected layer', before)
   // Sequential layers have a natural camera boundary at the first residual add.
   const tableEnd = opened.indexOf(`${cfg.prefix}L${selected}_ple_update`) + 1
   if (tableEnd && cfg.table) {
-    b.section('text_ngram', `Layer ${selected} · N-gram table`, `${fmtNum(cfg.table.rows)} × ${cfg.table.width} · ${cfg.table.shards} shards`, opened.slice(0, tableEnd), '#7652ba')
+    b.section(`${secPrefix}_ngram`, `${word} ${selected} · N-gram table`, `${fmtNum(cfg.table.rows)} × ${cfg.table.width} · ${cfg.table.shards} shards`, opened.slice(0, tableEnd), '#7652ba')
   }
   const split = opened.indexOf(`${cfg.prefix}L${selected}_res1`) + 1
   if (split > 0 && split < opened.length) {
     const mixer = cfg.delta ? 'Gated DeltaNet' : cfg.indexBudget ? 'Indexed GQA' : cfg.hasAttention ? 'Attention' : 'Mixer'
-    b.section(`${st.stream}_opened`, `${word} ${selected} · ${mixer}`, summary, opened.slice(tableEnd, split), '#0369a1')
+    b.section(`${secPrefix}_opened`, `${word} ${selected} · ${mixer}`, summary, opened.slice(tableEnd, split), '#0369a1')
     const ffn = cfg.moe ? `Top-${cfg.moe.k} of ${cfg.moe.E} experts` : `${fmtNum(cfg.H)} → ${fmtNum(cfg.I)} → ${fmtNum(cfg.H)}`
-    b.section(`${st.stream}_ffn`, `${word} ${selected} · ${cfg.moe ? 'MoE' : 'MLP'}`, ffn, opened.slice(split), '#17714f')
+    b.section(`${secPrefix}_ffn`, `${word} ${selected} · ${cfg.moe ? 'MoE' : 'MLP'}`, ffn, opened.slice(split), '#17714f')
   } else {
-    b.section(`${st.stream}_opened`, `${word} ${selected}`, summary, opened, '#0369a1')
+    b.section(`${secPrefix}_opened`, `${word} ${selected}`, summary, opened, '#0369a1')
   }
-  if (after.length) b.section(`${st.stream}_stack_after`, `${word}s ${selected + 1}-${numLayers - 1}`, 'After selected layer', after)
+  if (after.length) b.section(`${secPrefix}_stack_after`, `${word}s ${selected + 1}-${numLayers - 1}`, 'After selected layer', after)
   return { bottom: y, residOut: res, openedIds: opened }
 }
 

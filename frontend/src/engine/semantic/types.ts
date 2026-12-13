@@ -239,6 +239,21 @@ export interface DiagramLayout {
     numGlobalLayers?: number
     label?: string
   }
+  encoderOuterContainer?: {
+    x: number
+    y: number
+    w: number
+    h: number
+    label?: string
+  }
+  encoderRepeatedBlockContainer?: {
+    x: number
+    y: number
+    w: number
+    h: number
+    numLayers: number
+    label?: string
+  }
   structuralContainers?: {
     x: number
     y: number

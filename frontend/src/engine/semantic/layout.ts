@@ -1,5 +1,6 @@
 import { deltaAt, usesRope } from '../spec'
 import type { ArchSpec } from '../spec'
+import { buildArchitectureIR } from '../ir/architectureIR'
 import type {
   SemanticNode,
   WorkspaceState,
@@ -65,6 +66,7 @@ export function isNodeExpanded(
 }
 
 function vocabStr(n: number): string {
+  if (n < 1000) return n.toLocaleString()
   return `${Math.round(n / 1000)}k`
 }
 
@@ -653,6 +655,7 @@ function layoutBlockStack(opts: {
   residualRails: DiagramLayout['residualRails']
   spineEdges: DataflowEdge[]
   attnLayouted?: LayoutedNode
+  crossAttnLayouted?: LayoutedNode
   ffnLayouted?: LayoutedNode
 } {
   const { childrenList, cx, blkTop, blkW, normMode, allNodes, state, isVisionBlock } = opts
@@ -664,9 +667,13 @@ function layoutBlockStack(opts: {
   const attn = childrenList.find(
     c => c.kind === 'attention' || c.kind === 'vision_attention' || c.kind === 'cross_attention'
   )
+  const crossAttnCandidate = childrenList.find(c => c.kind === 'cross_attention')
+  const separateCrossAttn = crossAttnCandidate && attn && crossAttnCandidate !== attn ? crossAttnCandidate : undefined
+  const crossNorm = separateCrossAttn ? childrenList.find(c => c.id.endsWith('_cross_norm')) : undefined
+  const resCross = separateCrossAttn ? childrenList.find(c => c.id.endsWith('_res_cross')) : undefined
   const ls1 = childrenList.find(c => c.kind === 'vision_layerscale' && c.id.endsWith('_ls1'))
   const postAttnNorm = byKind('post_attn_norm')
-  const res1 = byKind('residual_add_1')
+  const res1 = childrenList.find(c => c.kind === 'residual_add_1' && !c.id.endsWith('_res_cross'))
   const norm2 = byKind(isVisionBlock ? 'vision_norm_2' : 'norm_2')
   const ffn = childrenList.find(
     c => c.kind === 'ffn' || c.kind === 'moe' || c.kind === 'vision_ffn'
@@ -690,6 +697,11 @@ function layoutBlockStack(opts: {
     if (res2) orderedTopToBottom.push(res2)
     if (norm2) orderedTopToBottom.push(norm2)
     if (ffn) orderedTopToBottom.push(ffn)
+    if (separateCrossAttn) {
+      if (resCross) orderedTopToBottom.push(resCross)
+      if (crossNorm) orderedTopToBottom.push(crossNorm)
+      orderedTopToBottom.push(separateCrossAttn)
+    }
     if (res1) orderedTopToBottom.push(res1)
     if (norm1) orderedTopToBottom.push(norm1)
     if (attn) orderedTopToBottom.push(attn)
@@ -703,6 +715,11 @@ function layoutBlockStack(opts: {
     if (ls2) orderedTopToBottom.push(ls2)
     if (ffn) orderedTopToBottom.push(ffn)
     if (norm2) orderedTopToBottom.push(norm2)
+    if (separateCrossAttn) {
+      if (resCross) orderedTopToBottom.push(resCross)
+      orderedTopToBottom.push(separateCrossAttn)
+      if (crossNorm) orderedTopToBottom.push(crossNorm)
+    }
     if (res1) orderedTopToBottom.push(res1)
     if (ls1) orderedTopToBottom.push(ls1)
     if (attn) orderedTopToBottom.push(attn)
@@ -715,14 +732,17 @@ function layoutBlockStack(opts: {
   let y = blkTop + 44
   const layoutedChildren: LayoutedNode[] = []
   let attnLayouted: LayoutedNode | undefined
+  let crossAttnLayouted: LayoutedNode | undefined
   let ffnLayouted: LayoutedNode | undefined
   let res1Layouted: LayoutedNode | undefined
+  let resCrossLayouted: LayoutedNode | undefined
   let res2Layouted: LayoutedNode | undefined
 
   const maxPillW = Math.min(310, blkW - 80)
 
   for (const node of orderedTopToBottom) {
     const isRes = node.kind === 'residual_add_1' || node.kind === 'residual_add_2'
+    const isSeparateCross = Boolean(separateCrossAttn && node === separateCrossAttn)
     const isAttn = node.kind === 'attention' || node.kind === 'vision_attention' || node.kind === 'cross_attention'
     const isFfn = node.kind === 'ffn' || node.kind === 'moe' || node.kind === 'vision_ffn'
     const isLs = node.kind === 'vision_layerscale'
@@ -737,9 +757,11 @@ function layoutBlockStack(opts: {
     layoutedChildren.push(ln)
     allNodes.set(ln.id, ln)
 
-    if (isAttn) attnLayouted = ln
+    if (isSeparateCross) crossAttnLayouted = ln
+    else if (isAttn) attnLayouted = ln
     if (isFfn) ffnLayouted = ln
-    if (node.kind === 'residual_add_1') res1Layouted = ln
+    if (node.id.endsWith('_res_cross')) resCrossLayouted = ln
+    else if (node.kind === 'residual_add_1') res1Layouted = ln
     if (node.kind === 'residual_add_2') res2Layouted = ln
 
     y += h + (isRes ? 28 : 26)
@@ -774,10 +796,20 @@ function layoutBlockStack(opts: {
       endCx: cx + 17,
     })
   }
-  if (res1Layouted && res2Layouted) {
+  if (res1Layouted && resCrossLayouted) {
     residualRails.push({
       startCx: cx,
       startY: res1Layouted.topY - 12,
+      railX,
+      endY: resCrossLayouted.topY + 15,
+      endCx: cx + 17,
+    })
+  }
+  const midRes = resCrossLayouted ?? res1Layouted
+  if (midRes && res2Layouted) {
+    residualRails.push({
+      startCx: cx,
+      startY: midRes.topY - 12,
       railX,
       endY: res2Layouted.topY + 15,
       endCx: cx + 17,
@@ -792,7 +824,7 @@ function layoutBlockStack(opts: {
     })
   }
 
-  return { blkBot, layoutedChildren, residualRails, spineEdges, attnLayouted, ffnLayouted }
+  return { blkBot, layoutedChildren, residualRails, spineEdges, attnLayouted, crossAttnLayouted, ffnLayouted }
 }
 
 /**
@@ -1635,6 +1667,396 @@ function computeVlmLayout(root: SemanticNode, spec: ArchSpec, state: WorkspaceSt
   }
 }
 
+function computeEncoderDecoderLayout(
+  root: SemanticNode,
+  spec: ArchSpec,
+  state: WorkspaceState
+): DiagramLayout {
+  const ir = buildArchitectureIR(spec, {
+    selectedLayer: state.selectedLayer,
+    selectedVisionLayer: state.selectedVisionLayer,
+  })
+  const allNodes = new Map<string, LayoutedNode>()
+  const rootNodes: LayoutedNode[] = []
+  const spineEdges: DataflowEdge[] = []
+  const residualRails: DiagramLayout['residualRails'] = []
+  const magnifiedInsets: MagnifiedInset[] = []
+  const internalEdges: DataflowEdge[] = []
+  const children = root.children || []
+
+  const hasVision = Boolean(ir.hasVision && spec.vision)
+  const visCx = 205
+  const visBlkW = 280
+  const encCx = hasVision ? 575 : 270
+  const encBlkW = hasVision ? 340 : 360
+  const decCx = hasVision ? 1065 : 755
+  const decBlkW = 460
+  const decBlkX = decCx - decBlkW / 2
+
+  // 1. Decoder Column (rightmost): LM Head -> Final Norm -> Decoder Block -> Decoder Embed -> Decoder Tokens
+  const headNode = children.find(c => c.kind === 'lm_head')
+  const finNormNode = children.find(c => c.id === 'final_norm')
+  const decContainer = children.find(c => c.id === 'layers_container')
+  const decBlock = decContainer?.children?.[0]
+  const decEmbNode = children.find(c => c.id === 'embed_tokens')
+
+  let dy = 210
+  const headLn = headNode ? makeLayouted(headNode, decCx, dy, 300, 50) : undefined
+  if (headLn) {
+    rootNodes.push(headLn)
+    allNodes.set(headLn.id, headLn)
+    dy += 50 + 30
+  }
+  const finLn = finNormNode ? makeLayouted(finNormNode, decCx, dy, 260, 46) : undefined
+  if (finLn) {
+    rootNodes.push(finLn)
+    allNodes.set(finLn.id, finLn)
+    dy += 46 + 34
+  }
+  if (finLn && headLn) {
+    spineEdges.push({ fromId: finLn.id, toId: headLn.id, fromX: decCx, fromY: finLn.topY, toX: decCx, toY: headLn.bottomY + 3 })
+  }
+
+  const decBlkTop = dy
+  const decStack = layoutBlockStack({
+    childrenList: decBlock?.children || [],
+    cx: decCx,
+    blkTop: decBlkTop,
+    blkW: decBlkW,
+    normMode: spec.norm_mode,
+    allNodes,
+    state,
+    isVisionBlock: false,
+  })
+  rootNodes.push(...decStack.layoutedChildren)
+  spineEdges.push(...decStack.spineEdges)
+  residualRails.push(...decStack.residualRails)
+
+  const decTopNode = decStack.layoutedChildren[0]
+  const decAbove = finLn ?? headLn
+  if (decTopNode && decAbove) {
+    spineEdges.push({ fromId: decTopNode.id, toId: decAbove.id, fromX: decCx, fromY: decTopNode.topY - 12, toX: decCx, toY: decAbove.bottomY + 3 })
+  }
+  const decBotNode = decStack.layoutedChildren[decStack.layoutedChildren.length - 1]
+  dy = decStack.blkBot + 40
+  const decEmbLn = decEmbNode ? makeLayouted(decEmbNode, decCx, dy, 300, 48) : undefined
+  if (decEmbLn) {
+    rootNodes.push(decEmbLn)
+    allNodes.set(decEmbLn.id, decEmbLn)
+    if (decBotNode) {
+      spineEdges.push({ fromId: decEmbLn.id, toId: decBotNode.id, fromX: decCx, fromY: decEmbLn.topY, toX: decCx, toY: decBotNode.bottomY + 3 })
+    }
+    dy += 48 + 38
+  }
+  const decTokLn = makeLayouted(
+    { id: 'tokens_io', kind: 'tokenized_text', label: 'Decoder Input Tokens', sublabel: '[B, S_dec] (shifted right)', is_expandable: false, default_detail_level: 1 },
+    decCx,
+    dy,
+    250,
+    44
+  )
+  rootNodes.push(decTokLn)
+  allNodes.set(decTokLn.id, decTokLn)
+  if (decEmbLn) {
+    spineEdges.push({ fromId: decTokLn.id, toId: decEmbLn.id, fromX: decCx, fromY: decTokLn.topY, toX: decCx, toY: decEmbLn.bottomY + 3 })
+  }
+
+  // 2. Encoder Column (left / center): Enc Final Norm -> Encoder Block -> Enc Embed -> Enc Input
+  const encFinNode = children.find(c => c.id === 'enc_final_norm')
+  const encContainer = children.find(c => c.id === 'enc_layers_container')
+  const encBlock = encContainer?.children?.[0]
+  const encEmbNode = children.find(c => c.id === 'enc_embed_tokens')
+
+  let ey = decBlkTop + 10
+  const encFinLn = encFinNode ? makeLayouted(encFinNode, encCx, ey, 250, 44) : undefined
+  if (encFinLn) {
+    rootNodes.push(encFinLn)
+    allNodes.set(encFinLn.id, encFinLn)
+    ey += 44 + 30
+  }
+  const encBlkTop = ey
+  const encStack = layoutBlockStack({
+    childrenList: encBlock?.children || [],
+    cx: encCx,
+    blkTop: encBlkTop,
+    blkW: encBlkW,
+    normMode: spec.norm_mode,
+    allNodes,
+    state,
+    isVisionBlock: false,
+  })
+  rootNodes.push(...encStack.layoutedChildren)
+  spineEdges.push(...encStack.spineEdges)
+  residualRails.push(...encStack.residualRails)
+
+  const encTopNode = encStack.layoutedChildren[0]
+  if (encTopNode && encFinLn) {
+    spineEdges.push({ fromId: encTopNode.id, toId: encFinLn.id, fromX: encCx, fromY: encTopNode.topY - 12, toX: encCx, toY: encFinLn.bottomY + 3 })
+  }
+  const encBotNode = encStack.layoutedChildren[encStack.layoutedChildren.length - 1]
+  ey = encStack.blkBot + 36
+  const encEmbLn = encEmbNode ? makeLayouted(encEmbNode, encCx, ey, 280, 48) : undefined
+  if (encEmbLn) {
+    rootNodes.push(encEmbLn)
+    allNodes.set(encEmbLn.id, encEmbLn)
+    if (encBotNode) {
+      spineEdges.push({ fromId: encEmbLn.id, toId: encBotNode.id, fromX: encCx, fromY: encEmbLn.topY, toX: encCx, toY: encBotNode.bottomY + 3 })
+    }
+    ey += 48 + 34
+  }
+  const isChronos = Boolean(spec.encoder_decoder?.chronos)
+  const encInLn = makeLayouted(
+    {
+      id: 'enc_tokens_io',
+      kind: 'sample_input',
+      label: hasVision ? 'Prompt + Image Tokens' : isChronos ? 'Context Time Series' : 'Source Text Tokens',
+      sublabel: hasVision ? '[B, S_enc + N_vis]' : isChronos ? `[B, L=${spec.encoder_decoder?.chronos?.context_length ?? 2048}]` : '[B, S_enc]',
+      is_expandable: false,
+      default_detail_level: 1,
+    },
+    encCx,
+    ey,
+    240,
+    44
+  )
+  rootNodes.push(encInLn)
+  allNodes.set(encInLn.id, encInLn)
+  if (encEmbLn) {
+    spineEdges.push({ fromId: encInLn.id, toId: encEmbLn.id, fromX: encCx, fromY: encInLn.topY, toX: encCx, toY: encEmbLn.bottomY + 3 })
+  }
+
+  // Horizontal Cross-Attention Bridge: Encoder Memory H_enc -> Decoder Cross-Attention
+  const encOutAnchor = encFinLn ?? encTopNode
+  const decCrossTarget = decStack.crossAttnLayouted ?? decStack.attnLayouted
+  if (encOutAnchor && decCrossTarget) {
+    spineEdges.push({
+      fromId: encOutAnchor.id,
+      toId: decCrossTarget.id,
+      fromX: encOutAnchor.rightX,
+      fromY: encOutAnchor.y + encOutAnchor.height / 2,
+      toX: decCrossTarget.leftX - 4,
+      toY: decCrossTarget.y + decCrossTarget.height / 2,
+      label: 'H_enc → K,V_enc',
+      style: 'dashed',
+    })
+  }
+
+  // 3. Optional Far-Left Vision Column (Florence-2 DaViT + Image Projection)
+  let visOuterBox: DiagramLayout['visionOuterContainer']
+  let visBlockBox: DiagramLayout['visionRepeatedBlockContainer']
+  if (hasVision && spec.vision) {
+    const projNode = children.find(c => c.kind === 'projector')
+    const visPostNormNode = children.find(c => c.kind === 'vision_post_norm')
+    const visContainer = children.find(c => c.kind === 'vision_layers_container')
+    const visBlock = visContainer?.children?.[0]
+    const visPosNode = children.find(c => c.kind === 'vision_pos_embed')
+    const patchNode = children.find(c => c.kind === 'patch_embed')
+    const imgInputNode = children.find(c => c.kind === 'image_input')
+
+    let vy = encBlkTop
+    let projLn: LayoutedNode | undefined
+    if (projNode) {
+      projLn = makeLayouted(projNode, visCx, vy, 260, 48)
+      rootNodes.push(projLn)
+      allNodes.set(projLn.id, projLn)
+      vy += 48 + 26
+    }
+    let vPostLn: LayoutedNode | undefined
+    if (visPostNormNode) {
+      vPostLn = makeLayouted(visPostNormNode, visCx, vy, 230, 42)
+      rootNodes.push(vPostLn)
+      allNodes.set(vPostLn.id, vPostLn)
+      vy += 42 + 24
+      if (projLn) spineEdges.push({ fromId: vPostLn.id, toId: projLn.id, fromX: visCx, fromY: vPostLn.topY, toX: visCx, toY: projLn.bottomY + 3 })
+    }
+    const vBlkTop = vy
+    const vStack = layoutBlockStack({
+      childrenList: visBlock?.children || [],
+      cx: visCx,
+      blkTop: vBlkTop,
+      blkW: visBlkW,
+      normMode: 'pre',
+      allNodes,
+      state,
+      isVisionBlock: true,
+    })
+    rootNodes.push(...vStack.layoutedChildren)
+    spineEdges.push(...vStack.spineEdges)
+    residualRails.push(...vStack.residualRails)
+
+    const vTopNode = vStack.layoutedChildren[0]
+    const vAbove = vPostLn ?? projLn
+    if (vTopNode && vAbove) {
+      spineEdges.push({ fromId: vTopNode.id, toId: vAbove.id, fromX: visCx, fromY: vTopNode.topY - 10, toX: visCx, toY: vAbove.bottomY + 3 })
+    }
+    let prevVisNode: LayoutedNode | undefined = vStack.layoutedChildren[vStack.layoutedChildren.length - 1]
+    for (const vn of [visPosNode, patchNode, imgInputNode]) {
+      if (!vn) continue
+      const ln = makeLayouted(vn, visCx, vStack.blkBot + 24 + (vn === imgInputNode ? 136 : vn === patchNode ? 68 : 0), 250, 44)
+      rootNodes.push(ln)
+      allNodes.set(ln.id, ln)
+      if (prevVisNode) {
+        spineEdges.push({ fromId: ln.id, toId: prevVisNode.id, fromX: visCx, fromY: ln.topY, toX: visCx, toY: prevVisNode.bottomY + 3 })
+      }
+      prevVisNode = ln
+    }
+    if (projLn && encEmbLn) {
+      spineEdges.push({
+        fromId: projLn.id,
+        toId: encEmbLn.id,
+        fromX: projLn.rightX,
+        fromY: projLn.y + projLn.height / 2,
+        toX: encEmbLn.leftX - 4,
+        toY: encEmbLn.y + encEmbLn.height / 2,
+        label: 'Z_vis → Encoder',
+        style: 'dashed',
+      })
+    }
+    visBlockBox = {
+      x: visCx - visBlkW / 2,
+      y: vBlkTop,
+      w: visBlkW,
+      h: vStack.blkBot - vBlkTop,
+      numLayers: spec.vision.num_layers,
+      label: `${spec.vision.num_layers} × Vision Blocks (${spec.vision.model_type.toUpperCase()})`,
+    }
+    visOuterBox = {
+      x: visCx - (visBlkW + 52) / 2,
+      y: (projLn?.topY ?? vBlkTop) - 20,
+      w: visBlkW + 52,
+      h: vStack.blkBot - ((projLn?.topY ?? vBlkTop) - 20) + 18,
+    }
+  }
+
+  // Magnified Insets for expanded Decoder Self-Attn / Cross-Attn / FFN
+  const insetX = decCx + decBlkW / 2 + 70
+  const insetW = 540
+  const decCrossSemantic = decBlock?.children?.find(c => c.kind === 'cross_attention')
+  const decAttnSemantic = decBlock?.children?.find(c => c.kind === 'attention')
+  const decFfnSemantic = decBlock?.children?.find(c => c.kind === 'ffn' || c.kind === 'moe')
+
+  if (decStack.crossAttnLayouted?.isExpanded && decCrossSemantic) {
+    pushMagnifiedInset({
+      insets: magnifiedInsets,
+      internalEdges,
+      allNodes,
+      spec,
+      preset: state.preset,
+      expandedIds: state.expandedIds,
+      insetX,
+      insetW,
+      initialTopY: Math.max(280, decStack.crossAttnLayouted.y - 24),
+      sourceNode: decStack.crossAttnLayouted,
+      sourceSemantic: decCrossSemantic,
+      sourceRightX: decBlkX + decBlkW,
+      kind: 'cross_attention',
+      id: 'cross_attn_magnified_inset',
+      title: `▲ Cross-Attention (${state.preset === 3 ? 'Deep Operations' : 'Expanded'})`,
+    })
+  }
+  if (decStack.attnLayouted?.isExpanded && decAttnSemantic) {
+    pushMagnifiedInset({
+      insets: magnifiedInsets,
+      internalEdges,
+      allNodes,
+      spec,
+      preset: state.preset,
+      expandedIds: state.expandedIds,
+      insetX,
+      insetW,
+      initialTopY: Math.max(460, decStack.attnLayouted.y - 24),
+      sourceNode: decStack.attnLayouted,
+      sourceSemantic: decAttnSemantic,
+      sourceRightX: decBlkX + decBlkW,
+      kind: 'attention',
+      id: 'attn_magnified_inset',
+      title: `▲ Decoder Self-Attention (${state.preset === 3 ? 'Deep Operations' : 'Expanded'})`,
+    })
+  }
+  if (decStack.ffnLayouted?.isExpanded && decFfnSemantic) {
+    pushMagnifiedInset({
+      insets: magnifiedInsets,
+      internalEdges,
+      allNodes,
+      spec,
+      preset: state.preset,
+      expandedIds: state.expandedIds,
+      insetX,
+      insetW,
+      initialTopY: Math.max(380, decStack.ffnLayouted.y - 24),
+      sourceNode: decStack.ffnLayouted,
+      sourceSemantic: decFfnSemantic,
+      sourceRightX: decBlkX + decBlkW,
+      kind: 'ffn',
+      id: 'ffn_magnified_inset',
+      title: `▲ Decoder FFN (${state.preset === 3 ? 'Deep Operations' : 'Expanded'})`,
+    })
+  }
+
+  const maxRootBottom = rootNodes.reduce((m, n) => Math.max(m, n.bottomY), 0)
+  const maxInsetBottom = magnifiedInsets.reduce((m, mi) => Math.max(m, mi.y + mi.height), 0)
+  const hasMagnified = magnifiedInsets.length > 0
+  const totalWidth = hasMagnified ? decCx + decBlkW / 2 + 650 : decCx + decBlkW / 2 + 250
+  const totalHeight = Math.max(maxRootBottom + 150, maxInsetBottom + 90)
+  const encLayers = ir.encoderTower?.layers ?? spec.num_layers
+  const decLayers = ir.decoderTower?.layers ?? spec.num_layers
+
+  const callouts: DiagramLayout['callouts'] = []
+  if (!hasMagnified && spec.vocab_size && headLn) {
+    callouts.push({
+      x: decCx + 190,
+      y: 132,
+      lines: [[['Vocabulary of ', ''], [vocabStr(spec.vocab_size), 'accent']]],
+      targetX: decCx + 140,
+      targetY: headLn.y + 25,
+    })
+  }
+
+  return {
+    width: totalWidth,
+    height: totalHeight,
+    viewBox: `0 0 ${totalWidth} ${totalHeight}`,
+    modality: 'encoder_decoder',
+    rootNodes,
+    allNodes,
+    residualRails,
+    spineEdges,
+    internalEdges,
+    magnifiedInsets,
+    callouts,
+    outerContainer: {
+      x: decCx - (decBlkW + 80) / 2,
+      y: (finLn?.topY ?? decBlkTop) - 24,
+      w: decBlkW + 80,
+      h: decStack.blkBot - ((finLn?.topY ?? decBlkTop) - 24) + 20,
+    },
+    repeatedBlockContainer: {
+      x: decBlkX,
+      y: decBlkTop,
+      w: decBlkW,
+      h: decStack.blkBot - decBlkTop,
+      numLayers: decLayers,
+      label: `${decLayers} × Decoder blocks · Cross-Attn`,
+    },
+    encoderOuterContainer: {
+      x: encCx - (encBlkW + 64) / 2,
+      y: (encFinLn?.topY ?? encBlkTop) - 22,
+      w: encBlkW + 64,
+      h: encStack.blkBot - ((encFinLn?.topY ?? encBlkTop) - 22) + 18,
+    },
+    encoderRepeatedBlockContainer: {
+      x: encCx - encBlkW / 2,
+      y: encBlkTop,
+      w: encBlkW,
+      h: encStack.blkBot - encBlkTop,
+      numLayers: encLayers,
+      label: `${encLayers} × Encoder blocks (Bidirectional)`,
+    },
+    visionOuterContainer: visOuterBox,
+    visionRepeatedBlockContainer: visBlockBox,
+  }
+}
+
 /**
  * Compute the dynamic layout of the architectural diagram across LLM, Vision, and VLM.
  */
@@ -1666,6 +2088,11 @@ export function computeDiagramLayout(
   // 3. Multimodal VLM
   if (spec.modality === 'vlm' && spec.vision && spec.fusion) {
     return computeVlmLayout(root, spec, state)
+  }
+
+  // 3b. Encoder-Decoder (and Vision-Encoder-Decoder like Florence-2)
+  if (spec.modality === 'encoder_decoder' && spec.encoder_decoder) {
+    return computeEncoderDecoderLayout(root, spec, state)
   }
 
   // 4. Standard LLM Decoder (preserving exact Raschka coordinates)

@@ -53,9 +53,29 @@ const LOCAL_DTYPE_BYTES: Record<string, number> = {
 }
 
 export type AttentionKind = 'MHA' | 'GQA' | 'MQA' | 'MLA'
-export type ModelModality = 'llm' | 'encoder_only' | 'vision' | 'vlm' | 'structural'
+export type ModelModality = 'llm' | 'encoder_only' | 'encoder_decoder' | 'vision' | 'vlm' | 'structural'
 export type EncoderHeadType = 'pooler' | 'masked_lm' | 'classifier' | 'none'
 export type ParamSource = 'safetensors' | 'config_estimate' | 'partial' | 'unknown'
+
+export interface EncoderDecoderSpec {
+  encoder_layers: number
+  decoder_layers: number
+  encoder_hidden_size: number
+  decoder_hidden_size: number
+  encoder_heads: number
+  decoder_heads: number
+  encoder_kv_heads: number
+  decoder_kv_heads: number
+  encoder_intermediate_size: number
+  decoder_intermediate_size: number
+  relative_attention_num_buckets?: number | null
+  chronos?: {
+    context_length?: number
+    input_patch_size?: number
+    prediction_length?: number
+    num_quantiles?: number
+  } | null
+}
 
 export class UnsupportedConfigError extends Error {
   constructor(message: string) {
@@ -204,6 +224,7 @@ export interface VisionSpec {
   head_type: 'none' | 'classifier' | 'projection' | 'map_head' | 'pooler'
   num_labels: number | null
   projection_dim: number | null
+  stages?: Array<{ hidden: number; layers: number; heads: number }>
   estimated_params: number
 }
 
@@ -262,7 +283,7 @@ export interface ArchSpec {
   moe: MoE | null
   norm_type: string
   norm_mode: 'pre' | 'post' | 'sandwich' | 'parallel'
-  positional: 'rope' | 'learned' | 'alibi' | 'nope'
+  positional: 'rope' | 'learned' | 'alibi' | 'relative_bias' | 'nope'
   rope_theta: number | null
   hybrid_note: string | null
   parallel_block: boolean
@@ -286,6 +307,7 @@ export interface ArchSpec {
   vision: VisionSpec | null
   projector: ProjectorSpec | null
   fusion: FusionSpec | null
+  encoder_decoder?: EncoderDecoderSpec | null
   structural?: StructuralSpec | null
   metadata_note?: string | null
   verification?: SpecVerificationResult | null
@@ -442,6 +464,9 @@ export function computeKvCachePerTokenBytes(s: ArchSpec, dtypeBytes = 2): number
   const perLayer = a.mla
     ? a.mla.kv_lora_rank + a.mla.qk_rope_head_dim
     : 2 * a.num_kv_heads * a.head_dim
+  if (s.modality === 'encoder_decoder' && s.encoder_decoder) {
+    return s.encoder_decoder.decoder_layers * 2 * s.encoder_decoder.decoder_kv_heads * a.head_dim * dtypeBytes
+  }
   const recurrent = s.delta ? s.layer_types?.filter(t => t === 'linear_attention').length ?? 0 : 0
   return (s.num_layers - recurrent) * perLayer * dtypeBytes
 }
@@ -456,6 +481,9 @@ function buildKvCacheNote(
   const parts: string[] = [
     assumed ? 'FP16/BF16 (2B/elem) assumed' : `${dtypeName ?? 'Checkpoint'} (${dtypeBytes}B/elem)`,
   ]
+  if (s.modality === 'encoder_decoder') {
+    parts.push('Decoder self-attention KV (excludes static encoder cross-attention memory)')
+  }
   if (s.attention.mla) {
     parts.push(`MLA latent (${s.attention.mla.kv_lora_rank} + ${s.attention.mla.qk_rope_head_dim} dims/layer)`)
   }
@@ -483,7 +511,13 @@ function estimateCrossAttnParams(s: ArchSpec, fusion: FusionSpec | null): number
   return fusion.cross_attention_layers.length * perCrossLayer
 }
 
-function estimateTextParams(s: ArchSpec, dtypeBytes: number, dtypeName: string | null, dtypeAssumed: boolean): void {
+function estimateTextParams(
+  s: ArchSpec,
+  dtypeBytes: number,
+  dtypeName: string | null,
+  dtypeAssumed: boolean,
+  extraAttnSublayers = 0
+): void {
   const h = s.hidden_size
   const vocab = s.vocab_size || 0
   const embed = vocab * h + (s.positional === 'learned' ? s.context_length * h : 0)
@@ -505,14 +539,50 @@ function estimateTextParams(s: ArchSpec, dtypeBytes: number, dtypeName: string |
   const normsPerLayer = normsPerBlock * singleNormParams
   const finalNorm = singleNormParams
 
-  const full = attnParams(s) + (s.delta ? h * s.attention.num_heads * s.attention.head_dim : 0)
+  if (s.modality === 'encoder_decoder' && s.encoder_decoder) {
+    const ed = s.encoder_decoder
+    const encH = ed.encoder_hidden_size
+    const decH = ed.decoder_hidden_size
+    const encAttn =
+      encH * (ed.encoder_heads * s.attention.head_dim) +
+      2 * encH * (ed.encoder_kv_heads * s.attention.head_dim) +
+      (ed.encoder_heads * s.attention.head_dim) * encH
+    const decAttn =
+      decH * (ed.decoder_heads * s.attention.head_dim) +
+      2 * decH * (ed.decoder_kv_heads * s.attention.head_dim) +
+      (ed.decoder_heads * s.attention.head_dim) * decH
+    const encBlock = encAttn + normsPerBlock * normWeightMultiplier * encH + ffnParams(s, ed.encoder_intermediate_size)
+    // Decoder has self-attn + cross-attn + 3 norms + FFN
+    const decBlock = 2 * decAttn + 3 * normWeightMultiplier * decH + ffnParams(s, ed.decoder_intermediate_size)
+    const encFinalNorm = normWeightMultiplier * encH
+    const decFinalNorm = normWeightMultiplier * decH
+    const total =
+      embed +
+      head +
+      ed.encoder_layers * encBlock +
+      ed.decoder_layers * decBlock +
+      encFinalNorm +
+      decFinalNorm
+    s.embed_params = embed
+    s.total_params = total
+    s.active_params = total
+    s.estimated_params = total
+    s.kv_cache_dtype = dtypeName
+    s.kv_cache_dtype_assumed = dtypeAssumed
+    s.kv_cache_per_token_bytes = computeKvCachePerTokenBytes(s, dtypeBytes)
+    s.kv_cache_note = buildKvCacheNote(s, dtypeBytes, dtypeName, dtypeAssumed)
+    return
+  }
+
+  const full = attnParams(s) * (1 + extraAttnSublayers) + (s.delta ? h * s.attention.num_heads * s.attention.head_dim : 0)
   let total = 0
   let active = 0
   for (let layer = 0; layer < s.num_layers; layer++) {
     const delta = deltaAt(s, layer)
     const attn = delta ? deltaParams(delta, h) : full
-    total += attn + normsPerLayer
-    active += attn + normsPerLayer
+    const extraNorms = extraAttnSublayers > 0 ? extraAttnSublayers * singleNormParams : 0
+    total += attn + normsPerLayer + extraNorms
+    active += attn + normsPerLayer + extraNorms
     if (isLayerMoe(s, layer)) {
       const m = s.moe!
       const router = h * m.num_experts
@@ -577,7 +647,15 @@ function estimateVisionParams(v: VisionSpec): number {
   const ls = v.layerscale ? 2 * D : 0
   const normsPerLayer = 2 * normMult * D
 
-  const blocksParams = L * (normsPerLayer + attnW + attnB + qkNorm + mlpW + mlpB + ls)
+  const blocksParams = v.stages?.length
+    ? v.stages.reduce((acc, st) => {
+        const sD = st.hidden
+        const sI = sD * 4
+        const sAttn = 4 * sD * sD + (v.attention.bias ? 4 * sD : 0)
+        const sMlp = 2 * sD * sI + (v.attention.bias ? sI + sD : 0)
+        return acc + st.layers * (2 * normMult * sD + sAttn + sMlp)
+      }, 0)
+    : L * (normsPerLayer + attnW + attnB + qkNorm + mlpW + mlpB + ls)
 
   let headParams = 0
   if (v.head_type === 'classifier' && v.num_labels) {
@@ -765,6 +843,7 @@ function parseVisionConfig(
     head_type: headType,
     num_labels: numLabels,
     projection_dim: projDim,
+    ...(famOv.stages ? { stages: famOv.stages } : {}),
     estimated_params: 0,
   }
 
@@ -856,7 +935,7 @@ function parseTextSpec(
 
   let kvHeads = getVal<number>(cfg, 'num_key_value_heads', 'num_kv_heads', 'n_kv_heads') ?? heads
   if (cfg.multi_query) kvHeads = 1
-  const headDim = getVal<number>(cfg, 'head_dim') ?? Math.floor(hidden / heads)
+  const headDim = getVal<number>(cfg, 'head_dim', ...(fam.headDimKeys ?? [])) ?? Math.floor(hidden / heads)
   const vocab = getVal<number>(cfg, 'vocab_size', 'padded_vocab_size')
   const ctx =
     getVal<number>(
@@ -990,7 +1069,7 @@ function parseTextSpec(
     ...(fam.ropeThetaKeys ?? [])
   )
   const theta = rawTheta ?? cfg.rope_parameters?.rope_theta ?? fam.defaultRopeTheta ?? null
-  let positional: 'rope' | 'learned' | 'alibi' | 'nope' = fam.positional ?? 'nope'
+  let positional: ArchSpec['positional'] = fam.positional ?? 'nope'
   if (!fam.positional) {
     if (cfg.alibi) {
       positional = 'alibi'
@@ -1025,14 +1104,15 @@ function parseTextSpec(
   const defaultMlpBias = !gatedMlp && Boolean(fam.mlpBiasDefault || (fam.attentionBiasDefault && modality === 'encoder_only'))
   const mlpBias = Boolean(cfg.mlp_bias ?? defaultMlpBias)
   const encoderHeadType: EncoderHeadType | undefined =
-    modality === 'encoder_only'
+    fam.encoderHeadType ??
+    (modality === 'encoder_only'
       ? /MaskedLM|LMHead|ForPreTraining/i.test(outerArch)
         ? 'masked_lm'
         : /For(?:Sequence|Token|MultipleChoice|Question)Classification|ForQuestionAnswering/i.test(outerArch) ||
             (Boolean(cfg.id2label) && outerArch !== '?' && !outerArch.endsWith('Model'))
           ? 'classifier'
           : 'pooler'
-      : undefined
+      : undefined)
   const numLabels =
     encoderHeadType === 'classifier'
       ? getVal<number>(cfg, 'num_labels') ?? (cfg.id2label && typeof cfg.id2label === 'object' ? Object.keys(cfg.id2label).length : 2)
@@ -1098,12 +1178,13 @@ function parseTextSpec(
     vision: null,
     projector: null,
     fusion: null,
+    ...(fam.encoderDecoder ? { encoder_decoder: fam.encoderDecoder } : {}),
     metadata_note: fam.diffNote ?? null,
     verification: null,
   }
 
   try {
-    estimateTextParams(spec, dtypeBytes, dtypeName, dtypeAssumed)
+    estimateTextParams(spec, dtypeBytes, dtypeName, dtypeAssumed, fam.extraAttnSublayers ?? 0)
   } catch {
     spec.total_params = 0
     spec.active_params = 0
@@ -1229,7 +1310,13 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
     return spec
   }
 
-  // 3. VLM (Composite Vision + Text)
+  // 3. VLM or Vision Encoder-Decoder (e.g. Florence-2)
+  const isEncoderDecoder = Boolean(
+    rawCfg.is_encoder_decoder === true ||
+    rawCfg.text_config?.is_encoder_decoder === true ||
+    outerMt === 'florence2'
+  )
+
   if (hasVisionCfg && (hasTextSubCfg || hasTopLevelText)) {
     const vcfg = rawCfg.vision_config
     const { vision, diffNote: visionDiffNote } = parseVisionConfig(vcfg, rawCfg, false)
@@ -1242,13 +1329,14 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
       vocab_size: textRaw.vocab_size ?? rawCfg.vocab_size,
       torch_dtype: textRaw.torch_dtype ?? rawCfg.torch_dtype,
     }
-    const textSpec = parseTextSpec(mergedTextCfg, name, outerMt, 'vlm')
+    const textModality: ModelModality = isEncoderDecoder ? 'encoder_decoder' : 'vlm'
+    const textSpec = parseTextSpec(mergedTextCfg, name, outerMt, textModality)
     const projector = parseProjectorConfig(rawCfg, vcfg, vision, textSpec)
     const fusion = parseFusionConfig(rawCfg, textRaw)
-    const crossParams = estimateCrossAttnParams(textSpec, fusion)
+    const crossParams = isEncoderDecoder ? 0 : estimateCrossAttnParams(textSpec, fusion)
 
     const notes = [textSpec.metadata_note, visionDiffNote].filter(Boolean)
-    textSpec.modality = 'vlm'
+    textSpec.modality = textModality
     textSpec.vision = vision
     textSpec.projector = projector
     textSpec.fusion = fusion
@@ -1259,7 +1347,7 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
     return textSpec
   }
 
-  // 4. Encoder-only or Causal LLM (with optional text_config / llm_config unwrapping)
+  // 4. Encoder-Decoder, Encoder-only, or Causal LLM (with optional text_config / llm_config unwrapping)
   const textRaw = rawCfg.text_config ?? rawCfg.llm_config
   const cfg = textRaw
     ? {
@@ -1273,11 +1361,15 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model'): ArchSp
     : rawCfg
   const resolvedMt = String(cfg.model_type || outerMt).toLowerCase()
   const resolvedArch = String((cfg.architectures && cfg.architectures[0]) || outerArch)
+  if (isEncoderDecoder) {
+    return parseTextSpec(cfg, name, outerMt, 'encoder_decoder')
+  }
   const isEncoderOnly =
     cfg.is_decoder !== true &&
-    cfg.is_encoder_decoder !== true &&
-    rawCfg.is_encoder_decoder !== true &&
-    (ENCODER_ONLY_MODEL_TYPES.has(resolvedMt) || ENCODER_ONLY_ARCH_RE.test(resolvedArch))
+    (ENCODER_ONLY_MODEL_TYPES.has(resolvedMt) ||
+      ENCODER_ONLY_ARCH_RE.test(resolvedArch) ||
+      resolvedArch === 'Chronos2Model' ||
+      resolvedArch === 'T5EncoderModel')
   return parseTextSpec(cfg, name, outerMt, isEncoderOnly ? 'encoder_only' : 'llm')
 }
 
