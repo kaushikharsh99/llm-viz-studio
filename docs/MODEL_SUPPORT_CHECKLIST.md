@@ -1,17 +1,134 @@
-# Model & Architecture Support Checklist (Top 100 Hugging Face Roadmap)
+# Model & Architecture Support Checklist (Global Subfamilies & Top 100 Roadmap)
 
-This document tracks **what LLMViz Studio currently supports** alongside an empirically audited checklist of the **Top 100 most downloaded & top Hugging Face models** (audited against the Hugging Face Hub API and tested directly against `frontend/src/engine/spec.ts` and `backend/app/engine/spec.py` on December 13, 2026).
+This document tracks:
+1. **Complete AI Architecture Subfamilies Matrix** across every major modality (`text`, `vision`, `multimodal`, `audio`, `diffusion`, `science_and_tabular` / `control`, and `structural`), showing which subfamilies our pipeline currently automates and which are queued.
+2. **Empirically audited Top 100 most downloaded & top Hugging Face models** tested directly against `frontend/src/engine/spec.ts` and `backend/app/engine/spec.py` (snapshot **2026-12-13**).
 
 > **Legend:**
-> - `[x]` **Supported**: Explicitly modeled in `spec.ts` + `spec.py`, 2D semantic diagrams, 3D Atlas, and SafeTensors verification.
-> - `[~]` **Partial / Heuristic / Misclassified**: Parses without throwing, **but** currently has a known semantic gap (for example: T5/Whisper flattened without encoder-decoder cross-attention, audio encoders parsed generically, or frontier 2026 `model_type`s falling back to generic field extraction).
-> - `[ ]` **Unsupported / Blocked**: Explicitly fails to parse, uses Diffusers/non-Transformers containers (`model_index.json`, CoreML, `timm`, `ultralytics`, `pyannote`), or is gated on Hugging Face.
+> - `[x]` **Supported**: Explicitly modeled across `spec.ts` + `spec.py`, 2D semantic diagrams, 3D Atlas, Live Explanation tour, and header-only SafeTensors verification.
+> - `[~]` **Partial / Structural / Heuristic Fallback**: Inspectable cleanly (either via heuristic Transformer config extraction or bounded header-only `structural` SafeTensors tree discovery without loading weights), **but** missing dedicated subfamily topology, diagrams, or specialized Live Explanation visuals.
+> - `[ ]` **Not Yet Supported / Blocked**: No dedicated subfamily parser/renderer yet, explicit rejection for non-Transformer codecs, proprietary binary formats (`CoreML`, `CTranslate2`, `ultralytics`), or gated Hugging Face repos.
 
 See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level parity matrix, tensor-mapping details, and the implementation checklist for adding each architecture.
 
 ---
 
-## 1. Currently Supported Architectures Checklist
+## 1. World AI Architecture Subfamilies Matrix (65 Subfamilies Across 8 Families)
+
+This taxonomy defines the target **3-level modular pipeline (`Family -> Subfamily -> Architecture Plugin`)**:
+- **Level 1 (`Family`)**: Top-level domain (`text`, `vision`, `multimodal`, `audio`, `diffusion`, `science`, `control`, `structural`).
+- **Level 2 (`Subfamily`)**: Shared computational topology driving **automatic config/header recognition + shared `ArchitectureIR`, 2D diagram, 3D Atlas, and Watch Live Explanation**.
+- **Level 3 (`Architecture Plugin`)**: Lightweight per-family config-alias and SafeTensors regex overrides under `frontend/src/engine/families/`.
+
+### Pipeline Coverage Summary
+- **Total Catalogued Subfamilies:** `65`
+- **`[x]` Fully Automated Subfamilies:** `13` (`text`: 7, `vision`: 2, `multimodal`: 3, `structural`: 1)
+- **`[~]` Partial / Header-Only Structural Fallback:** `19` (`text`: 4, `vision`: 5, `multimodal`: 4, `diffusion`: 5, `science`: 1)
+- **`[ ]` Not Yet Supported (Planned):** `33` (`text`: 7, `vision`: 5, `multimodal`: 2, `audio`: 10, `diffusion`: 3, `science` & `control`: 6)
+
+### 1.1 `text` — Text, Sequence & Time-Series Transformers
+
+| Status | Subfamily ID | Computational Topology & Key Primitives | Auto-Recognition Signals (`config.json` / Headers) | Canonical Example Models | Pipeline Gap (if `[~]` / `[ ]`) |
+| :---: | --- | --- | --- | --- | --- |
+| `[x]` | `text.causal_dense_llm` | Decoder-only causal self-attention (MHA/GQA/MQA, sliding window, RoPE/NoPE/ALiBi/learned), Pre/Post/Sandwich norm, dense/gated MLP | `ForCausalLM`, dense hidden+layers without vision/audio/MoE/SSM | Llama 2–3.3, Qwen 2/2.5/3, Gemma 2/3 Text, OLMo 2/3, SmolLM2/3, Mistral, Phi-3/4, BLOOM, GPT-2, OPT | Full parity |
+| `[x]` | `text.causal_parallel_block` | Parallel residual block (`Attn(Norm(x)) + MLP(Norm(x))`), shared or dual parallel LayerNorm | `parallel_attn`, `use_parallel_residual`, `gpt_neox`/`falcon`/`gptj`/`codegen`/`phi`/`cohere` | Falcon-7B, Pythia / GPT-NeoX, GPT-J, CodeGen, Phi-1/2, Cohere | Full parity |
+| `[x]` | `text.causal_moe` | Sparse top-k routed Mixture-of-Experts (`experts.*` stacked 3D or indexed) + optional shared expert & dense prefix | `num_experts` / `n_routed_experts` / `num_local_experts` (`> 1`) | Qwen 3 MoE, Mixtral 8x7B, GLM-4 MoE, GPT-OSS-20B, MiniCPM5 MoE, DBRX, Arctic | Full parity (`router_aux_bias` unmapped on MiniCPM5) |
+| `[x]` | `text.causal_mla` | Multi-Head Latent Attention (`kv_lora_rank`, `q_lora_rank`, decoupled `qk_rope_head_dim`) + routed/shared MoE | `kv_lora_rank`, `qk_nope_head_dim`, `deepseek_v2`/`deepseek_v3` | DeepSeek-V2 / V2-Lite / V3 / R1 | Full parity (incl. FP8 `weight_scale_inv`) |
+| `[~]` | `text.sparse_indexer_llm` | Sparse top-k token indexer attention + multi-stream Hyper-Connections (`hc_mult`) | `index_head_dim`, `index_topk`, `deepseek_v32`/`deepseek_v4` | DeepSeek-V3.2, DeepSeek-V4 | Qwen 4 `indexBudget` scaffold exists; `deepseek_v32` / `hc_mult` dedicated tensor mapping pending |
+| `[~]` | `text.hybrid_linear_attention` | Interleaved Gated DeltaNet / Gated Linear Attention / RetNet layers + periodic full causal GQA | `linear_conv_kernel_dim`, `linear_num_value_heads`, `layer_types` (`linear_attention`), `qwen3_next`, `kimi_linear` | Qwen 3.5 / Qwen 4, Qwen 3 Next, Kimi-Linear, GLA, RetNet | Qwen 3.5 & Qwen 4 Gated DeltaNet `[x]`; generic RetNet/GLA/`qwen3_next`/`kimi_linear` wiring partial |
+| `[ ]` | `text.pure_ssm_mamba` | Attention-free Selective State Space blocks (`conv1d` + `dt_proj`/`A_log`/`D` SSM scan, linear-time `O(N)`) | `mamba` / `mamba2`, `d_state`/`state_size`, `expand` without attention heads | Mamba 130M–2.8B, Mamba-2, StripedHyena | Needs SSM recurrent-state IR primitive & 2D/3D diagram (`structural` only via SafeTensors) |
+| `[ ]` | `text.hybrid_ssm_transformer` | Interleaved Transformer self-attention + Mamba/SSM layers + MoE | `jamba`, `zamba`, `bamba`, `layers_block_type` mixing `attention` + `mamba` | Jamba 1.5, Zamba2, Bamba, Samba | Needs mixed Attention+SSM hybrid stack template |
+| `[ ]` | `text.linear_rnn_xlstm` | Constant-memory `O(1)` vector/matrix recurrent mixers (RWKV WKV delta rule, xLSTM `mLSTM`/`sLSTM`, RG-LRU) | `rwkv`/`rwkv7`, `xlstm`, `recurrentgemma` (`griffin`) | RWKV-6 / RWKV-7 Goose, xLSTM-7B, RecurrentGemma | Needs recurrent matrix-state block template |
+| `[ ]` | `text.ttt_test_time_training` | Hidden-state weights adapted during forward pass via inner gradient updates | `ttt_linear`, `ttt_mlp`, `mini_batch_size` | TTT-Linear, TTT-MLP | Experimental; not yet modeled |
+| `[x]` | `text.encoder_only_postln` | Bidirectional non-causal MHA, Post-LN, learned/relative position + `[CLS]` pooler / MLM / classifier head | `bert`, `roberta`, `xlm-roberta`, `deberta`, `mpnet`, `distilbert`, `albert`, `electra`, `ernie` | all-MiniLM-L6-v2, BGE, BGE-M3, RoBERTa, XLM-R, DeBERTa-v3, DistilBERT, MPNet | Full parity (Batch B) |
+| `[x]` | `text.encoder_only_rope` | Bidirectional Pre-LN / Post-LN encoders with RoPE, local+global alternating attention, gated MLP (`Wqkv`) | `modernbert`, `nomic_bert`, `gte` | ModernBERT, Granite-Embedding-R2, Nomic-Embed-v1.5, GTE-Multilingual | Full parity (Batch B) |
+| `[x]` | `text.encoder_decoder` | Dual-tower Bidirectional Encoder Stack -> Cross-Attention Bridge -> Causal Decoder Stack | `is_encoder_decoder: true` without vision/audio frontend (`t5`, `mt5`, `umt5`, `bart`, `mbart`) | T5, mT5, Flan-T5, BART, mBART | Full parity (Batch C) |
+| `[ ]` | `text.prefix_lm` | Non-causal bidirectional prompt prefix + causal continuation in a single decoder stack | `glm` (ChatGLM) / `ul2` prefix attention flags | UL2, ChatGLM-6B | Needs text-prefix mask rendering (`gemma3` has image-prefix mask only) |
+| `[ ]` | `text.discrete_diffusion_lm` | Masked/discrete text diffusion with iterative parallel unmasking instead of causal next-token AR | `llada`, `dream`, `mdlm`, diffusion mask token metadata | LLaDA-8B / LLaDA2-MoE, Dream-7B, MDLM, SEDD | Needs iterative denoising unmask loop + non-causal walkthrough |
+| `[ ]` | `text.byte_latent_tokenizer_free` | Tokenizer-free raw byte streams grouped dynamically into entropy-based latent patches | `blt`, dynamic byte-patcher / local encoder + latent transformer | Byte Latent Transformer (BLT), ByT5, MEGABYTE | Dynamic entropy patching not yet modeled |
+| `[~]` | `text.timeseries_encoder` | Continuous time-series patching/binning + bidirectional/grouped-variate encoder | `Chronos2Model`, `MoiraiForecast`, `time_encoding_scale` | Chronos-2 (`[x]`), Salesforce Moirai | `Chronos2Model` `[x]`; `Moirai` multi-patch variate mixer `[ ]` |
+| `[~]` | `text.timeseries_seq2seq_decoder` | Time-series patch encoder-decoder or patched decoder-only probabilistic quantile/point forecaster | `ChronosBoltModelForForecasting`, `timesfm`, `lag_llama`, `ttm` | Chronos-Bolt (`[x]`), Google TimesFM, Lag-Llama, Granite TTM | `ChronosBolt` `[x]`; `TimesFM`/`Lag-Llama`/`TTM` `[ ]` |
+
+### 1.2 `vision` — Vision Encoders, Detectors, Segmenters & 3D Geometry
+
+| Status | Subfamily ID | Computational Topology & Key Primitives | Auto-Recognition Signals | Canonical Example Models | Pipeline Gap (if `[~]` / `[ ]`) |
+| :---: | --- | --- | --- | --- | --- |
+| `[x]` | `vision.isotropic_vit` | Equal-width patch embed + `[CLS]`/registers + learned/2D-RoPE pos + bidirectional MHA + LayerScale + pooler/classifier | `vit`, `clip_vision_model`, `dinov2`, `pixtral`, `intern_vit_6b` | ViT-Base, CLIP-ViT, DINOv2 (+Registers), InternViT, Pixtral Vision | Full parity |
+| `[x]` | `vision.siglip_naflex_pooler` | `[CLS]`-free Conv2d or linear NaFlex patch embed + Multihead Attention Pooling (`MAP`) readout | `siglip`, `siglip2`, `siglip_vision_model`, `siglip2_vision_model` | SigLIP-SO400M, SigLIP2-Base-NaFlex | Full parity |
+| `[~]` | `vision.hierarchical_transformer` | 4-stage spatial downsampling pyramid with increasing channels & local shifted-window / grouped attention | Array-valued `dim_embed` / `depths` / `num_heads` / `embed_dim` (`swin`, `swinv2`, `davit`, `pvt`, `segformer`) | Swin, SwinV2, DaViT (`Florence-2`), SegFormer, PVT | `DaViT` (Florence-2) & `swinv2` parse; dedicated 4-stage spatial pyramid UI pending |
+| `[~]` | `vision.windowed_plus_global_vit` | Dense Vision Transformer interleaving local window attention blocks with global attention blocks | `num_global_layers` (`mllama`), `fullatt_block_indexes` (`qwen_vl`), `window_size` + `global_attn_indexes` | Llama-3.2-Vision (`mllama_vision_model`), Qwen2.5-VL Vision, ViTDet, SAM ViT | Supported for Mllama & Qwen-VL; standalone SAM ViT / ViTDet `[ ]` |
+| `[~]` | `vision.modern_cnn` | Patch-stem depthwise-separable large-kernel (7x7) ConvNet stages + Inverted Bottleneck + LayerNorm/GRN | `convnext`, `convnextv2`, `internimage` | ConvNeXt, ConvNeXt-V2, InternImage | Header-only `structural` fallback (`[ ]` semantic ConvNet diagram) |
+| `[~]` | `vision.classical_cnn_timm` | Multi-stage Conv2d+BatchNorm residual/MBConv/CSP backbones (`timm`, TorchVision, Ultralytics) | `resnet`, `efficientnet`, `mobilenet_v3`, `densenet`, `timm_wrapper`, `yolo*` | ResNet-50, EfficientNetV2, MobileNetV4, YOLOv8/11 | `structural` fallback when ungated SafeTensors exist; `timm`/YOLO gaps |
+| `[~]` | `vision.masked_image_pretraining` | Masked Image Modeling & Latent Joint-Embedding Predictive ViTs (Context Encoder + Predictor + Target) | `vit_mae`, `beit`, `ijepa`, `dinov3_vit`, decoder/predictor subconfig | DINOv3, MAE, BEiT, I-JEPA | Base ViT blocks render; MAE decoder / JEPA predictor asymmetry & `dinov3_vit` `[ ]` |
+| `[ ]` | `vision.object_detection_set` | Multi-scale backbone -> Transformer Encoder-Decoder with object queries -> BBox + Class heads (DETR-style) | `num_queries`, `detr`, `deformable_detr`, `rt_detr`, `yolos`, `grounding_dino` | DETR, RT-DETR, Deformable-DETR, Grounding-DINO, Table-Transformer, YOLOS | Needs backbone -> query cross-attention detector template |
+| `[ ]` | `vision.dense_segmentation` | Hierarchical backbone -> FPN / Multi-Scale Pixel Decoder -> Masked-Attention / MLP mask classification | `mask2former`, `maskformer`, `oneformer`, `segformer` (`decode_head`), `clipseg` | Mask2Former, OneFormer, SegFormer, CLIPSeg | Needs multi-scale pixel decoder + mask head diagram |
+| `[ ]` | `vision.promptable_segmentation` | High-res Image Encoder + Prompt Encoder (points/boxes/masks) + Lightweight Two-Way Mask Decoder | `sam`, `sam_hq`, `sam2`, `sam3_video`, `prompt_encoder`, `mask_decoder` | SAM, SAM 2, SAM 3 | Needs Prompt+Mask Two-Way Decoder template |
+| `[ ]` | `vision.depth_3d_geometry` | ViT/DINOv2 backbone -> DPT multi-scale reassemble head or alternating multi-view frame+global attention for 3D pointmaps | `dpt`, `depth_anything`, `depth_pro`, `dust3r`, `vggt` | Depth Anything 2/3, DepthPro, DUSt3R, VGGT-1B | Needs DPT head & Multi-view Alternating-Attention 3D pointmap template |
+| `[ ]` | `vision.optical_flow_tracking` | Feature CNN/Transformer -> 4D All-Pairs Correlation Volume -> Recurrent GRU / Transformer Track Refiner | `raft`, `cotracker`, `tapir`, `unimatch` | RAFT, CoTracker, TAPIR | Iterative correlation lookup not modeled |
+
+### 1.3 `multimodal` — CLIP Contrastive, VLMs, Video-LM, Any-to-Any & VLA
+
+| Status | Subfamily ID | Computational Topology & Key Primitives | Auto-Recognition Signals | Canonical Example Models | Pipeline Gap (if `[~]` / `[ ]`) |
+| :---: | --- | --- | --- | --- | --- |
+| `[~]` | `multimodal.dual_contrastive` | Symmetric dual towers (`Image/Audio Encoder -> Linear Proj` & `Text Encoder -> Linear Proj`) aligned by InfoNCE / sigmoid contrastive loss | `CLIPModel`, `SiglipModel`, `Siglip2Model`, `ClapModel`, `AlignModel`, `vision_config` + text encoder without decoder LM | CLIP, SigLIP (dual), OpenCLIP, MetaCLIP, CLAP | Currently CLIP/SigLIP show Vision tower cleanly but omit Text tower; side-by-side dual-tower diagram pending |
+| `[x]` | `multimodal.token_fusion_mlp` | Vision Encoder -> Linear / 2x-MLP / AvgPool Projector -> `<image>` Token Concat -> Causal LLM | `llava`, `llava_next`, `paligemma`, `gemma3`, `smolvlm` (`vision_config` + `text_config` + token concat) | LLaVA-1.5 / NeXT, PaliGemma, Gemma 3 VLM, SmolVLM2 | Full parity (incl. prefix-bidirectional mask) |
+| `[x]` | `multimodal.spatial_merger_vlm` | Dynamic-resolution Conv3d/Conv2d Vision Tower -> `2x2` Spatial Merger / Pixel-Unshuffle -> M-RoPE / Dense / MoE / DeltaNet LLM | `qwen2_vl`, `qwen2_5_vl`, `qwen3_vl*`, `qwen3_5*`, `qwen4_moe`, `mistral3`, `internvl*` | Qwen2.5/3/3.5/3.6/4-VL, Mistral-Small-3.1, InternVL2.5 | Full parity (`glm5_next` & `qwen4_exp` partial heuristic) |
+| `[x]` | `multimodal.cross_attention_vlm` | Local+Global Vision Side Tower -> Feature Projection -> Selected Decoder Gated Cross-Attention Layers | `mllama`, `flamingo`, `idefics`, `cross_attention_layers` | Llama-3.2-11B/90B-Vision, Flamingo, IDEFICS-1 | Full parity |
+| `[~]` | `multimodal.vision_encoder_decoder` | Vision Backbone -> Optional Projection -> Bidirectional Encoder or Cross-Attention Text Decoder (OCR / Document / Captioning) | `florence2`, `VisionEncoderDecoderModel`, `donut`, `trocr`, `nougat`, `pix2struct` | Florence-2 (`[x]`), Donut, TrOCR, Nougat, Pix2Struct, GOT-OCR2 | `Florence-2` `[x]` (DaViT + BART); `Donut` / `TrOCR` / `Pix2Struct` `[ ]` |
+| `[ ]` | `multimodal.multi_vision_backbone` | Dual or ensemble vision encoders (e.g., CLIP-L + SAM-ViT-B or ConvNeXt + ViT) concatenated through multi-projector fusion into LLM | `deepseek_vl_v2`, `unlimited_ocr`, `eagle`, dual vision subconfigs (`vision_config` array/high+low) | DeepSeek-VL2, Unlimited-OCR, Cambrian-1 | Blocked on dual vision encoder IR support |
+| `[~]` | `multimodal.video_streaming_vlm` | Spatio-temporal frame sampling / Conv3d tubes / memory token compression feeding long-context video LLM | `qwen2_5_vl`/`qwen3_vl` (video) or `video_llava`, `llava_onevision`, `internvideo2` | Qwen2.5-VL Video, LLaVA-Video, VideoLLaMA-3 | Qwen Conv3d `[x]`; frame memory-bank compression VLMs `[ ]` |
+| `[~]` | `multimodal.unified_any_to_any` | Native discrete/continuous multimodal tokenizers (Text + Vision + Audio inputs & outputs) inside one MoE/MoT or transformer backbone | `gemma4`, `qwen2_5_omni`, `qwen_omni`, `chameleon`, `janus`, `emu3` (`audio_config` + `vision_config` + `text_config`) | Gemma 4 (E4B / 26B / 31B), Qwen2.5-Omni, Chameleon, Janus-Pro, Emu3 | `gemma4` heuristic VLM only; Audio tower & native image/audio generation heads `[ ]` |
+| `[ ]` | `multimodal.vla_robotics` | VLM Perception Backbone + Discretized Action Tokenizer OR Diffusion/Flow Action Expert Head predicting continuous robot trajectories | `openvla`, `pi0`, `octo`, `prismatic`, `action_head` / `action_expert` | OpenVLA, Pi0 (`pi-zero`), Octo, SmolVLA | Needs action-chunk / flow-head VLM extension |
+
+### 1.4 `audio` — Speech-to-Text (ASR), Audio Encoders, TTS, Codecs & Music
+
+| Status | Subfamily ID | Computational Topology & Key Primitives | Auto-Recognition Signals | Canonical Example Models | Pipeline Gap (if `[~]` / `[ ]`) |
+| :---: | --- | --- | --- | --- | --- |
+| `[ ]` | `audio.waveform_ssl_encoder` | Multi-layer Conv1d raw-waveform feature extractor -> Feature Projection -> Convolutional Relative Pos + Bidirectional Encoder (+ optional CTC head) | `wav2vec2`, `wav2vec2_conformer`, `hubert`, `wavlm`, `data2vec_audio` (`conv_dim`, `feat_extract_norm`) | Wav2Vec2-XLSR, WavLM-Large, HuBERT | Currently heuristic-misclassified as text LLM; queued Batch E |
+| `[ ]` | `audio.mel_patch_encoder` | Log-Mel spectrogram -> 2D Patch Embed (ViT/Swin/HTSAT Conv/Window stages) -> Bidirectional Audio Classifier/Embedder | `ast`, `audio_spectrogram_transformer`, `beats`, `htsat` (`clap` audio branch) | AST, BEATs, CLAP-HTSAT Audio Tower | Queued Batch E |
+| `[ ]` | `audio.asr_seq2seq` | Log-Mel Spectrogram -> 2× Conv1d Subsampling (`k=3`) -> Audio Encoder -> Cross-Attention Text Decoder | `whisper`, `speech_to_text`, `seamless_m4t`, `moonshine` (`num_mel_bins`) | Whisper (tiny–large-v3-turbo), Moonshine, SeamlessM4T | Currently heuristic-misclassified as text LLM; queued Batch E |
+| `[ ]` | `audio.conformer_transducer` | Log-Mel -> FastConformer (Conv Subsampling + Macaron FFN + MHSA + Depthwise Conv) -> CTC / RNN-T / TDT Prediction Network + Joint | `parakeet`, `conformer`, `fastconformer`, `tdt`, `nemo` CTC/Transducer | NVIDIA Parakeet-TDT, Zipformer | Needs Conformer block + RNN-T Joint template |
+| `[ ]` | `audio.speaker_diarization_vad` | SincNet / Conv1d acoustic frontend -> LSTM / ECAPA-TDNN / ResNet pooling -> Frame segmentation or speaker embeddings | `pyannote`, `ecapa_tdnn`, `wespeaker`, `xvector` | Pyannote Segmentation-3.0 / Diarization, WeSpeaker | No HF Transformer `config.json` / gated |
+| `[ ]` | `audio.neural_codec_rvq` | Streaming Conv1d/SEANet Encoder -> Residual Vector Quantizer (RVQ / FSQ codebooks) -> ConvTranspose Decoder | `encodec`, `dac`, `mimi`, `snac`, `moshi` codec (`num_quantizers`, `codebook_size`) | Kyutai Mimi, Meta EnCodec, Descript DAC, SNAC | Needs 1D Conv-RVQ codec template |
+| `[ ]` | `audio.ar_codec_tts_music` | Text/Audio Prompt -> Autoregressive Transformer / Dual-AR / Talker+Predictor over multi-codebook RVQ tokens -> Codec Decode | `qwen3_tts`, `musicgen`, `bark`, `parler_tts`, `moshi`, `fish_speech`, `chatterbox` | Qwen3-TTS, MusicGen, Parler-TTS, Fish-Speech, Bark, Moshi, Chatterbox | Explicitly rejected (`qwen3_tts`, `omnivoice`) until Batch E |
+| `[ ]` | `audio.flow_diffusion_tts` | Non-AR Flow Matching DiT / ConvNeXt text-audio alignment OR Diffusion-in-Mel predicting acoustic features -> Vocoder | `f5_tts`, `e2_tts`, `matcha_tts`, `cosyvoice`, `xtts` | F5-TTS, E2-TTS, CosyVoice 2, Matcha-TTS, Coqui XTTS-v2 | Queued Batch E |
+| `[ ]` | `audio.neural_vocoder` | Multi-period / multi-scale upsampling ConvTranspose + dilated ResBlocks or iSTFT/Fourier synthesis converting Mel/latents to waveform | `istftnet`, `hifigan`, `bigvgan`, `vocos`, `styletts2` (`plbert` + `istftnet`) | Kokoro-82M (StyleTTS2), Vocos-Mel-24kHz, BigVGAN | `Kokoro-82M` explicitly rejected rather than misparsed; queued Batch E |
+| `[ ]` | `audio.enhancement_separation` | Short-Time Fourier (STFT) Complex Encoder -> Band-Split / Dual-Path RNN-Transformer -> Complex Mask Decoder + iSTFT | `demucs`, `bs_roformer`, audio-to-audio enhancement | Demucs, BS-RoFormer, Quail Voice Focus | Needs time-frequency separation diagram |
+
+### 1.5 `diffusion` — Image, Video & 3D Generative Pipelines (via `model_index.json` / Sub-Containers)
+
+| Status | Subfamily ID | Computational Topology & Key Primitives | Auto-Recognition Signals | Canonical Example Models | Pipeline Gap (if `[~]` / `[ ]`) |
+| :---: | --- | --- | --- | --- | --- |
+| `[~]` | `diffusion.latent_unet` | Frozen Text Encoder(s) -> Timestep + Cross-Attn Spatial U-Net (Down/Mid/Up ResNet+Attn stages) -> KL-VAE Decoder | `model_index.json` (`unet` + `vae` + `text_encoder*`) | SD 1.4/1.5, SD 2.1, SDXL, Kandinsky | Inspectable via header-only `structural` tree; dedicated U-Net + VAE denoising explainer pending (Batch G) |
+| `[~]` | `diffusion.class_dit` | Patchified Latent Grid + AdaLN-Zero Diffusion Transformer (DiT / PixArt cross-attn) -> VAE | `model_index.json` or config with `DiTTransformer2DModel`, `PixArtTransformer2DModel` | DiT-XL/2, SiT, PixArt-Alpha / Sigma | Header-only `structural` tree; DiT flow template pending (Batch G) |
+| `[~]` | `diffusion.mmdit_flow_matching` | Dual/Triple Text Encoders (CLIP+T5) -> Joint Multi-Modal DiT (`MMDiT` dual-stream + single-stream blocks, Rectified Flow) -> VAE | `model_index.json` (`FluxPipeline`, `StableDiffusion3Pipeline`, `AuraFlowPipeline`) | SD 3 / 3.5, FLUX.1 (dev/schnell), FLUX.2, AuraFlow | Header-only `structural` tree; MMDiT flow diagram pending (Batch G) |
+| `[ ]` | `diffusion.consistency_distilled` | Few-step distilled noise-to-data schedulers / adversarial trajectory teachers (`LCM`, `Turbo`, `Lightning`, `MeanFlow`) | Distillation LoRA / scheduler metadata over UNet or DiT | LCM, SDXL-Turbo/Lightning, DMD2 | Needs distillation scheduler flow semantics |
+| `[~]` | `diffusion.video_dit_flow` | Text Encoder (+ Image/Audio Cond) -> Causal 3D Video VAE -> Spatio-Temporal 3D-RoPE DiT (+ Audio Sync Vocoder) -> Video Decode | `model_index.json` (`WanPipeline`, `LTXPipeline`, `CogVideoXPipeline`, `MochiPipeline`, `HunyuanVideoPipeline`) | Wan 2.1/2.2, LTX-Video / LTX-2.5, CogVideoX, HunyuanVideo, Mochi | Header-only `structural` fallback when ungated (`LTX-2.5` gated) |
+| `[ ]` | `diffusion.spatial_control_adapters` | Parallel Zero-Conv Encoder Copies / Cross-Attn Image Prompts / In-Context LoRAs injected into base UNet/DiT | `controlnet`, `ip_adapter`, `t2i_adapter`, `ic_lora` configs | ControlNet, IP-Adapter, T2I-Adapter, LTX IC-LoRAs | Conditioning injection overlay not yet modeled |
+| `[~]` | `diffusion.audio_latent_diffusion` | Text Conditioning -> Spectrogram/Audio Latent UNet or DiT -> Audio VAE + Vocoder | `AudioLDMPipeline`, `StableAudioPipeline` | AudioLDM 2, Stable Audio Open | Header-only `structural` fallback only |
+| `[ ]` | `diffusion.3d_nerf_gaussian_mesh` | Image/Text -> Sparse-View / 3D Structured Latent DiT (SLAT) -> Gaussian Splat / Triplane NeRF / Mesh Decoder | `trellis`, `triposr`, `lrm`, `instantmesh`, `point_e`, `shap_e` | TRELLIS, TripoSR, InstantMesh, LGM | 3D representation decoders (Gaussian/NeRF/Mesh) not modeled |
+
+### 1.6 `science` & `control` — Biology, Physics, Graph, Tabular, RL & World Models
+
+| Status | Subfamily ID | Computational Topology & Key Primitives | Auto-Recognition Signals | Canonical Example Models | Pipeline Gap (if `[~]` / `[ ]`) |
+| :---: | --- | --- | --- | --- | --- |
+| `[~]` | `science.protein_language_model` | Discrete amino-acid + multimodal structure/function tracks over bidirectional masked Transformer | `esm`, `esm2`, `esm3`, `progen` | ESM-2 (`[x]` RoBERTa-like), ESMC, ESM-3, ProGen2 | ESM-2 parses like `encoder_only`; ESM-3 multi-track structure/function tokens `[ ]` |
+| `[ ]` | `science.biomolecular_folding` | Single+Pair Representation Evoformer / Pairformer (Triangle Attn + Outer Product Mean) -> Diffusion / IPA 3D Structure Head | `alphafold`, `esmfold`, `boltz`, pairformer weights | AlphaFold2, AlphaFold3, ESMFold, Boltz-1 | Needs Pairformer 2D edge-tensor + structure head template |
+| `[ ]` | `science.molecular_equivariant_gnn` | Tensor-product spherical harmonics / SE(3)-equivariant GNN message passing over 3D atomic coordinates | `mace`, `equiformer`, `schnet`, `mattergen`, irreps/radius graph metadata | MACE, EquiformerV2, SchNet, MatterGen | Non-grid 3D spherical-harmonic graph ops not modeled |
+| `[ ]` | `science.graph_transformer` | Node/Edge Transformer Attention with Centrality, Shortest-Path Distance & Laplacian Eigen-Encodings | `graphormer`, `gps`, `spatial_pos_encoder` | Microsoft Graphormer, GraphGPS | Needs graph attention bias diagram |
+| `[ ]` | `science.tabular_icl_pfn` | Alternating feature-wise & row-wise Transformer Attention performing zero-shot in-context learning on synthetic priors | `tabpfn`, `ft_transformer`, `tabnet` | TabPFN / TabPFN-v2, TabPFN-TS, FT-Transformer | Needs two-axis (row × column) attention diagram |
+| `[ ]` | `control.rl_decision_policy` | Return/Goal-conditioned trajectory sequence modeling OR CVAE Action Chunking / Diffusion Action Policy heads | `decision_transformer`, `act`, `diffusion_policy`, `lerobot` policy metadata | Decision Transformer, ACT, Diffusion Policy | Needs state-action-reward trajectory template |
+| `[ ]` | `control.world_model_jepa` | Latent-space dynamics predictor (V-JEPA) or interactive tokenized real-time frame/action world simulator (Genie / DIAMOND) | `vjepa`, `vjepa2`, `genie`, world-model tokenizer + dynamics transformer | Meta V-JEPA 2, DeepMind Genie 3/4, DIAMOND, IRIS | Needs world-dynamics predictor + action loop template |
+
+### 1.7 `structural` — Universal Header-Only Fallback
+
+| Status | Subfamily ID | Computational Topology & Key Primitives | Auto-Recognition Signals | Canonical Example Models | Pipeline Gap |
+| :---: | --- | --- | --- | --- | --- |
+| `[x]` | `structural.safetensors_hierarchy` | Bounded HTTP `Range` / local `File.slice` JSON header inspection (zero weights loaded), prefix module grouping & repeated-layer hash collapsing across 2D, 3D Atlas, and Tour | Any multi-container Diffusers / `timm` / custom Hugging Face repo or local `.safetensors` lacking recognized Transformer `config.json` | SDXL, Flux (ungated), `timm` ResNet/ConvNeXt, arbitrary checkpoints | Complete structural hierarchy (`structuralAtlas`, `structuralSemantic`, `walkthroughSteps`); lacks domain math formulas when config unrecognized |
+
+---
+
+## 2. Currently Supported Semantic Architectures (`spec.ts` & `spec.py`)
 
 ### Text Decoders (`modality: 'llm'`)
 - [x] **Llama 2 / 3 / 3.1 / 3.2 / SmolLM2** (`llama` — Pre-RMSNorm, GQA/MHA, RoPE, SwiGLU)
@@ -63,7 +180,7 @@ See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level p
 
 ---
 
-## 2. Roadmap Queue: Adding Support One by One
+## 3. Roadmap Queue: Adding Support One by One
 
 Out of the **100 most downloaded & top Hugging Face models** audited below:
 - **`[x]` Fully Supported:** 56 semantic models (plus Diffusers/`timm`/non-Transformers `.safetensors` pipelines inspectable via `structural` auto-discovery)
@@ -100,7 +217,7 @@ Recommended execution order to unlock the highest real-world Hugging Face covera
 
 ---
 
-## 3. Top 100 Most Downloaded & Top Hugging Face Models Checklist
+## 4. Top 100 Most Downloaded & Top Hugging Face Models Checklist
 
 Ranked by live Hugging Face Hub downloads (Top 90 distinct canonical repositories) plus Top 10 highest-liked flagship models not already in the download top 90. Quantized/GGUF/ONNX/ComfyUI single-file mirrors are excluded here when the canonical model is tracked. Snapshot captured **2026-12-13**.
 
