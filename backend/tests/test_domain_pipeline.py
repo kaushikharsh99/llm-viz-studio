@@ -158,3 +158,20 @@ def test_python_batch6_science_robotics_world_p6text_parity() -> None:
         spec = parse_config(cfg, f"test/{expected_id}")
         assert spec.domain_classification is not None
         assert spec.domain_classification.subfamilyId == expected_id
+
+
+def test_python_batch7_p6_text_vision_multimodal_audio_parity() -> None:
+    cases = [
+        ("text.table_encoder", {"model_type": "tapas", "hidden_size": 768}),
+        ("text.ttt_test_time_training", {"model_type": "ttt_mlp", "hidden_size": 1024}),
+        ("vision.perceiver_latent", {"model_type": "perceiver", "num_latents": 512}),
+        ("vision.optical_flow_tracking", {"model_type": "cotracker", "hidden_size": 384}),
+        ("multimodal.encoder_free_vlm", {"model_type": "fuyu", "hidden_size": 4096}),
+        ("multimodal.late_interaction_retrieval", {"model_type": "colpali", "hidden_size": 2048}),
+        ("multimodal.sensor_fusion", {"model_type": "bevfusion", "hidden_size": 512}),
+        ("audio.speech_unified_prepost", {"model_type": "speecht5", "d_model": 768}),
+    ]
+    for expected_id, cfg in cases:
+        spec = parse_config(cfg, f"test/{expected_id}")
+        assert spec.domain_classification is not None
+        assert spec.domain_classification.subfamilyId == expected_id

@@ -734,4 +734,87 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
       expect(tour[0].formula.length).toBeGreaterThan(0)
     }
   })
+
+  it('Batch 7: renders all 31 P6 Text, Vision, Multimodal & Audio subfamilies across 2D, 3D Atlas, and Watch Live Explanation', () => {
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    const batch7Cases: Array<[string, Record<string, any>]> = [
+      // P6 Text Part 2 (12)
+      ['text.table_encoder', { model_type: 'tapas', architectures: ['TapasForQuestionAnswering'], hidden_size: 768, num_hidden_layers: 12 }],
+      ['text.byte_latent_tokenizer_free', { model_type: 'blt', architectures: ['BLTForCausalLM'], hidden_size: 2048, num_hidden_layers: 24 }],
+      ['text.prefix_lm', { model_type: 'chatglm', architectures: ['ChatGLMForConditionalGeneration'], hidden_size: 4096, num_layers: 28 }],
+      ['text.ttt_test_time_training', { model_type: 'ttt_mlp', architectures: ['TTTForCausalLM'], hidden_size: 1024, num_hidden_layers: 24 }],
+      ['text.vanilla_recurrent', { model_type: 'elman_rnn', hidden_size: 256, num_layers: 2 }],
+      ['text.lstm_recurrent', { model_type: 'lstm_seq', hidden_size: 512, num_layers: 3 }],
+      ['text.gru_recurrent', { model_type: 'gru_seq', hidden_size: 512, num_layers: 3 }],
+      ['text.bidirectional_recurrent', { model_type: 'bilstm', hidden_size: 512, num_layers: 2 }],
+      ['text.convolutional_sequence', { model_type: 'bytenet', hidden_size: 800, num_layers: 15 }],
+      ['text.memory_augmented', { model_type: 'dnc', hidden_size: 256, num_layers: 2 }],
+      ['text.hybrid_conv_attention', { model_type: 'hyena_hybrid', hidden_size: 1024, num_hidden_layers: 24 }],
+      ['text.continuous_time_sequence', { model_type: 'ltc_seq', hidden_size: 128, num_layers: 3 }],
+      // P6 Vision (5)
+      ['vision.perceiver_latent', { model_type: 'perceiver', architectures: ['PerceiverForImageClassificationLearned'], num_latents: 512, d_latents: 1024 }],
+      ['vision.mlp_mixer', { model_type: 'mlp_mixer', hidden_size: 768, num_blocks: 12 }],
+      ['vision.neural_image_compression', { model_type: 'elic', hidden_size: 320, num_layers: 4 }],
+      ['vision.event_camera', { model_type: 'rvt_event', hidden_size: 256, num_layers: 4 }],
+      ['vision.optical_flow_tracking', { model_type: 'cotracker', hidden_size: 384, num_iters: 12 }],
+      // P6 Multimodal (9)
+      ['multimodal.image_prefix_captioner', { model_type: 'git', architectures: ['GitForCausalLM'], hidden_size: 768, num_hidden_layers: 6 }],
+      ['multimodal.fusion_encoder_vl', { model_type: 'flava', architectures: ['FlavaModel'], hidden_size: 768, num_hidden_layers: 6 }],
+      ['multimodal.encoder_free_vlm', { model_type: 'fuyu', architectures: ['FuyuForCausalLM'], hidden_size: 4096, num_hidden_layers: 36 }],
+      ['multimodal.late_interaction_retrieval', { model_type: 'colpali', architectures: ['ColPaliForRetrieval'], hidden_size: 2048, num_hidden_layers: 18 }],
+      ['multimodal.early_fusion', { model_type: 'early_fusion_vlm', hidden_size: 2048, num_hidden_layers: 24 }],
+      ['multimodal.late_fusion', { model_type: 'late_fusion_mm', hidden_size: 1024, num_hidden_layers: 12 }],
+      ['multimodal.audio_video_joint', { model_type: 'pe_audio_video', architectures: ['PEAudioVideoModel'], hidden_size: 1024, num_hidden_layers: 12 }],
+      ['multimodal.spatial_3d_language', { model_type: 'pointllm', architectures: ['PointLLMForCausalLM'], hidden_size: 4096, num_hidden_layers: 32 }],
+      ['multimodal.sensor_fusion', { model_type: 'bevfusion', architectures: ['BEVFusionModel'], hidden_size: 512, num_layers: 4 }],
+      // P6 Audio Part 1 (5)
+      ['audio.speech_unified_prepost', { model_type: 'speecht5', architectures: ['SpeechT5ForTextToSpeech'], d_model: 768, encoder_layers: 6 }],
+      ['audio.nonar_tts_duration', { model_type: 'fastspeech2_conformer', architectures: ['FastSpeech2ConformerModel'], hidden_size: 384 }],
+      ['audio.audio_to_symbolic', { model_type: 'pop2piano', architectures: ['Pop2PianoForConditionalGeneration'], d_model: 512, num_layers: 6 }],
+      ['audio.diarization_llm', { model_type: 'moss_transcribe_diarize', hidden_size: 2048, num_hidden_layers: 24 }],
+      ['audio.speaker_diarization_vad', { model_type: 'ecapa_tdnn', library_name: 'speechbrain', hidden_size: 1024, num_layers: 4 }],
+    ]
+
+    for (const [expectedSubfamily, cfg] of batch7Cases) {
+      const spec = parseConfig(cfg, `test/${expectedSubfamily}`)
+      expect(spec.domainClassification?.subfamilyId).toBe(expectedSubfamily)
+      const tree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, spec, state)
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).toContain('<svg')
+
+      const atlas = buildModelAtlas(spec, {
+        preset: 2,
+        depth: 'compact',
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        grid: null,
+        tokens: [{ text: '<s>', tokenId: 1 }],
+      })
+      expect(atlas.blocks.length).toBeGreaterThan(0)
+      expect(atlas.sections.length).toBeGreaterThan(0)
+      expect(atlas.flows.size).toBeGreaterThan(0)
+
+      const flow = buildFlowTimeline(spec, tree, layout, {
+        prompt: 'Sample test',
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      expect(flow.length).toBeGreaterThan(0)
+
+      const tour = getWalkthroughSteps(spec, tree, layout, 2, 0, 0)
+      expect(tour.length).toBeGreaterThan(0)
+      expect(tour[0].formula.length).toBeGreaterThan(0)
+    }
+  })
 })

@@ -279,37 +279,37 @@ Rapidly growing frontier domains: 3D geometry/Gaussians, Weather Mesh (`GraphCas
 | `[x]` | `text.mlp_and_fourier_token_mixer` | `text` | Attention-free sequence mixing via 2D FFT spectral transform or gated spatial projections *(covers `text.mlp_token_mixer` & `text.fourier_token_mixer`)* | `fnet` (HF core!), `gmlp` | Batch 6 complete |
 | `[x]` | `text.permutation_lm` | `text` | Two-stream content/query self-attention + segment recurrence with permutation factorization | `xlnet` (HF core!) | Batch 6 complete |
 | `[x]` | `text.retrieval_augmented_architecture` | `text` | Dual question/context bi-encoders + non-parametric MIPS retrieval index + seq2seq generator | `dpr`, `rag` (HF core!), `RETRO`, `REALM` | Batch 6 complete |
-| `[ ]` | `text.table_encoder` | `text` | BERT encoder extended with 2D row/column/rank table positional embeddings | `tapas` (HF core!) | Tabular-Text encoder |
-| `[ ]` | `text.byte_latent_tokenizer_free` | `text` | Tokenizer-free raw byte streams grouped by entropy into dynamic latent patches | `BLT`, `ByT5`, `MEGABYTE` | Byte-level transformers |
-| `[ ]` | `text.prefix_lm` | `text` | Non-causal prefix mask + causal generation within a single decoder stack | `UL2`, `ChatGLM-6B` | Prefix-LM objective/mask |
-| `[ ]` | `text.ttt_test_time_training` | `text` | Hidden state updated as fast inner learner weights via forward-pass gradient steps | `TTT-Linear`, `TTT-MLP` | Test-time training mixer |
-| `[ ]` | `text.vanilla_recurrent` | `text` | Elman RNN state cell (`h_t = tanh(W_ih x_t + W_hh h_{t-1})`) | Classic Elman RNN | Classical sequence baseline |
-| `[ ]` | `text.lstm_recurrent` | `text` | Input/forget/output/cell-state gated recurrent sequence stack | `LSTM` | Classical sequence baseline |
-| `[ ]` | `text.gru_recurrent` | `text` | Reset/update gated recurrent stack | `GRU` | Classical sequence baseline |
-| `[ ]` | `text.bidirectional_recurrent` | `text` | Forward + backward LSTM/GRU concatenation | `BiLSTM`, `BiGRU` | Sequence tagging baseline |
-| `[ ]` | `text.convolutional_sequence` | `text` | Causal/dilated 1D Conv sequence stacks without attention | `ByteNet`, `WaveNet` text/seq | Sequence ConvNet |
-| `[ ]` | `text.memory_augmented` | `text` | Differentiable external read/write memory bank attached to controller | `NTM`, `DNC`, `Memory Networks` | External memory architecture |
-| `[ ]` | `text.hybrid_conv_attention` | `text` | Long/implicit conv filters mixed with attention layers | `Hyena`-Transformer hybrids | Conv+Attn hybrids |
-| `[ ]` | `text.continuous_time_sequence` | `text` | Event-driven continuous-time ODE/CDE hidden dynamics | `Neural ODE`/`CDE` sequences | Continuous sequence dynamics |
-| `[ ]` | `vision.perceiver_latent` | `vision` | Asymmetric cross-attention from pixels/inputs into fixed latent Transformer array | `perceiver` (HF core!) | General latent bottleneck |
-| `[ ]` | `vision.mlp_mixer` | `vision` | Patch embed + alternating token-MLP and channel-MLP blocks without attention | `MLP-Mixer`, `ResMLP` | Pure MLP vision |
-| `[ ]` | `vision.neural_image_compression` | `vision` | Analysis transform -> Hyperprior entropy probability model -> Quantizer -> Synthesis transform | `Ballé`, `Cheng2020`, `ELIC` | Rate-distortion compression |
-| `[ ]` | `vision.event_camera` | `vision` | Asynchronous polarity event-stream voxelization + sparse/event Transformer or CNN | `Event Transformers` | Neuromorphic event cameras |
-| `[ ]` | `vision.optical_flow_tracking` | `vision` | 4D all-pairs correlation pyramid + iterative ConvGRU/Transformer trajectory refinement | `RAFT`, `CoTracker`, `TAPIR` | Dense flow & point tracking |
-| `[ ]` | `multimodal.image_prefix_captioner` | `multimodal` | ViT tokens prefixed directly to single causal text decoder (`image + text` prefix LM) | `git` (HF core!) | Unified captioner |
-| `[ ]` | `multimodal.fusion_encoder_vl` | `multimodal` | Pre-LLM co-attentional / merged multimodal Transformers over image patches/boxes + text | `vilt`, `visual_bert`, `lxmert`, `flava`, `bridgetower`, `kosmos-2` (HF core!) | Encoder-centric VL |
-| `[ ]` | `multimodal.encoder_free_vlm` | `multimodal` | Linear patch projection feeding raw image pixels straight into Transformer without ViT tower | `fuyu` (HF core!) | Decoder-only encoderless VLM |
-| `[ ]` | `multimodal.late_interaction_retrieval` | `multimodal` | Dual/VLM encoder emitting multi-vector per-patch embeddings scored via MaxSim (`ColBERT`-style) | `colpali`, `colqwen2`, `colmodernvbert`, `modernvbert` (HF core!) | Document RAG late interaction |
-| `[ ]` | `multimodal.early_fusion` | `multimodal` | Early layer modality token/feature merging with explicit modality embeddings | Early-fusion multimodal Transformers | Generic fusion template |
-| `[ ]` | `multimodal.late_fusion` | `multimodal` | Independent encoders combined cleanly at logits/penultimate representation | Late-fusion audio-visual models | Decision/feature-level fusion |
-| `[ ]` | `multimodal.audio_video_joint` | `multimodal` | Synchronized audio + video encoders with temporal audiovisual cross-attention | `pe_audio`, `pe_audio_video`, `pe_video` (HF core!), AV-HuBERT | Joint audiovisual alignment |
-| `[ ]` | `multimodal.spatial_3d_language` | `multimodal` | 3D point/voxel scene tokens projected into LLM for spatial reasoning | `PointLLM`, `3D-LLM` | Connects `spatial_3d` + `text` |
-| `[ ]` | `multimodal.sensor_fusion` | `multimodal` | Camera + LiDAR + Radar + IMU heterogeneous sensor fusion | Autonomous/wearable multi-sensor nets | Heterogeneous sensor array |
-| `[ ]` | `audio.speech_unified_prepost` | `audio` | Shared encoder-decoder backbone paired with interchangeable speech/text pre-nets & post-nets | `speecht5`, `speecht5_hifigan` (HF core!) | Unified speech-text seq2seq |
-| `[ ]` | `audio.nonar_tts_duration` | `audio` | Variance adaptor (duration/pitch/energy predictors) + non-AR FastSpeech Conformer -> Vocoder | `fastspeech2_conformer`, `fastspeech2_conformer_hifigan` (HF core!) | Explicit duration predictor TTS |
-| `[ ]` | `audio.audio_to_symbolic` | `audio` | Audio spectrogram encoder -> Transformer decoder emitting symbolic MIDI note events | `pop2piano` (HF core!) | Audio-to-MIDI transcription |
-| `[ ]` | `audio.diarization_llm` | `audio` | Audio encoder + LLM trained for joint transcription and speaker timestamps | `moss_transcribe_diarize`, `nemotron3_diarization` (HF core!) | Speaker-attributed LLM ASR |
-| `[ ]` | `audio.speaker_diarization_vad` | `audio` | SincNet/TDNN acoustic encoder -> Frame VAD segmentation or metric-learning speaker embeddings *(covers `audio.speaker_verification`)* | `pyannote`, `ecapa_tdnn`, `wespeaker`, `xvector` | Speaker verification/diarization (`head.embedding_pooling`) |
+| `[x]` | `text.table_encoder` | `text` | BERT encoder extended with 2D row/column/rank table positional embeddings | `tapas` (HF core!) | Batch 7 complete |
+| `[x]` | `text.byte_latent_tokenizer_free` | `text` | Tokenizer-free raw byte streams grouped by entropy into dynamic latent patches | `BLT`, `ByT5`, `MEGABYTE` | Batch 7 complete |
+| `[x]` | `text.prefix_lm` | `text` | Non-causal prefix mask + causal generation within a single decoder stack | `UL2`, `ChatGLM-6B` | Batch 7 complete |
+| `[x]` | `text.ttt_test_time_training` | `text` | Hidden state updated as fast inner learner weights via forward-pass gradient steps | `TTT-Linear`, `TTT-MLP` | Batch 7 complete |
+| `[x]` | `text.vanilla_recurrent` | `text` | Elman RNN state cell (`h_t = tanh(W_ih x_t + W_hh h_{t-1})`) | Classic Elman RNN | Batch 7 complete |
+| `[x]` | `text.lstm_recurrent` | `text` | Input/forget/output/cell-state gated recurrent sequence stack | `LSTM` | Batch 7 complete |
+| `[x]` | `text.gru_recurrent` | `text` | Reset/update gated recurrent stack | `GRU` | Batch 7 complete |
+| `[x]` | `text.bidirectional_recurrent` | `text` | Forward + backward LSTM/GRU concatenation | `BiLSTM`, `BiGRU` | Batch 7 complete |
+| `[x]` | `text.convolutional_sequence` | `text` | Causal/dilated 1D Conv sequence stacks without attention | `ByteNet`, `WaveNet` text/seq | Batch 7 complete |
+| `[x]` | `text.memory_augmented` | `text` | Differentiable external read/write memory bank attached to controller | `NTM`, `DNC`, `Memory Networks` | Batch 7 complete |
+| `[x]` | `text.hybrid_conv_attention` | `text` | Long/implicit conv filters mixed with attention layers | `Hyena`-Transformer hybrids | Batch 7 complete |
+| `[x]` | `text.continuous_time_sequence` | `text` | Event-driven continuous-time ODE/CDE hidden dynamics | `Neural ODE`/`CDE` sequences | Batch 7 complete |
+| `[x]` | `vision.perceiver_latent` | `vision` | Asymmetric cross-attention from pixels/inputs into fixed latent Transformer array | `perceiver` (HF core!) | Batch 7 complete |
+| `[x]` | `vision.mlp_mixer` | `vision` | Patch embed + alternating token-MLP and channel-MLP blocks without attention | `MLP-Mixer`, `ResMLP` | Batch 7 complete |
+| `[x]` | `vision.neural_image_compression` | `vision` | Analysis transform -> Hyperprior entropy probability model -> Quantizer -> Synthesis transform | `Ballé`, `Cheng2020`, `ELIC` | Batch 7 complete |
+| `[x]` | `vision.event_camera` | `vision` | Asynchronous polarity event-stream voxelization + sparse/event Transformer or CNN | `Event Transformers` | Batch 7 complete |
+| `[x]` | `vision.optical_flow_tracking` | `vision` | 4D all-pairs correlation pyramid + iterative ConvGRU/Transformer trajectory refinement | `RAFT`, `CoTracker`, `TAPIR` | Batch 7 complete |
+| `[x]` | `multimodal.image_prefix_captioner` | `multimodal` | ViT tokens prefixed directly to single causal text decoder (`image + text` prefix LM) | `git` (HF core!) | Batch 7 complete |
+| `[x]` | `multimodal.fusion_encoder_vl` | `multimodal` | Pre-LLM co-attentional / merged multimodal Transformers over image patches/boxes + text | `vilt`, `visual_bert`, `lxmert`, `flava`, `bridgetower`, `kosmos-2` (HF core!) | Batch 7 complete |
+| `[x]` | `multimodal.encoder_free_vlm` | `multimodal` | Linear patch projection feeding raw image pixels straight into Transformer without ViT tower | `fuyu` (HF core!) | Batch 7 complete |
+| `[x]` | `multimodal.late_interaction_retrieval` | `multimodal` | Dual/VLM encoder emitting multi-vector per-patch embeddings scored via MaxSim (`ColBERT`-style) | `colpali`, `colqwen2`, `colmodernvbert`, `modernvbert` (HF core!) | Batch 7 complete |
+| `[x]` | `multimodal.early_fusion` | `multimodal` | Early layer modality token/feature merging with explicit modality embeddings | Early-fusion multimodal Transformers | Batch 7 complete |
+| `[x]` | `multimodal.late_fusion` | `multimodal` | Independent encoders combined cleanly at logits/penultimate representation | Late-fusion audio-visual models | Batch 7 complete |
+| `[x]` | `multimodal.audio_video_joint` | `multimodal` | Synchronized audio + video encoders with temporal audiovisual cross-attention | `pe_audio`, `pe_audio_video`, `pe_video` (HF core!), AV-HuBERT | Batch 7 complete |
+| `[x]` | `multimodal.spatial_3d_language` | `multimodal` | 3D point/voxel scene tokens projected into LLM for spatial reasoning | `PointLLM`, `3D-LLM` | Batch 7 complete |
+| `[x]` | `multimodal.sensor_fusion` | `multimodal` | Camera + LiDAR + Radar + IMU heterogeneous sensor fusion | Autonomous/wearable multi-sensor nets | Batch 7 complete |
+| `[x]` | `audio.speech_unified_prepost` | `audio` | Shared encoder-decoder backbone paired with interchangeable speech/text pre-nets & post-nets | `speecht5`, `speecht5_hifigan` (HF core!) | Batch 7 complete |
+| `[x]` | `audio.nonar_tts_duration` | `audio` | Variance adaptor (duration/pitch/energy predictors) + non-AR FastSpeech Conformer -> Vocoder | `fastspeech2_conformer`, `fastspeech2_conformer_hifigan` (HF core!) | Batch 7 complete |
+| `[x]` | `audio.audio_to_symbolic` | `audio` | Audio spectrogram encoder -> Transformer decoder emitting symbolic MIDI note events | `pop2piano` (HF core!) | Batch 7 complete |
+| `[x]` | `audio.diarization_llm` | `audio` | Audio encoder + LLM trained for joint transcription and speaker timestamps | `moss_transcribe_diarize`, `nemotron3_diarization` (HF core!) | Batch 7 complete |
+| `[x]` | `audio.speaker_diarization_vad` | `audio` | SincNet/TDNN acoustic encoder -> Frame VAD segmentation or metric-learning speaker embeddings *(covers `audio.speaker_verification`)* | `pyannote`, `ecapa_tdnn`, `wespeaker`, `xvector` | Batch 7 complete |
 | `[ ]` | `audio.audio_event_detection` | `audio` | Framewise/clipwise acoustic tagging & sound event temporal localization | `PANNs`, `BEATs` event detectors | Non-speech audio tagging |
 | `[ ]` | `audio.speech_to_speech` | `audio` | Unified end-to-end speech-in -> speech-out network (beyond cascaded ASR->LLM->TTS) | Speech-to-speech translation models | Direct acoustic translation |
 | `[ ]` | `audio.full_duplex_speech` | `audio` | Concurrent dual-channel listen+speak streaming state & turn-taking control | `Moshi` full-duplex voice dialogue | Interactive duplex dialogue |
@@ -390,7 +390,7 @@ Rapidly growing frontier domains: 3D geometry/Gaussians, Weather Mesh (`GraphCas
 - **Domain Families (`Level 1`):** **17** neural architecture families + **1** optional `classical_ml` non-neural family (**18 total**; with `diffusion` modeled cleanly via cross-cutting `generative.*` paradigms + Diffusers pipeline blueprints, and `structural` modeled as `inspection_mode.structural_checkpoint_tree` rather than a model family).
 - **Distinct Architectural Subfamilies (`Level 2`):** **268 subfamilies total** (`260` neural across `17` families + `8` optional non-neural across `classical_ml`), verified cleanly with zero duplicate Subfamily IDs:
   - **By Priority Tier:** `P1` = **22** · `P2` = **26** · `P3` = **29** · `P4` = **50** · `P5` = **46** · `P6` = **95** (sum = **268**).
-  - **By Current Status:** `[x]` Supported = **183** *(Batches 1–6: all `P1`–`P5` + first 10 `P6` `text` subfamilies complete)* · `[~]` Partial / Alias / Header-Only = **0** · `[ ]` Planned Neural = **77** · `[OPT]` Optional Non-Neural = **8**.
+  - **By Current Status:** `[x]` Supported = **214** *(Batches 1–7: all `P1`–`P5` + all `text`, `vision`, `multimodal` + 5 `audio` complete)* · `[~]` Partial / Alias / Header-Only = **0** · `[ ]` Planned Neural = **46** · `[OPT]` Optional Non-Neural = **8**.
   - **By Domain Family:** `text` (**39**), `vision` (**37**), `audio` (**25**), `multimodal` (**23**), `spatial_3d` (**15**), `time_series` (**15**), `graph` (**14**), `robotics_control` (**13**), `video` (**13**), `bio_omics` (**12**), `science_physics` (**10**), `recommendation` (**9**), `classical_ml` (**8**), `medical` (**8**), `tabular` (**8**), `world_models` (**7**), `biosignal` (**6**), `geospatial` (**6**).
 - **Execution Order (Highest ROI First):**
   1. **P1 Existing Alias Batches (`causal_dense_llm`, `causal_moe`, `causal_mla`, `encoder_only_rope`, `encoder_decoder`, VLM `token_fusion_mlp`/`spatial_merger_vlm`, Vision CNN/ViT aliases):** Unlocks ~150+ Hugging Face `model_type`s with config aliases + regex rules only.
