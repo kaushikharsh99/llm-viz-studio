@@ -99,6 +99,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for prerequisites, local setup, project c
 - [AGENTS.md](AGENTS.md) — Start-from-scratch developer/agent guide, invariants, decision table, and doc sync checklist
 - [docs/SUPPORTED_ARCHITECTURES.md](docs/SUPPORTED_ARCHITECTURES.md) — Matrix of supported LLMs, Vision encoders, VLMs, known gaps, and new-architecture checklist
 - [docs/MODEL_SUPPORT_CHECKLIST.md](docs/MODEL_SUPPORT_CHECKLIST.md) — Supported models/architectures checklist and Top 100 Hugging Face models support roadmap
+- [docs/ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](docs/ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md) — Unified 18-family (`268`-subfamily, `P0`–`P6`) architecture taxonomy, cross-cutting registries, and priority roadmap
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Config parsing, bounded SafeTensors Range inspection, parameter math, and FastAPI backend parity
 - [docs/VISION_AND_VLM.md](docs/VISION_AND_VLM.md) — Pure Vision stems, projectors/mergers, fusion strategies, and dual-stream UI controls
 - [docs/DIAGRAMS_2D.md](docs/DIAGRAMS_2D.md) — 2D semantic trees, layouts, SVG styling/wiring rules, and vector export

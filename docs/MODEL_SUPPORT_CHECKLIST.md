@@ -1,26 +1,32 @@
 # Model & Architecture Support Checklist (Global Subfamilies & Top 100 Roadmap)
 
 This document tracks:
-1. **Complete AI Architecture Subfamilies Matrix** across every major modality (`text`, `vision`, `multimodal`, `audio`, `diffusion`, `science_and_tabular` / `control`, and `structural`), showing which subfamilies our pipeline currently automates and which are queued.
+1. **Baseline AI Architecture Subfamilies Matrix (`65` core subfamilies across `8` legacy top-level buckets)** audited against the current engine, plus target migration into the **18-family (`268`-subfamily) prioritized taxonomy**.
 2. **Empirically audited Top 100 most downloaded & top Hugging Face models** tested directly against `frontend/src/engine/spec.ts` and `backend/app/engine/spec.py` (snapshot **2026-12-13**).
 
-> **Legend:**
-> - `[x]` **Supported**: Explicitly modeled across `spec.ts` + `spec.py`, 2D semantic diagrams, 3D Atlas, Live Explanation tour, and header-only SafeTensors verification.
-> - `[~]` **Partial / Structural / Heuristic Fallback**: Inspectable cleanly (either via heuristic Transformer config extraction or bounded header-only `structural` SafeTensors tree discovery without loading weights), **but** missing dedicated subfamily topology, diagrams, or specialized Live Explanation visuals.
-> - `[ ]` **Not Yet Supported / Blocked**: No dedicated subfamily parser/renderer yet, explicit rejection for non-Transformer codecs, proprietary binary formats (`CoreML`, `CTranslate2`, `ultralytics`), or gated Hugging Face repos.
+> **Expanded Unified Roadmap:** For the full deduplicated taxonomy uniting the **Transformers `5.27.1` & Diffusers `0.43.0` audit** (`849` `model_type`s / `343` pipelines) and the **18-family global ML taxonomy (`268` subfamilies across `P0`–`P6`)**, see [ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md).
 
-See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level parity matrix, tensor-mapping details, and the implementation checklist for adding each architecture.
+> **Legend:**
+> - `[x]` **Supported**: Explicitly modeled across `spec.ts` + `spec.py`, 2D semantic diagrams, 3D Atlas, Live Explanation tour, and header-only SafeTensors verification (`Range` / `File.slice`; zero weights loaded).
+> - `[~]` **Partial / Structural / Heuristic Fallback**: Inspectable cleanly (either via heuristic Transformer config extraction or bounded header-only `inspection_mode.structural_checkpoint_tree` discovery without loading weights), **but** missing dedicated subfamily topology, diagrams, or specialized Live Explanation visuals.
+> - `[ ]` **Not Yet Supported / Blocked**: No dedicated subfamily parser/renderer yet, explicit rejection for non-Transformer codecs, proprietary binary formats (`CoreML`, `CTranslate2`, `ultralytics`), custom `auto_map` code, or gated Hugging Face repos.
+
+See [SUPPORTED_ARCHITECTURES.md](SUPPORTED_ARCHITECTURES.md) for the low-level parity matrix and tensor-mapping details, and [ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md) for the `P0`–`P6` prioritized implementation queue.
 
 ---
 
-## 1. World AI Architecture Subfamilies Matrix (65 Subfamilies Across 8 Families)
+## 1. Baseline Architecture Subfamilies Matrix (`65` Audited Subfamilies -> Target `18` Families / `268` Subfamilies)
 
-This taxonomy defines the target **3-level modular pipeline (`Family -> Subfamily -> Architecture Plugin`)**:
-- **Level 1 (`Family`)**: Top-level domain (`text`, `vision`, `multimodal`, `audio`, `diffusion`, `science`, `control`, `structural`).
-- **Level 2 (`Subfamily`)**: Shared computational topology driving **automatic config/header recognition + shared `ArchitectureIR`, 2D diagram, 3D Atlas, and Watch Live Explanation**.
-- **Level 3 (`Architecture Plugin`)**: Lightweight per-family config-alias and SafeTensors regex overrides under `frontend/src/engine/families/`.
+This baseline matrix reflects the **65 core subfamilies** originally audited across `8` top-level buckets (`text`, `vision`, `multimodal`, `audio`, `diffusion`, `science`, `control`, plus `structural` fallback). Under the target **`P0` modular taxonomy** ([ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md)), the engine separates:
+- **Level 1 (`Family`, 17 neural + 1 optional `classical_ml`):** `text`, `vision`, `video`, `audio`, `multimodal`, `spatial_3d`, `time_series`, `graph`, `tabular`, `recommendation`, `science_physics`, `bio_omics`, `robotics_control`, `world_models`, `geospatial`, `medical`, `biosignal` (plus optional `classical_ml`).
+- **Level 2 (`Subfamily`, 268 deduplicated topologies):** Shared computational topology driving **automatic config/header recognition + composable `ArchitectureIR`, 2D diagram, 3D Atlas, and Watch Live Explanation**.
+- **Level 3 (`Architecture Plugin`):** Lightweight config-key aliases and SafeTensors regex overrides under `frontend/src/engine/families/`.
+- **Cross-Cutting Axes (Metadata, NOT Families):** Generative paradigms (`generative.*`, keeping `flow_matching` distinct from `normalizing_flow`), training objectives (`objective.*`), reusable components/task heads (`head.*`), and inspection modes (`structural` reclassified from a family to `inspection_mode.structural_checkpoint_tree`; `diffusion` moved into domain families + Diffusers pipelines).
+- **Planned `P0` Parser Upgrades & Acceptance Gate:** Composable DAG `ArchitectureIR`, per-layer heterogeneous schedules (`layer_types`, `num_key_value_heads_per_layer`, `per_layer_config`), recursive composite wrappers (`encoder-decoder`, `vision-encoder-decoder`, `speech-encoder-decoder`, `rag`), sub-config collapse (`~284` `*_text_model`/`*_vision_model` types), non-Transformers `library_name` manifest routing (`sentence-transformers` `modules.json`, `open_clip`, `peft`, `diffusers`, `timm`, `nemo`, `pyannote`), `architectures[0]` task-head classification, `quantization_config`/`auto_map` diagnostics, and granular support states (`metadata_detected` -> `roundtrip_or_fixture_tested`).
 
-### Pipeline Coverage Summary
+> **Compatibility Migration Note:** Existing rows below stay stable during migration; items moving into dedicated families (`text.timeseries_*` -> `time_series.*`, `diffusion.*` -> `vision/video/audio/spatial_3d.*`, `science.*` -> `bio_omics.*`/`graph.*`/`tabular.*`/`science_physics.*`, `control.*` -> `robotics_control.*`/`world_models.*`, and `structural.safetensors_hierarchy` -> `inspection_mode.structural_checkpoint_tree`) will keep compatibility aliases cleanly.
+
+### Pipeline Coverage Summary (Audited Baseline Snapshot)
 - **Total Catalogued Subfamilies:** `65`
 - **`[x]` Fully Automated Subfamilies:** `13` (`text`: 7, `vision`: 2, `multimodal`: 3, `structural`: 1)
 - **`[~]` Partial / Header-Only Structural Fallback:** `19` (`text`: 4, `vision`: 5, `multimodal`: 4, `diffusion`: 5, `science`: 1)
@@ -120,11 +126,13 @@ This taxonomy defines the target **3-level modular pipeline (`Family -> Subfamil
 | `[ ]` | `control.rl_decision_policy` | Return/Goal-conditioned trajectory sequence modeling OR CVAE Action Chunking / Diffusion Action Policy heads | `decision_transformer`, `act`, `diffusion_policy`, `lerobot` policy metadata | Decision Transformer, ACT, Diffusion Policy | Needs state-action-reward trajectory template |
 | `[ ]` | `control.world_model_jepa` | Latent-space dynamics predictor (V-JEPA) or interactive tokenized real-time frame/action world simulator (Genie / DIAMOND) | `vjepa`, `vjepa2`, `genie`, world-model tokenizer + dynamics transformer | Meta V-JEPA 2, DeepMind Genie 3/4, DIAMOND, IRIS | Needs world-dynamics predictor + action loop template |
 
-### 1.7 `structural` — Universal Header-Only Fallback
+### 1.7 `structural` — Universal Header-Only Inspection Mode *(Target: `inspection_mode.structural_checkpoint_tree`)*
 
-| Status | Subfamily ID | Computational Topology & Key Primitives | Auto-Recognition Signals | Canonical Example Models | Pipeline Gap |
+> **Taxonomy Note:** In the expanded unified taxonomy (`P0`), `structural` is reclassified from a domain family into an explicit **Inspection Mode** (`inspection_mode.structural_checkpoint_tree`) orthogonal to domain families so header-only fallback is never conflated with semantic architecture verification.
+
+| Status | Subfamily / Mode ID | Computational Topology & Key Primitives | Auto-Recognition Signals | Canonical Example Models | Pipeline Gap |
 | :---: | --- | --- | --- | --- | --- |
-| `[x]` | `structural.safetensors_hierarchy` | Bounded HTTP `Range` / local `File.slice` JSON header inspection (zero weights loaded), prefix module grouping & repeated-layer hash collapsing across 2D, 3D Atlas, and Tour | Any multi-container Diffusers / `timm` / custom Hugging Face repo or local `.safetensors` lacking recognized Transformer `config.json` | SDXL, Flux (ungated), `timm` ResNet/ConvNeXt, arbitrary checkpoints | Complete structural hierarchy (`structuralAtlas`, `structuralSemantic`, `walkthroughSteps`); lacks domain math formulas when config unrecognized |
+| `[x]` | `structural.safetensors_hierarchy` *(-> `inspection_mode.structural_checkpoint_tree`)* | Bounded HTTP `Range` / local `File.slice` JSON header inspection (zero weights loaded), prefix module grouping & repeated-layer hash collapsing across 2D, 3D Atlas, and Tour | Any multi-container Diffusers / `timm` / custom Hugging Face repo or local `.safetensors` lacking recognized Transformer `config.json` | SDXL, Flux (ungated), `timm` ResNet/ConvNeXt, arbitrary checkpoints | Complete structural hierarchy (`structuralAtlas`, `structuralSemantic`, `walkthroughSteps`); lacks domain math formulas when config unrecognized |
 
 ---
 

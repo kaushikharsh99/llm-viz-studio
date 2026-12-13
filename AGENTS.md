@@ -31,6 +31,7 @@ Read the relevant guide(s) **before** modifying a subsystem:
 
 - [docs/SUPPORTED_ARCHITECTURES.md](docs/SUPPORTED_ARCHITECTURES.md) — Exact matrix of supported LLMs, Pure Vision encoders, VLMs, tensor-mapping coverage, known gaps, and the checklist for adding or requesting new architectures.
 - [docs/MODEL_SUPPORT_CHECKLIST.md](docs/MODEL_SUPPORT_CHECKLIST.md) — Supported models/architectures checklist and empirically audited Top 100 Hugging Face models roadmap for adding support one-by-one.
+- [docs/ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](docs/ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md) — Unified 18-family (`268`-subfamily, `P0`–`P6`) target taxonomy, cross-cutting axes, and infrastructure roadmap (Transformers `5.27.1` / Diffusers `0.43.0` + expanded domains).
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Core `config.json` parsing (`ArchSpec`), SafeTensors HTTP Range verification, parameter/KV math, and TypeScript <-> Python backend parity rules.
 - [docs/VISION_AND_VLM.md](docs/VISION_AND_VLM.md) — Pure Vision stems, Conv2d/Conv3d patches, bidirectional vs windowed attention, multimodal projectors, and token-concat vs cross-attention fusion.
 - [docs/DIAGRAMS_2D.md](docs/DIAGRAMS_2D.md) — 2D semantic tree presets, layout geometry across topologies, non-overlapping insets, Raschka-inspired SVG styling rules, and export pipelines.
