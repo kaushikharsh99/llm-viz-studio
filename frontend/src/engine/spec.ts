@@ -937,7 +937,12 @@ function parseTextSpec(
   if (cfg.multi_query) kvHeads = 1
   const headDim = getVal<number>(cfg, 'head_dim', ...(fam.headDimKeys ?? [])) ?? Math.floor(hidden / heads)
   const vocab = getVal<number>(cfg, 'vocab_size', 'padded_vocab_size')
+  const chronosCtx =
+    typeof cfg.chronos_config?.context_length === 'number' && cfg.chronos_config.context_length > 0
+      ? cfg.chronos_config.context_length
+      : null
   const ctx =
+    chronosCtx ??
     getVal<number>(
       cfg,
       'max_position_embeddings',
@@ -947,7 +952,8 @@ function parseTextSpec(
       'max_sequence_length',
       'seq_length',
       'model_max_length'
-    ) ?? 0
+    ) ??
+    0
   const inter =
     getVal<number>(
       cfg,
@@ -1083,12 +1089,13 @@ function parseTextSpec(
   }
 
   const normType =
-    'layer_norm_epsilon' in cfg ||
+    fam.normTypeOverride ??
+    ('layer_norm_epsilon' in cfg ||
     'layer_norm_eps' in cfg ||
     String(cfg.norm_type || '').toLowerCase() === 'layernorm' ||
     fam.normTypeDefault === 'layernorm'
       ? 'layernorm'
-      : 'rmsnorm'
+      : 'rmsnorm')
   const parallelBlock = Boolean(fam.parallelBlock)
   const normMode: ArchSpec['norm_mode'] =
     fam.normMode ??

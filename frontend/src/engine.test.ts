@@ -1271,21 +1271,54 @@ describe('TypeScript engine validation', () => {
     const flSecIds = flAtlas.sections.map(s => s.id)
     expect(new Set(flSecIds).size).toBe(flSecIds.length)
 
+    const { getWalkthroughSteps } = await import('./engine/semantic/walkthroughSteps')
+    const { buildStructuralArchSpec } = await import('./engine/structural/structuralGraph')
+
     const chronos2 = parseConfig({
       model_type: 't5',
       architectures: ['Chronos2Model'],
+      chronos_config: { context_length: 8192, input_patch_size: 16 },
       d_model: 768,
       d_ff: 3072,
       d_kv: 64,
+      layer_norm_epsilon: 1e-6,
       num_heads: 12,
       num_layers: 12,
       vocab_size: 2,
       rope_theta: 10000.0,
     }, 'autogluon/chronos-2')
+    expect(chronos2.norm_type).toBe('rmsnorm')
+    expect(chronos2.context_length).toBe(8192)
     const c2Tree = buildSemanticTree(chronos2, [], 0, 0)
     const c2Layout = computeDiagramLayout(c2Tree, chronos2, state)
     const c2Svg = renderSemanticDiagram(c2Layout, chronos2, state)
     expect(c2Svg).not.toContain('0k')
     expect(c2Svg).toContain('>2<')
+
+    const t5WithLnEps = parseConfig({
+      model_type: 't5',
+      architectures: ['T5ForConditionalGeneration'],
+      is_encoder_decoder: true,
+      d_model: 512,
+      d_ff: 2048,
+      d_kv: 64,
+      layer_norm_epsilon: 1e-6,
+      num_heads: 8,
+      num_layers: 6,
+      vocab_size: 32128,
+    }, 'google-t5/t5-small')
+    expect(t5WithLnEps.norm_type).toBe('rmsnorm')
+    expect(t5WithLnEps.total_params).toBe(60_506_112)
+
+    const seq2seqWalk = getWalkthroughSteps(t5, tree)
+    expect(seq2seqWalk.some(s => s.id === 'tour_seq2seq_encoder')).toBe(true)
+    expect(seq2seqWalk.some(s => s.id === 'tour_seq2seq_cross_attn')).toBe(true)
+
+    const structSpec = buildStructuralArchSpec('stabilityai/sdxl-test', [
+      { name: 'unet.conv_in.weight', shape: [320, 4, 3, 3], dtype: 'F16', numel: 11520, bytes: 23040, shard: 'unet/diffusion_pytorch_model.safetensors', layer: null, module: 'unknown', category: 'unknown', expert: null, is_verified_shape: true },
+    ])
+    const structWalk = getWalkthroughSteps(structSpec)
+    expect(structWalk[0]?.id).toBe('tour_structural_overview')
+    expect(structWalk.some(s => s.id === 'tour_vision_head')).toBe(false)
   })
 })

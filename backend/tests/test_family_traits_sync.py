@@ -49,6 +49,7 @@ def test_batch_c_seq2seq_and_florence2_parity() -> None:
             "d_model": 512,
             "d_ff": 2048,
             "d_kv": 64,
+            "layer_norm_epsilon": 1e-6,
             "num_heads": 8,
             "num_layers": 6,
             "vocab_size": 32128,
@@ -57,6 +58,7 @@ def test_batch_c_seq2seq_and_florence2_parity() -> None:
         "google-t5/t5-small",
     )
     assert t5.modality == "encoder_decoder"
+    assert t5.norm_type == "rmsnorm"
     assert t5.encoder_decoder is not None
     assert t5.encoder_decoder.encoder_layers == 6
     assert t5.encoder_decoder.decoder_layers == 6
@@ -67,9 +69,11 @@ def test_batch_c_seq2seq_and_florence2_parity() -> None:
         {
             "model_type": "t5",
             "architectures": ["Chronos2Model"],
+            "chronos_config": {"context_length": 8192, "input_patch_size": 16},
             "d_model": 768,
             "d_ff": 3072,
             "d_kv": 64,
+            "layer_norm_epsilon": 1e-6,
             "num_heads": 12,
             "num_layers": 12,
             "rope_theta": 10000.0,
@@ -78,6 +82,8 @@ def test_batch_c_seq2seq_and_florence2_parity() -> None:
         "autogluon/chronos-2",
     )
     assert c2.modality == "encoder_only"
+    assert c2.norm_type == "rmsnorm"
+    assert c2.context_length == 8192
     assert c2.kv_cache_per_token_bytes == 0
 
     fl = parse_config(
@@ -116,3 +122,19 @@ def test_batch_c_seq2seq_and_florence2_parity() -> None:
     assert map_tensor_full("decoder.block.0.layer.1.EncDecAttention.k.weight")[:3] == ("decoder", 0, "cross_attention")
     assert map_tensor_full("encoder.block.0.layer.0.SelfAttention.q.weight")[:3] == ("encoder", 0, "attention")
     assert map_tensor_full("language_model.model.decoder.layers.0.encoder_attn.k_proj.weight")[:3] == ("decoder", 0, "cross_attention")
+
+    pythia = parse_config(
+        {
+            "model_type": "gpt_neox",
+            "hidden_size": 768,
+            "num_hidden_layers": 12,
+            "num_attention_heads": 12,
+            "intermediate_size": 3072,
+            "vocab_size": 50304,
+            "max_position_embeddings": 2048,
+            "use_parallel_residual": True,
+        },
+        "EleutherAI/pythia-160m",
+    )
+    assert pythia.parallel_block is True
+    assert pythia.norm_mode == "parallel"

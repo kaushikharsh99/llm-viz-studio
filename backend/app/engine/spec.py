@@ -1004,16 +1004,21 @@ def _parse_text_spec(
     vocab = _get(cfg, "vocab_size", "padded_vocab_size")
     if vocab is None:
         vocab = _get(outer_cfg, "vocab_size", "padded_vocab_size")
-    ctx = _get(
-        cfg,
-        "max_position_embeddings",
-        "n_positions",
-        "n_ctx",
-        "max_seq_len",
-        "max_sequence_length",
-        "seq_length",
-        "model_max_length",
-        default=0,
+    chronos_ctx = (cfg.get("chronos_config") or {}).get("context_length") if isinstance(cfg.get("chronos_config"), dict) else None
+    ctx = (
+        int(chronos_ctx)
+        if isinstance(chronos_ctx, int) and not isinstance(chronos_ctx, bool) and chronos_ctx > 0
+        else _get(
+            cfg,
+            "max_position_embeddings",
+            "n_positions",
+            "n_ctx",
+            "max_seq_len",
+            "max_sequence_length",
+            "seq_length",
+            "model_max_length",
+            default=0,
+        )
     )
     inter_keys = ("intermediate_size", "n_inner", "ffn_hidden_size", "ffn_dim", "decoder_ffn_dim", "encoder_ffn_dim", "d_ff", "block_ff_dim")
     if model_type == "distilbert":
@@ -1187,10 +1192,20 @@ def _parse_text_spec(
     norm_mode_mt = model_type if model_type in (POST_NORM_MODEL_TYPES | SANDWICH_NORM_MODEL_TYPES) else outer_mt
     encoder_post_norm = modality == ModelModality.ENCODER_ONLY.value and model_type != "modernbert" and not is_t5_like and not cfg.get("pre_layernorm")
     florence_post_norm = is_florence_or_bart and cfg.get("normalize_before") is not True
+    parallel_types = {"falcon", "gpt_neox", "gptj", "codegen", "phi", "cohere"}
+    parallel_block = (
+        bool(cfg.get("parallel_attn"))
+        or (model_type == "gpt_neox" and cfg.get("use_parallel_residual") is not False)
+        or (model_type in parallel_types and model_type not in ("gpt_neox", "falcon"))
+    )
     norm_mode = (
-        "post"
-        if norm_mode_mt in POST_NORM_MODEL_TYPES or encoder_post_norm or florence_post_norm
-        else "sandwich" if norm_mode_mt in SANDWICH_NORM_MODEL_TYPES else "pre"
+        "parallel"
+        if parallel_block
+        else (
+            "post"
+            if norm_mode_mt in POST_NORM_MODEL_TYPES or encoder_post_norm or florence_post_norm
+            else "sandwich" if norm_mode_mt in SANDWICH_NORM_MODEL_TYPES else "pre"
+        )
     )
 
     gated = act in ("silu", "swiglu", "geglu", "reglu") or "gelu_pytorch_tanh" in act
@@ -1274,7 +1289,7 @@ def _parse_text_spec(
         rope_layers=_smol_rope_layers(cfg, layers) if model_type == "smollm3" else None,
         rope_theta=theta,
         hybrid_note=_hybrid_note(cfg, layers),
-        parallel_block=bool(cfg.get("parallel_attn")),
+        parallel_block=parallel_block,
         tied_embeddings=tied_embeddings,
         mlp_bias=mlp_bias,
         encoder_decoder=enc_dec_spec,
@@ -1464,7 +1479,7 @@ def _estimate_params(s: ArchSpec, extra_attn_sublayers: int = 0) -> None:
             head = 0
     else:
         head = 0 if s.tied_embeddings else vocab * h
-    norms_per_block = 4 if s.norm_mode == "sandwich" else 2
+    norms_per_block = 4 if s.norm_mode == "sandwich" else (1 if s.norm_mode == "parallel" else 2)
     norm_mult = 2 if s.norm_type == "layernorm" else 1
     norms_per_layer = norms_per_block * norm_mult * h
     final_norm = norm_mult * h

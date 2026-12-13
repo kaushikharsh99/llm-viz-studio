@@ -195,7 +195,7 @@ export function buildModelAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasLayout
     if (leftOut && startBlock > 0) {
       const leftMaxX = blocksMaxX(b, 0, startBlock)
       const textMinX = blocksMinX(b, startBlock, b.blocks.length)
-      const dx = leftMaxX - textMinX + 34
+      const dx = leftMaxX - textMinX + (spec.modality === 'encoder_decoder' ? 34 : 26)
       const dy = leftOut.y - (b.blockById.get('resid0')!.y)
       shiftBlocks(b, startBlock, startArrow, startText, startStream, dx, dy)
       const r0 = b.blockById.get('resid0')!

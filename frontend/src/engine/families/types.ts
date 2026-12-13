@@ -27,6 +27,7 @@ export interface TextFamilyOverrides {
   qkvFusedDefault?: boolean
   mlpBiasDefault?: boolean
   normTypeDefault?: 'layernorm' | 'rmsnorm'
+  normTypeOverride?: 'layernorm' | 'rmsnorm'
   normMode?: ArchSpec['norm_mode']
   qkNorm?: boolean
   qkNormPerHead?: boolean

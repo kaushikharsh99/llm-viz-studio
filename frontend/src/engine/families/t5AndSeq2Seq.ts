@@ -74,6 +74,7 @@ export const t5AndSeq2SeqFamily: ArchFamilyPlugin = {
       ov.headDimKeys = ['d_kv']
       ov.intermediateKeys = ['d_ff']
       ov.normTypeDefault = 'rmsnorm'
+      ov.normTypeOverride = 'rmsnorm'
       ov.normMode = 'pre'
       ov.attentionBiasDefault = false
       ov.mlpBiasDefault = false

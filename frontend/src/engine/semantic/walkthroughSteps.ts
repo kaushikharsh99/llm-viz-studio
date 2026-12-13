@@ -326,6 +326,36 @@ export function getWalkthroughSteps(
     })
   }
 
+  if (spec.modality === 'structural' && spec.structural) {
+    const st = spec.structural
+    const topComps = st.root.children
+      .slice(0, 6)
+      .map(c => `${c.name} (${c.tensorCount} tensors)`)
+      .join(', ')
+    const sourceTitle = st.pipelineClass || (st.sourceKind === 'hf_diffusers' ? 'Diffusers Pipeline' : st.sourceKind === 'local_safetensors' ? 'Local SafeTensors' : 'SafeTensors Auto-Discovery')
+    steps.push({
+      id: 'tour_structural_overview',
+      phase: st.sourceKind === 'hf_diffusers' ? 'Diffusers Pipeline' : 'Structural Auto-Discovery',
+      title: `${sourceTitle} (${st.componentNames.length} component${st.componentNames.length === 1 ? '' : 's'})`,
+      nodeId: nodes[0]?.id,
+      component: 'io',
+      summary: `Discovered ${st.tensorCount.toLocaleString()} verified SafeTensors directly from checkpoint headers: ${topComps || st.componentNames.join(', ')}.`,
+      formula: `Total Params = ${(spec.total_params / 1e6).toFixed(1)}M across ${st.componentNames.length} component(s)`,
+      inputShape: `${st.componentNames.length} component tree(s)`,
+      outputShape: `${st.tensorCount.toLocaleString()} verified tensors`,
+      pills: [
+        { label: `${st.componentNames.length} components`, role: 'dim' },
+        { label: `${st.tensorCount.toLocaleString()} tensors`, role: 'weights' },
+        { label: 'SafeTensors Auto-Discovery', role: 'aggregate' },
+      ],
+      tensors: [],
+      flopsPerToken: null,
+      kvCacheBytesPerToken: 0,
+      previewMatrix: buildPreviewMatrix('embed', 'bidirectional', spec),
+    })
+    return steps
+  }
+
   if (spec.modality === 'llm' || spec.modality === 'encoder_only' || spec.modality === 'encoder_decoder' || spec.modality === 'vlm') {
     const isEncoder = spec.modality === 'encoder_only'
     const isSeq2Seq = spec.modality === 'encoder_decoder'
@@ -496,6 +526,32 @@ export function getWalkthroughSteps(
       maskMode: activeMask,
       previewMatrix: buildPreviewMatrix('mask', activeMask, spec),
     })
+
+    if (isSeq2Seq && spec.encoder_decoder) {
+      const ed = spec.encoder_decoder
+      steps.push({
+        id: 'tour_seq2seq_cross_attn',
+        phase: `Decoder Layer ${selectedLayer}`,
+        title: `Encoder-Decoder Cross-Attention (${ed.decoder_heads} heads)`,
+        nodeId: findNodeId(['cross_attention']),
+        component: 'text',
+        summary: `Decoder queries Q_dec [${ed.decoder_heads} × ${headDim}] attend bidirectionally over static encoder memory keys K_enc and values V_enc (${ed.encoder_hidden_size}d).`,
+        formula: `CrossAttn(Q_dec, K_enc, V_enc) = softmax((Q_dec · K_encᵀ)/√${headDim}) · V_enc`,
+        inputShape: `[B, S_dec, ${ed.decoder_hidden_size}] + H_enc [B, S_enc, ${ed.encoder_hidden_size}]`,
+        outputShape: `[B, S_dec, ${ed.decoder_hidden_size}]`,
+        pills: [
+          { label: `H_q=${ed.decoder_heads}`, role: 'dim' },
+          { label: `H_kv=${ed.decoder_kv_heads}`, role: 'dim' },
+          { label: 'Cross-Attention', role: 'adapter' },
+          { label: 'No causal mask', role: 'aggregate' },
+        ],
+        tensors: collectEvidence(nodes, ['cross_attention', 'cross_attn', 'q_proj', 'k_proj', 'v_proj', 'o_proj']),
+        flopsPerToken: 2 * ed.decoder_hidden_size * (ed.decoder_heads * headDim + ed.decoder_heads * headDim),
+        kvCacheBytesPerToken: 0,
+        maskMode: 'cross_attention',
+        previewMatrix: buildPreviewMatrix('mask', 'cross_attention', spec),
+      })
+    }
 
     const moe = spec.moe
     const sharedI = moe?.shared_expert_intermediate_size ?? moe?.moe_intermediate_size ?? I

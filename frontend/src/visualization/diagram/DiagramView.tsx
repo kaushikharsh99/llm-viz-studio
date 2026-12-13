@@ -10,6 +10,7 @@ import {
   triggerDownload,
 } from '../../shared/api/api'
 import { fmtParams, fmtNum, type ArchSpec } from '../../shared/model-metadata/types'
+import { EXAMPLES } from '../../data/curatedModels'
 import { tableAt, deltaAt, usesRope, isLayerMoe, verifySpecAgainstTensors } from '../../engine/spec'
 import { annotate } from '../../graph/mapping'
 import type { MetadataCoverage, TensorInfo } from '../../graph/types'
@@ -233,7 +234,9 @@ export default function DiagramView({ model }: { model: string }) {
   const compareTriggerRef = useRef<HTMLButtonElement | null>(null)
   const compareInputRef = useRef<HTMLInputElement>(null)
   const placingCompareFocus = useRef(false)
-  const [compareModel, setCompareModel] = useState('HuggingFaceTB/SmolLM2-1.7B')
+  const [compareModel, setCompareModel] = useState(
+    () => EXAMPLES.find(e => e.category === 'llm' && e.id !== model)?.id ?? EXAMPLES[0]?.id ?? ''
+  )
   const [compareSpec, setCompareSpec] = useState<ArchSpec | null>(null)
   const [compareLoading, setCompareLoading] = useState(false)
   const [compareError, setCompareError] = useState<string | null>(null)
@@ -2218,10 +2221,21 @@ export default function DiagramView({ model }: { model: string }) {
                             <>
                               <tr>
                                 <th>Layers</th>
-                                <td className="col-model-a">{fmtNum(spec.num_layers)}</td>
+                                <td className="col-model-a">
+                                  {spec.encoder_decoder
+                                    ? `${fmtNum(spec.encoder_decoder.encoder_layers)} enc + ${fmtNum(spec.encoder_decoder.decoder_layers)} dec`
+                                    : fmtNum(spec.num_layers)}
+                                </td>
                                 <td className="col-model-b">
-                                  {fmtNum(compareSpec.num_layers)}
-                                  {spec.num_layers !== compareSpec.num_layers && (
+                                  {compareSpec.encoder_decoder
+                                    ? `${fmtNum(compareSpec.encoder_decoder.encoder_layers)} enc + ${fmtNum(compareSpec.encoder_decoder.decoder_layers)} dec`
+                                    : fmtNum(compareSpec.num_layers)}
+                                  {((spec.encoder_decoder
+                                    ? `${spec.encoder_decoder.encoder_layers}+${spec.encoder_decoder.decoder_layers}`
+                                    : String(spec.num_layers)) !==
+                                    (compareSpec.encoder_decoder
+                                      ? `${compareSpec.encoder_decoder.encoder_layers}+${compareSpec.encoder_decoder.decoder_layers}`
+                                      : String(compareSpec.num_layers))) && (
                                     <span className="compare-diff-badge">Diff</span>
                                   )}
                                 </td>
@@ -2301,7 +2315,8 @@ export default function DiagramView({ model }: { model: string }) {
                         )}
                       </td>
                     </tr>
-                    {!(spec.modality === 'vision' && compareSpec.modality === 'vision') && (
+                    {!((spec.modality === 'vision' || spec.modality === 'encoder_only') &&
+                      (compareSpec.modality === 'vision' || compareSpec.modality === 'encoder_only')) && (
                       <>
                         <tr>
                           <th>KV Cache / Token</th>
