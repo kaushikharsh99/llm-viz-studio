@@ -414,4 +414,83 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
       expect(tour[0].formula.length).toBeGreaterThan(0)
     }
   })
+
+  it('Batch 3: renders all 28 P3 Sequence/Streaming + P4 Audio/Diffusion + Time Series subfamilies across 2D, 3D Atlas, and Watch Live Explanation', () => {
+    const state: WorkspaceState = {
+      preset: 2,
+      expandedIds: new Set(),
+      collapsedIds: new Set(),
+      selectedLayer: 0,
+      selectedVisionLayer: 0,
+      selectedNodeId: null,
+      focusedNodeId: null,
+    }
+
+    const batch3Cases: Array<[string, Record<string, any>]> = [
+      // Remaining P3 (9)
+      ['video.streaming_memory', { model_type: 'sam2_video', architectures: ['Sam2VideoModel'], hidden_size: 256, num_layers: 4 }],
+      ['text.pure_ssm_mamba', { model_type: 'mamba2', architectures: ['Mamba2ForCausalLM'], hidden_size: 2048, num_hidden_layers: 48 }],
+      ['text.hybrid_ssm_transformer', { model_type: 'nemotron_h', architectures: ['NemotronHForCausalLM'], hidden_size: 4096, num_hidden_layers: 32, hybrid_override_pattern: 'M*M-' }],
+      ['text.linear_rnn_xlstm', { model_type: 'recurrent_gemma', architectures: ['RecurrentGemmaForCausalLM'], hidden_size: 2560, num_hidden_layers: 26 }],
+      ['text.causal_conv_hybrid', { model_type: 'lfm2', architectures: ['Lfm2ForCausalLM'], hidden_size: 2048, num_hidden_layers: 16 }],
+      ['text.efficient_attention_encoder', { model_type: 'longformer', architectures: ['LongformerModel'], hidden_size: 768, num_hidden_layers: 12, attention_window: 512 }],
+      ['text.encoder_conv_mixers', { model_type: 'convbert', architectures: ['ConvBertModel'], hidden_size: 768, num_hidden_layers: 12 }],
+      ['text.encoder_decoder_moe', { model_type: 'switch_transformers', architectures: ['SwitchTransformersForConditionalGeneration'], d_model: 768, num_layers: 12, num_decoder_layers: 12 }],
+      ['text.encoder_decoder_llm_adapted', { model_type: 't5gemma2', architectures: ['T5Gemma2ForConditionalGeneration'], hidden_size: 2048, num_hidden_layers: 18 }],
+      // P4 Audio & Diffusion Refinements (5)
+      ['audio.diffusion_latent_and_dit', { _class_name: 'StableAudioDiTModel', num_layers: 24, sample_size: 1024 }],
+      ['vision.diffusion_prior_cascade_unclip', { _class_name: 'PriorTransformer', num_layers: 20, embedding_dim: 768 }],
+      ['vision.diffusion_masked_token_generator', { _class_name: 'UVit2DModel', num_layers: 22, hidden_size: 768 }],
+      ['vision.diffusion_consistency_distilled', { model_type: 'sdxl_turbo', time_cond_proj_dim: 256, num_layers: 12 }],
+      ['vision.diffusion_latent_upsampler_refiner', { _class_name: 'LTXLatentUpsamplerModel', upsample_factor: 2, num_layers: 8 }],
+      // P4 Time Series (14)
+      ['time_series.seq2seq_forecaster', { model_type: 'timesfm2_5', architectures: ['TimesFM25Model'], hidden_size: 1280, num_layers: 20 }],
+      ['time_series.patch_transformer_forecaster', { model_type: 'patchtst', architectures: ['PatchTSTForPrediction'], d_model: 128, num_hidden_layers: 3, patch_length: 16 }],
+      ['time_series.vanilla_probabilistic', { model_type: 'time_series_transformer', architectures: ['TimeSeriesTransformerForPrediction'], d_model: 64, encoder_layers: 4 }],
+      ['time_series.informer_probsparse', { model_type: 'informer', architectures: ['InformerForPrediction'], d_model: 512, encoder_layers: 4, sampling_factor: 5 }],
+      ['time_series.autoformer_decomp', { model_type: 'autoformer', architectures: ['AutoformerForPrediction'], d_model: 512, encoder_layers: 4, moving_average: 25 }],
+      ['time_series.mlp_mixer_forecaster', { model_type: 'patchtsmixer', architectures: ['PatchTSMixerForPrediction'], d_model: 64, num_layers: 8 }],
+      ['time_series.inverted_transformer', { model_type: 'itransformer', architectures: ['ITransformerForPrediction'], d_model: 512, num_hidden_layers: 4 }],
+      ['time_series.temporal_cnn', { model_type: 'timesnet', architectures: ['TimesNetModel'], d_model: 64, num_layers: 6 }],
+      ['time_series.recurrent_forecaster', { model_type: 'deepar', architectures: ['DeepARModel'], hidden_size: 128, num_layers: 3 }],
+      ['time_series.state_space_forecaster', { model_type: 'time_mamba', architectures: ['TimeMambaModel'], d_model: 256, num_layers: 6 }],
+      ['time_series.imputation_reconstruction', { model_type: 'saits', architectures: ['SAITSModel'], d_model: 256, num_layers: 4 }],
+      ['time_series.anomaly_detection', { model_type: 'anomaly_transformer', architectures: ['AnomalyTransformerModel'], d_model: 512, num_layers: 3 }],
+      ['time_series.event_point_process', { model_type: 'transformer_hawkes', architectures: ['TransformerHawkesModel'], d_model: 128, num_layers: 4 }],
+      ['time_series.spatiotemporal_graph', { model_type: 'stgcn', architectures: ['STGCNModel'], hidden_size: 64, num_layers: 4 }],
+    ]
+
+    for (const [expectedSubfamily, cfg] of batch3Cases) {
+      const spec = parseConfig(cfg, `test/${expectedSubfamily}`)
+      expect(spec.domainClassification?.subfamilyId).toBe(expectedSubfamily)
+      const tree = buildSemanticTree(spec, [], 0, 0)
+      const layout = computeDiagramLayout(tree, spec, state)
+      const svg = renderSemanticDiagram(layout, spec, state)
+      expect(svg).toContain('<svg')
+
+      const atlas = buildModelAtlas(spec, {
+        preset: 2,
+        depth: 'compact',
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        grid: null,
+        tokens: [{ text: '<s>', tokenId: 1 }],
+      })
+      expect(atlas.blocks.length).toBeGreaterThan(0)
+      expect(atlas.sections.length).toBeGreaterThan(0)
+      expect(atlas.flows.size).toBeGreaterThan(0)
+
+      const flow = buildFlowTimeline(spec, tree, layout, {
+        prompt: 'Sample test',
+        preset: 2,
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+      })
+      expect(flow.length).toBeGreaterThan(0)
+
+      const tour = getWalkthroughSteps(spec, tree, layout, 2, 0, 0)
+      expect(tour.length).toBeGreaterThan(0)
+      expect(tour[0].formula.length).toBeGreaterThan(0)
+    }
+  })
 })

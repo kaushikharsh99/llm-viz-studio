@@ -90,3 +90,20 @@ def test_python_batch2_diffusion_vision_video_parity() -> None:
         spec = parse_config(cfg, f"test/{expected_id}")
         assert spec.domain_classification is not None
         assert spec.domain_classification.subfamilyId == expected_id
+
+
+def test_python_batch3_sequence_diffusion_timeseries_parity() -> None:
+    cases = [
+        ("video.streaming_memory", {"model_type": "sam2_video", "hidden_size": 256}),
+        ("text.pure_ssm_mamba", {"model_type": "mamba2", "hidden_size": 2048, "num_hidden_layers": 48}),
+        ("text.hybrid_ssm_transformer", {"model_type": "nemotron_h", "hidden_size": 4096, "num_hidden_layers": 32}),
+        ("text.encoder_decoder_llm_adapted", {"model_type": "t5gemma2", "hidden_size": 2048}),
+        ("audio.diffusion_latent_and_dit", {"_class_name": "StableAudioDiTModel", "num_layers": 24}),
+        ("vision.diffusion_prior_cascade_unclip", {"_class_name": "PriorTransformer", "num_layers": 20}),
+        ("time_series.patch_transformer_forecaster", {"model_type": "patchtst", "d_model": 128}),
+        ("time_series.inverted_transformer", {"model_type": "itransformer", "d_model": 512}),
+    ]
+    for expected_id, cfg in cases:
+        spec = parse_config(cfg, f"test/{expected_id}")
+        assert spec.domain_classification is not None
+        assert spec.domain_classification.subfamilyId == expected_id

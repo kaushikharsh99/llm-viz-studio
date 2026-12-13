@@ -146,15 +146,15 @@ Broad computer vision tasks (`SAM`, `DETR`, `Mask2Former`, `DepthAnything`, `OCR
 | `[x]` | `video.masked_video_pretraining` | `video` | High-ratio spatio-temporal tube masking encoder + lightweight reconstruction decoder | `videomae`, `videomae_v2`, `maskfeat` | Batch 2 complete |
 | `[x]` | `video.cnn_3d` | `video` | 3D spatio-temporal convolutions & slow/fast temporal pathways | `C3D`, `I3D`, `R(2+1)D`, `SlowFast` | Batch 2 complete |
 | `[x]` | `video.hierarchical_window_transformer` | `video` | Multi-stage 3D shifted-window attention or multiscale MViT pooling | `Video Swin`, `MViT`, `MViTv2` | Batch 2 complete |
-| `[ ]` | `video.streaming_memory` | `video` | Framewise encoder + rolling temporal memory bank + memory attention | `SAM 2 Video`, streaming video segmentation/tracking | Cross-frame causal memory state |
-| `[ ]` | `text.pure_ssm_mamba` | `text` | Selective State Space scans (`A_log`, `D`, `dt_proj`, `conv1d`, `O(N)` linear scan, no attention) | `mamba`, `mamba2`, `falcon_mamba`, `striped_hyena` | Unlocks HuggingFace SSM models cleanly |
-| `[ ]` | `text.hybrid_ssm_transformer` | `text` | Scheduled mix / parallel fusion of Transformer Attention + Mamba SSM + MoE layers | `jamba`, `zamba`, `zamba2`, `bamba`, `falcon_h1`, `nemotron_h`, `granitemoehybrid`, `bailing_hybrid` | `falcon_h1`, `nemotron_h`, `granitemoehybrid` now in core |
-| `[ ]` | `text.linear_rnn_xlstm` | `text` | Constant-memory linear RNN / RG-LRU / matrix-memory recurrent sequence mixers | `rwkv`, `rwkv7`, `xlstm`, `recurrent_gemma` | `recurrent_gemma` in HF core; RG-LRU / WKV / mLSTM primitives |
-| `[ ]` | `text.causal_conv_hybrid` | `text` | Short gated 1D convolution token-mixers interleaved with causal GQA/MoE layers | `lfm2`, `lfm2_moe`, `lfm3` | Liquid AI conv-hybrid LMs in HF core |
-| `[ ]` | `text.efficient_attention_encoder` | `text` | Sparse, global+sliding window, random, LSH, Nystrom, or funnel sequence compression encoders | `longformer`, `big_bird`, `nystromformer`, `yoso`, `mra`, `reformer`, `funnel` | Handles long-context encoder variants |
-| `[ ]` | `text.encoder_conv_mixers` | `text` | Grouped/span conv blocks, bottlenecks, char hashing, entity-aware self-attn, integer ops, or lang adapters | `convbert`, `squeezebert`, `mobilebert`, `canine`, `luke`, `ibert`, `xmod` | Legacy/specialized BERT-era architectures |
-| `[ ]` | `text.encoder_decoder_moe` | `text` | Sparse Mixture-of-Experts routed inside Encoder-Decoder seq2seq blocks | `switch_transformers`, `nllb-moe` | Extends PR #72 Encoder-Decoder IR with MoE |
-| `[ ]` | `text.encoder_decoder_llm_adapted` | `text` | Pretrained causal decoder-only LLM adapted into bidirectional encoder + causal cross-attention decoder | `t5gemma`, `t5gemma2` | Transformers `5.27.1` core seq2seq family |
+| `[x]` | `video.streaming_memory` | `video` | Framewise encoder + rolling temporal memory bank + memory attention | `SAM 2 Video`, streaming video segmentation/tracking | Batch 3 complete |
+| `[x]` | `text.pure_ssm_mamba` | `text` | Selective State Space scans (`A_log`, `D`, `dt_proj`, `conv1d`, `O(N)` linear scan, no attention) | `mamba`, `mamba2`, `falcon_mamba`, `striped_hyena` | Batch 3 complete |
+| `[x]` | `text.hybrid_ssm_transformer` | `text` | Scheduled mix / parallel fusion of Transformer Attention + Mamba SSM + MoE layers | `jamba`, `zamba`, `zamba2`, `bamba`, `falcon_h1`, `nemotron_h`, `granitemoehybrid`, `bailing_hybrid` | Batch 3 complete |
+| `[x]` | `text.linear_rnn_xlstm` | `text` | Constant-memory linear RNN / RG-LRU / matrix-memory recurrent sequence mixers | `rwkv`, `rwkv7`, `xlstm`, `recurrent_gemma` | Batch 3 complete |
+| `[x]` | `text.causal_conv_hybrid` | `text` | Short gated 1D convolution token-mixers interleaved with causal GQA/MoE layers | `lfm2`, `lfm2_moe`, `lfm3` | Batch 3 complete |
+| `[x]` | `text.efficient_attention_encoder` | `text` | Sparse, global+sliding window, random, LSH, Nystrom, or funnel sequence compression encoders | `longformer`, `big_bird`, `nystromformer`, `yoso`, `mra`, `reformer`, `funnel` | Batch 3 complete |
+| `[x]` | `text.encoder_conv_mixers` | `text` | Grouped/span conv blocks, bottlenecks, char hashing, entity-aware self-attn, integer ops, or lang adapters | `convbert`, `squeezebert`, `mobilebert`, `canine`, `luke`, `ibert`, `xmod` | Batch 3 complete |
+| `[x]` | `text.encoder_decoder_moe` | `text` | Sparse Mixture-of-Experts routed inside Encoder-Decoder seq2seq blocks | `switch_transformers`, `nllb-moe` | Batch 3 complete |
+| `[x]` | `text.encoder_decoder_llm_adapted` | `text` | Pretrained causal decoder-only LLM adapted into bidirectional encoder + causal cross-attention decoder | `t5gemma`, `t5gemma2` | Batch 3 complete |
 
 ---
 
@@ -164,20 +164,20 @@ High-impact structured-data families (`time_series`, `graph`, `tabular`, `recomm
 
 | Status | Subfamily ID | Family | Computational Topology & Key Primitives | Representative Models / HF `model_type` | Notes |
 | :---: | --- | --- | --- | --- | --- |
-| `[~]` | `time_series.seq2seq_forecaster` | `time_series` | Encoder-decoder or patched decoder-only forecasting over quantized bins or continuous patches | `ChronosBoltModelForForecasting` (`[x]` via `text`), `timesfm`, `timesfm2_5`, `lag_llama`, `ttm`, `timer` | Move `text.timeseries_seq2seq_decoder` here |
-| `[ ]` | `time_series.patch_transformer_forecaster` | `time_series` | Overlapping/non-overlapping channel-independent patch tokens + Transformer encoder | `patchtst` | Core HF forecasting model |
-| `[ ]` | `time_series.vanilla_probabilistic` | `time_series` | Lagged probabilistic Encoder-Decoder Transformer predicting Student-t/Normal parameters *(covers `time_series.probabilistic_forecaster`)* | `time_series_transformer`, probabilistic Transformers | Core HF baseline + `head.forecast_distribution` |
-| `[ ]` | `time_series.informer_probsparse` | `time_series` | ProbSparse KL-divergence Top-u attention + self-attention distilling | `informer` | Core HF forecasting model |
-| `[ ]` | `time_series.autoformer_decomp` | `time_series` | Moving-average trend/seasonal series decomposition + FFT autocorrelation blocks | `autoformer` | Distinct series-decomposition IR block |
-| `[ ]` | `time_series.mlp_mixer_forecaster` | `time_series` | Backcast/forecast residual bases or linear time+channel MLP mixers | `patchtsmixer`, `nbeats`, `nhits`, `dlinear`, `tide` | Covers HF `patchtsmixer` + neural linear forecasters |
-| `[ ]` | `time_series.inverted_transformer` | `time_series` | Variates/channels embedded as tokens with attention across channels | `iTransformer` | Inverted token/feature axis |
-| `[ ]` | `time_series.temporal_cnn` | `time_series` | Dilated causal 1D convolutions across multi-scale receptive fields | `TCN`, `WaveNet` forecasters | Reuses `audio`/`text` temporal conv primitive |
-| `[ ]` | `time_series.recurrent_forecaster` | `time_series` | Autoregressive LSTM/GRU state predicting probabilistic trajectories | `DeepAR`, LSTM forecasters | Distinct recurrent probabilistic head |
-| `[ ]` | `time_series.state_space_forecaster` | `time_series` | Structured/selective SSM sequence blocks over long horizons | `S4`, `DSS`, `Time-Mamba` | Cross-links to `text.pure_ssm_mamba` |
-| `[ ]` | `time_series.imputation_reconstruction` | `time_series` | Bidirectional masked reconstruction or conditional diffusion for missing observations | `SAITS`, `CSDI` | Imputation mask handling |
-| `[ ]` | `time_series.anomaly_detection` | `time_series` | Association-discrepancy / reconstruction residual scoring across windows | `Anomaly Transformer`, `TranAD`, `USAD` | Anomaly head + attention association map |
-| `[ ]` | `time_series.event_point_process` | `time_series` | Irregular continuous-time intensity / hazard modeling over marked events | `Neural Hawkes Process`, `Transformer Hawkes` | Irregular timestamps |
-| `[ ]` | `time_series.spatiotemporal_graph` | `time_series` | Spatial graph convolutions + temporal CNN/GRU/attention blocks | `DCRNN`, `STGCN`, `Graph WaveNet`, `GMAN` | Multi-tagged `graph` + `time_series` |
+| `[x]` | `time_series.seq2seq_forecaster` | `time_series` | Encoder-decoder or patched decoder-only forecasting over quantized bins or continuous patches | `ChronosBoltModelForForecasting` (`[x]` via `text`), `timesfm`, `timesfm2_5`, `lag_llama`, `ttm`, `timer` | Batch 3 complete |
+| `[x]` | `time_series.patch_transformer_forecaster` | `time_series` | Overlapping/non-overlapping channel-independent patch tokens + Transformer encoder | `patchtst` | Batch 3 complete |
+| `[x]` | `time_series.vanilla_probabilistic` | `time_series` | Lagged probabilistic Encoder-Decoder Transformer predicting Student-t/Normal parameters *(covers `time_series.probabilistic_forecaster`)* | `time_series_transformer`, probabilistic Transformers | Batch 3 complete |
+| `[x]` | `time_series.informer_probsparse` | `time_series` | ProbSparse KL-divergence Top-u attention + self-attention distilling | `informer` | Batch 3 complete |
+| `[x]` | `time_series.autoformer_decomp` | `time_series` | Moving-average trend/seasonal series decomposition + FFT autocorrelation blocks | `autoformer` | Batch 3 complete |
+| `[x]` | `time_series.mlp_mixer_forecaster` | `time_series` | Backcast/forecast residual bases or linear time+channel MLP mixers | `patchtsmixer`, `nbeats`, `nhits`, `dlinear`, `tide` | Batch 3 complete |
+| `[x]` | `time_series.inverted_transformer` | `time_series` | Variates/channels embedded as tokens with attention across channels | `iTransformer` | Batch 3 complete |
+| `[x]` | `time_series.temporal_cnn` | `time_series` | Dilated causal 1D convolutions across multi-scale receptive fields | `TCN`, `WaveNet` forecasters | Batch 3 complete |
+| `[x]` | `time_series.recurrent_forecaster` | `time_series` | Autoregressive LSTM/GRU state predicting probabilistic trajectories | `DeepAR`, LSTM forecasters | Batch 3 complete |
+| `[x]` | `time_series.state_space_forecaster` | `time_series` | Structured/selective SSM sequence blocks over long horizons | `S4`, `DSS`, `Time-Mamba` | Batch 3 complete |
+| `[x]` | `time_series.imputation_reconstruction` | `time_series` | Bidirectional masked reconstruction or conditional diffusion for missing observations | `SAITS`, `CSDI` | Batch 3 complete |
+| `[x]` | `time_series.anomaly_detection` | `time_series` | Association-discrepancy / reconstruction residual scoring across windows | `Anomaly Transformer`, `TranAD`, `USAD` | Batch 3 complete |
+| `[x]` | `time_series.event_point_process` | `time_series` | Irregular continuous-time intensity / hazard modeling over marked events | `Neural Hawkes Process`, `Transformer Hawkes` | Batch 3 complete |
+| `[x]` | `time_series.spatiotemporal_graph` | `time_series` | Spatial graph convolutions + temporal CNN/GRU/attention blocks | `DCRNN`, `STGCN`, `Graph WaveNet`, `GMAN` | Batch 3 complete |
 | `[ ]` | `graph.message_passing_gnn` | `graph` | Generic edge-message -> neighborhood aggregation -> node update blocks | `MPNN` | Base graph primitive |
 | `[ ]` | `graph.graph_convolution` | `graph` | Spectral/normalized adjacency neighborhood propagation | `GCN`, `ChebNet` | Normalized adjacency operators |
 | `[ ]` | `graph.graph_attention` | `graph` | Edge-masked multi-head self-attention over neighbor sets | `GAT`, `GATv2` | Masked sparse graph attention |
@@ -209,11 +209,11 @@ High-impact structured-data families (`time_series`, `graph`, `tabular`, `recomm
 | `[ ]` | `recommendation.session_rnn` | `recommendation` | Session click/item stream encoded via GRU with ranking loss | `GRU4Rec` | Session-based recurrent ranker |
 | `[ ]` | `recommendation.graph_recommender` | `recommendation` | Light bipartite user-item graph propagation without heavy nonlinearity | `LightGCN`, `PinSage`, `NGCF` | Links to `graph` family |
 | `[ ]` | `recommendation.generative_recommendation` | `recommendation` | Hierarchical semantic ID tokenization (RQ-VAE) + autoregressive item generation | `TIGER` | Generative retrieval over item codes |
-| `[~]` | `audio.diffusion_latent_and_dit` | `audio` | `generative.diffusion_score` / `flow`: Text/Lyric cond -> Latent U-Net or 1D Audio DiT -> Oobleck VAE / Vocoder | `StableAudioDiTModel`, `StableAudio3DiT`, `AceStepTransformer1DModel`, `MiniMaxMusic3Transformer1DModel`, `LongCatAudioDiTTransformer`, `AudioLDMPipeline` | Covers music/SFX latent diffusion & flow |
-| `[~]` | `vision.diffusion_prior_cascade_unclip` | `vision` | Text-to-image embedding `PriorTransformer` feeding unCLIP / T5-conditioned decoder UNet | `PriorTransformer`, `Kandinsky3UNet`, `T5FilmDecoder` | Multi-stage cascade diffusion |
-| `[~]` | `vision.diffusion_masked_token_generator` | `vision` | Masked discrete token iterative decoding / unified text-image diffusion over VQ tokens | `UVit2DModel` (`aMUSEd`), `UniDiffuserModel` | Combines discrete unmasking & U-ViT |
-| `[~]` | `vision.diffusion_consistency_distilled` | `vision` | Few-step distilled trajectory students (`LCM`, `Turbo`, `Lightning`, `MeanFlow`) over UNet/DiT | `LCM`, `SDXL-Turbo`, `DMD2`, `MeanFlow` | Scheduler/distillation adaptation metadata |
-| `[~]` | `vision.diffusion_latent_upsampler_refiner` | `vision` | Cascaded latent/pixel super-resolution diffusion & refinement stages | `LTXLatentUpsamplerModel`, `LTX2LatentUpsamplerModel`, `Kandinsky6SRTransformer3DModel`, SDXL Refiner | Refinement pipeline stage |
+| `[x]` | `audio.diffusion_latent_and_dit` | `audio` | `generative.diffusion_score` / `flow`: Text/Lyric cond -> Latent U-Net or 1D Audio DiT -> Oobleck VAE / Vocoder | `StableAudioDiTModel`, `StableAudio3DiT`, `AceStepTransformer1DModel`, `MiniMaxMusic3Transformer1DModel`, `LongCatAudioDiTTransformer`, `AudioLDMPipeline` | Batch 3 complete |
+| `[x]` | `vision.diffusion_prior_cascade_unclip` | `vision` | Text-to-image embedding `PriorTransformer` feeding unCLIP / T5-conditioned decoder UNet | `PriorTransformer`, `Kandinsky3UNet`, `T5FilmDecoder` | Batch 3 complete |
+| `[x]` | `vision.diffusion_masked_token_generator` | `vision` | Masked discrete token iterative decoding / unified text-image diffusion over VQ tokens | `UVit2DModel` (`aMUSEd`), `UniDiffuserModel` | Batch 3 complete |
+| `[x]` | `vision.diffusion_consistency_distilled` | `vision` | Few-step distilled trajectory students (`LCM`, `Turbo`, `Lightning`, `MeanFlow`) over UNet/DiT | `LCM`, `SDXL-Turbo`, `DMD2`, `MeanFlow` | Batch 3 complete |
+| `[x]` | `vision.diffusion_latent_upsampler_refiner` | `vision` | Cascaded latent/pixel super-resolution diffusion & refinement stages | `LTXLatentUpsamplerModel`, `LTX2LatentUpsamplerModel`, `Kandinsky6SRTransformer3DModel`, SDXL Refiner | Batch 3 complete |
 
 ---
 
@@ -399,7 +399,7 @@ Domain-specific extensions (`geospatial`, `medical`, `biosignal`), niche experim
 - **Domain Families (`Level 1`):** **17** neural architecture families + **1** optional `classical_ml` non-neural family (**18 total**; with `diffusion` modeled cleanly via cross-cutting `generative.*` paradigms + Diffusers pipeline blueprints, and `structural` modeled as `inspection_mode.structural_checkpoint_tree` rather than a model family).
 - **Distinct Architectural Subfamilies (`Level 2`):** **268 subfamilies total** (`260` neural across `17` families + `8` optional non-neural across `classical_ml`), verified cleanly with zero duplicate Subfamily IDs:
   - **By Priority Tier:** `P1` = **22** · `P2` = **26** · `P3` = **29** · `P4` = **50** · `P5` = **46** · `P6` = **95** (sum = **268**).
-  - **By Current Status:** `[x]` Supported = **68** *(Batches 1–2: all 22 `P1`, all 26 `P2` Multimodal/Audio/Diffusion, + 20 `P3` Vision/Video complete)* · `[~]` Partial / Alias / Header-Only = **7** · `[ ]` Planned Neural = **185** · `[OPT]` Optional Non-Neural = **8**.
+  - **By Current Status:** `[x]` Supported = **96** *(Batches 1–3: all `P1`–`P3` + `time_series` + Audio/Diffusion refinements complete)* · `[~]` Partial / Alias / Header-Only = **1** · `[ ]` Planned Neural = **163** · `[OPT]` Optional Non-Neural = **8**.
   - **By Domain Family:** `text` (**39**), `vision` (**37**), `audio` (**25**), `multimodal` (**23**), `spatial_3d` (**15**), `time_series` (**15**), `graph` (**14**), `robotics_control` (**13**), `video` (**13**), `bio_omics` (**12**), `science_physics` (**10**), `recommendation` (**9**), `classical_ml` (**8**), `medical` (**8**), `tabular` (**8**), `world_models` (**7**), `biosignal` (**6**), `geospatial` (**6**).
 - **Execution Order (Highest ROI First):**
   1. **P1 Existing Alias Batches (`causal_dense_llm`, `causal_moe`, `causal_mla`, `encoder_only_rope`, `encoder_decoder`, VLM `token_fusion_mlp`/`spatial_merger_vlm`, Vision CNN/ViT aliases):** Unlocks ~150+ Hugging Face `model_type`s with config aliases + regex rules only.

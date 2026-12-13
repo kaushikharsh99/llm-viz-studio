@@ -547,5 +547,82 @@
         "edgesFrom": ["voc_up"]
       }
     ]
+  },
+  {
+    "id": "audio.diffusion_latent_and_dit",
+    "domainFamily": "audio",
+    "title": "Latent Audio & Music Diffusion DiT (Stable Audio / ACE-Step / AudioLDM)",
+    "priority": "P4",
+    "status": "supported",
+    "generativeParadigms": ["generative.diffusion_score", "generative.flow_matching"],
+    "trainingObjectives": ["objective.reconstruction"],
+    "modelTypes": ["stable_audio", "ace_step", "audioldm", "audioldm2"],
+    "diffusersClasses": [
+      "StableAudioDiTModel", "StableAudio3DiT", "AceStepTransformer1DModel",
+      "MiniMaxMusic3Transformer1DModel", "LongCatAudioDiTTransformer",
+      "AudioLDMPipeline", "AudioLDM2UNet2DConditionModel"
+    ],
+    "configKeys": ["audio_length_in_s", "sample_size"],
+    "tensorPatterns": ["transformer_blocks\\.", "oobleck", "preprocess_conv", "postprocess_conv"],
+    "pipelineTags": ["text-to-audio", "text-to-music"],
+    "repoKeywords": ["stable-audio", "ace-step", "audioldm", "music"],
+    "stages": [
+      {
+        "id": "adit_cond",
+        "label": "T5 / CLAP Text + Lyric + Timing Conditioners",
+        "badge": "TEXT + TIMING",
+        "column": "left",
+        "opKind": "embed",
+        "shapeExpr": "[B, L_cond, D] + [B, D_t]",
+        "formula": "c = Concat(T5_or_CLAP(prompt), LyricEmb, DurationTimingMLP(t, s_start, s_len))",
+        "summary": "Encodes acoustic descriptions, musical genre/lyrics, and global clip timing/diffusion step conditioning.",
+        "subModules": ["T5/CLAP Prompt Projection", "Timing & Fourier Time Embed", "Optional Lyric / Chord Adapter"],
+        "tensorPatterns": ["timestep_proj", "caption_projection", "seconds_start"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "adit_lat",
+        "label": "Oobleck 1D Stereo Audio VAE Continuous Latents",
+        "badge": "OOBLECK VAE IN",
+        "column": "right",
+        "opKind": "conv",
+        "shapeExpr": "[B, C_lat, T_audio / 2048]",
+        "formula": "z_t = Conv1d_in(Alpha_t * OobleckEnc(wav) + Sigma_t * eps)",
+        "summary": "Operates over continuous 1D temporal stereo acoustic latents compressed 2048x via Snake-activated Oobleck autoencoders.",
+        "subModules": ["Preprocess Conv1d Projection", "1D Rotary Acoustic Positional Embed"],
+        "tensorPatterns": ["preprocess_conv", "rotary_embed"],
+        "previewKind": "embed"
+      },
+      {
+        "id": "adit_dit",
+        "label": "1D Audio DiT / Latent UNet Cross-Attn Backbone",
+        "badge": "AUDIO DIT / UNET",
+        "column": "center",
+        "opKind": "attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 24,
+        "shapeExpr": "[B, T_lat, D]",
+        "formula": "H_{l+1} = SwiGLU_FFN(CrossAttn(SelfAttn_1DRoPE(H_l), c))",
+        "summary": "Synthesizes long-horizon musical structure and soundscapes with 1D RoPE self-attention and text cross-attention.",
+        "subModules": ["1D-RoPE Temporal Self-Attn", "Text & Timing Cross-Attn", "SwiGLU / AdaLN FFN"],
+        "tensorPatterns": ["transformer_blocks\\.", "attn1", "attn2"],
+        "previewKind": "cross_attention",
+        "edgesFrom": ["adit_cond", "adit_lat"]
+      },
+      {
+        "id": "adit_out",
+        "label": "Flow/Noise Prediction & Oobleck Stereo Waveform Decode",
+        "badge": "STEREO WAVE OUT",
+        "column": "center",
+        "opKind": "renderer",
+        "shapeExpr": "[B, 2, T_wav @ 44.1kHz]",
+        "formula": "wav = OobleckDecoder(ODE_Step(z_t, PostConv(H_L)))",
+        "summary": "Decodes denoised acoustic latents directly into 44.1kHz stereo waveforms through Oobleck Snake-ConvTranspose layers.",
+        "subModules": ["Postprocess Conv1d Head", "Oobleck Snake-1D Wave Decoder"],
+        "tensorPatterns": ["postprocess_conv", "proj_out", "vae"],
+        "previewKind": "head",
+        "edgesFrom": ["adit_dit"]
+      }
+    ]
   }
 ]

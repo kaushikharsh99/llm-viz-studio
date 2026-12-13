@@ -418,5 +418,79 @@
         "edgesFrom": ["vswin_stages"]
       }
     ]
+  },
+  {
+    "id": "video.streaming_memory",
+    "domainFamily": "video",
+    "title": "Streaming Video Memory Attention (SAM 2 Video / Cutie / XMem)",
+    "priority": "P3",
+    "status": "supported",
+    "taskHeads": ["head.instance_segmentation"],
+    "modelTypes": ["sam2_video", "sam3_video", "cutie", "xmem", "deva"],
+    "architectures": ["Sam2VideoModel", "Sam3VideoModel", "CutieModel"],
+    "configKeys": ["num_maskmem", "memory_attention_config"],
+    "tensorPatterns": ["memory_attention", "memory_encoder", "obj_ptr_proj"],
+    "pipelineTags": ["video-classification", "mask-generation"],
+    "repoKeywords": ["sam2", "sam3", "cutie", "xmem"],
+    "stages": [
+      {
+        "id": "strm_enc",
+        "label": "Per-Frame Streaming Image Encoder (Hiera FPN)",
+        "badge": "FRAME ENC",
+        "column": "left",
+        "opKind": "attention",
+        "repeatCountKey": "num_hidden_layers",
+        "defaultRepeatCount": 12,
+        "shapeExpr": "[B, 256, 64, 64] at t",
+        "formula": "F_t = StreamingHieraFPN(Frame_t)",
+        "summary": "Encodes incoming video frames one-by-one online without buffering future frames.",
+        "subModules": ["Hiera Window Attention Backbone", "Spatial FPN Feature Neck"],
+        "tensorPatterns": ["vision_encoder", "image_encoder"],
+        "previewKind": "windowed_vision"
+      },
+      {
+        "id": "strm_bank",
+        "label": "FIFO Temporal Mask Memory Bank + Object Pointers",
+        "badge": "MEMORY BANK",
+        "column": "right",
+        "opKind": "memory",
+        "shapeExpr": "[B, M_frames * H*W, 64] + ObjPtrs",
+        "formula": "Mem_{t-k..t-1} = MaskMemEncoder(F_{t-i}, Mask_{t-i}) + RoPE_t",
+        "summary": "Maintains fixed FIFO sliding window of recent spatial mask memories and compressed object pointer vectors across occlusions.",
+        "subModules": ["Mask Memory Downsampler CNN", "FIFO Memory Queue (N=6..7 Frames)", "Object Pointer Projection + Occ Gate"],
+        "tensorPatterns": ["memory_encoder", "maskmem_tpos_enc", "obj_ptr"],
+        "previewKind": "sliding_window"
+      },
+      {
+        "id": "strm_memattn",
+        "label": "Memory Cross-Attention Conditioning Block",
+        "badge": "MEMORY ATTN",
+        "column": "center",
+        "opKind": "cross_attention",
+        "repeatCountKey": "num_layers",
+        "defaultRepeatCount": 4,
+        "shapeExpr": "[B, H*W, 256]",
+        "formula": "F_cond_t = CrossAttn_RoPE(SelfAttn(F_t), Mem_{t-k..t-1}, ObjPtrs)",
+        "summary": "Conditions current frame visual embeddings against past frame masks and object pointers to track instances across time.",
+        "subModules": ["2D+Temporal RoPE Self-Attention", "Spatial-Temporal Memory Cross-Attn"],
+        "tensorPatterns": ["memory_attention"],
+        "previewKind": "cross_attention",
+        "edgesFrom": ["strm_enc", "strm_bank"]
+      },
+      {
+        "id": "strm_dec",
+        "label": "Promptable Two-Way Mask Decoder + Memory Writeback",
+        "badge": "MASK + WRITEBACK",
+        "column": "center",
+        "opKind": "head",
+        "shapeExpr": "[B, 1, H, W]",
+        "formula": "Mask_t = MaskDec(F_cond_t, PromptTokens) -> PushToBank(Mask_t)",
+        "summary": "Decodes frame t object mask and writes spatial features + mask confidence back into the streaming temporal FIFO bank.",
+        "subModules": ["Two-Way Mask Decoder", "Occlusion Score MLP & Bank Update"],
+        "tensorPatterns": ["sam_mask_decoder", "obj_score_logits"],
+        "previewKind": "head",
+        "edgesFrom": ["strm_memattn"]
+      }
+    ]
   }
 ]
