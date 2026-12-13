@@ -30,6 +30,7 @@ The production web app runs **100% client-side in the browser** (`frontend/`) wi
 Read the relevant guide(s) **before** modifying a subsystem:
 
 - [docs/SUPPORTED_ARCHITECTURES.md](docs/SUPPORTED_ARCHITECTURES.md) — Exact matrix of supported LLMs, Pure Vision encoders, VLMs, tensor-mapping coverage, known gaps, and the checklist for adding or requesting new architectures.
+- [docs/MODEL_SUPPORT_CHECKLIST.md](docs/MODEL_SUPPORT_CHECKLIST.md) — Supported models/architectures checklist and empirically audited Top 100 Hugging Face models roadmap for adding support one-by-one.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Core `config.json` parsing (`ArchSpec`), SafeTensors HTTP Range verification, parameter/KV math, and TypeScript <-> Python backend parity rules.
 - [docs/VISION_AND_VLM.md](docs/VISION_AND_VLM.md) — Pure Vision stems, Conv2d/Conv3d patches, bidirectional vs windowed attention, multimodal projectors, and token-concat vs cross-attention fusion.
 - [docs/DIAGRAMS_2D.md](docs/DIAGRAMS_2D.md) — 2D semantic tree presets, layout geometry across topologies, non-overlapping insets, Raschka-inspired SVG styling rules, and export pipelines.
@@ -97,7 +98,7 @@ python3 scripts/check_repo_hygiene.py --verify-dist
 **Every time you finish a code change, fix, or feature, check whether documentation needs an update before concluding the task.** Do not let docs lag behind code.
 
 1. **Check all potentially affected docs after your final code edit:**
-   - **Added, fixed, or changed model / tensor / projector / fusion / parity support?** Update `docs/SUPPORTED_ARCHITECTURES.md` and `docs/ARCHITECTURE.md` (and `docs/VISION_AND_VLM.md` if Vision/VLM).
+   - **Added, fixed, or changed model / tensor / projector / fusion / parity support?** Update `docs/SUPPORTED_ARCHITECTURES.md`, `docs/MODEL_SUPPORT_CHECKLIST.md`, and `docs/ARCHITECTURE.md` (and `docs/VISION_AND_VLM.md` if Vision/VLM).
    - **Changed 2D diagram hierarchy, layout coordinates, SVG primitives, semantic colors, or exports?** Update `docs/DIAGRAMS_2D.md`.
    - **Changed 3D plugins, shaders, camera/pan/pause behavior, or Live Explanation (`Watch Live Explanation`)?** Update `docs/DIAGRAMS_3D_AND_TOUR.md` (and `atlas/README.md` if plugin APIs changed).
    - **Changed curated homepage presets, toolbar/canvas controls, scripts, environment variables, or CI checks?** Update `README.md`, `CONTRIBUTING.md`, or `AGENTS.md`.

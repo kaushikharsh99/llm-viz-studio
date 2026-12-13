@@ -1,6 +1,6 @@
 # Supported Architectures & Extension Matrix
 
-This file is the canonical inventory of what **LLMViz Studio** supports across TypeScript config parsing, SafeTensors weight mapping, 2D semantic diagrams, 3D Tensor Atlas, and FastAPI backend parity—along with known gaps and a checklist for adding or requesting new architectures.
+This file is the canonical inventory of what **LLMViz Studio** supports across TypeScript config parsing, SafeTensors weight mapping, 2D semantic diagrams, 3D Tensor Atlas, and FastAPI backend parity—along with known gaps and a checklist for adding or requesting new architectures. For the prioritized **Top 100 Hugging Face models support checklist**, see [MODEL_SUPPORT_CHECKLIST.md](MODEL_SUPPORT_CHECKLIST.md).
 
 > **Maintenance Rule:** Whenever a PR adds a `model_type`, projector, attention variant, topology rule, or SafeTensors mapping regex, update this matrix in the same PR.
 
@@ -34,7 +34,7 @@ This file is the canonical inventory of what **LLMViz Studio** supports across T
 | **Phi-3 / Phi-4** (`phi3`, `phi4`) | Fused `qkv_proj` (`attention_qkv_fused`) + fused `gate_up_proj` (`mlp_gate_up_fused`), RMSNorm, GQA/MHA | Full | Full (`qkv_proj`, `gate_up_proj`, `down_proj`) | Full | `mapping.test.ts`, `validation.test.ts` |
 | **Falcon** (`falcon`) | Multi-Query Attention (`MQA`), Parallel Residual (`parallel_attn`, `Shared LayerNorm`), ALiBi or RoPE | Full | `query_key_value` / parallel layout | `parallel_block` in TS & Py | `tiiuae_falcon-7b.json` |
 | **GPT-NeoX / Pythia / GPT-J / CodeGen / Phi-1/2 / Cohere** (`gpt_neox`, `gptj`, `codegen`, `phi`, `cohere`) | Parallel Attention + MLP residual stream (`norm_mode: 'parallel'`), LayerNorm / parallel norms | Full | GPT-NeoX / standard mappings | Full | `EleutherAI_pythia-160m.json` |
-| **GPT-2 / OPT / BLOOM** (`gpt2`, `opt`, `bloom`) | Classic non-gated 2-layer MLP (`fc1`/`fc2`), Conv1D weights, learned positional embeddings (`wpe`) or ALiBi (`bloom`), LayerNorm | Full | Full (`c_attn`/`c_proj`/`c_fc`) | Full | `validation.test.ts` |
+| **GPT-2 / OPT / BLOOM** (`gpt2`, `opt`, `bloom`) | Classic non-gated 2-layer MLP (`fc1`/`fc2`), Conv1D weights, learned positional embeddings (`wpe`) or ALiBi (`bloom`), LayerNorm | `gpt2`/`opt` Full (`bloom` `n_embed` alias pending — see Known Gaps) | Full (`c_attn`/`c_proj`/`c_fc`) | `gpt2`/`opt` Full | `validation.test.ts` |
 | **MiniCPM5 MoE / DBRX / Arctic** (`minicpm5_moe`, `dbrx`, `arctic`) | Sparse MoE configs (`n_routed_experts`, `n_shared_experts`) parsed dynamically via generic `nExperts` extractor | Spec + 2D/3D full | Maps standard + MoE keys (`e_score_correction_bias` unmapped) | `dbrx`/`arctic` in TS `MOE_TYPES` (`minicpm5_moe` via `spec.moe`) | Live verified |
 
 ---
@@ -80,8 +80,11 @@ Be transparent about what is **not** yet fully supported so users never see sile
 1. **Specialized sublayers**. Mamba, KDA and deepstack merger weights may remain unknown. Qwen 4 maps indexer, hyper-connection, n-gram and multi-token prediction weights by name. The diagrams group residual streams and omit auxiliary towers. They show the sparse attention budget without simulating token selection.
 2. **Router Auxiliary Biases & Custom Offsets:** Tensors like `mlp.gate.e_score_correction_bias` (MiniCPM5) or `self_attn.softmax_offset` map to `unknown` (`0.2%` of weights; they do not distort main parameter verification).
 3. **Pure Audio, Speech, Robotics, Diffusion, & Text-to-Image/Video:** Models without standard causal decoder or vision encoder config fields (e.g., UNet/DiT image/video generators, pure TTS/ASR checkpoints) raise clean explicit parse errors rather than guessing.
-4. **Backend (`spec.py`) vs Frontend (`spec.ts`) Minor Deltas:**
+4. **Backend (`spec.py`) vs Frontend (`spec.ts`) Minor Deltas & Discovered Edge Cases:**
    - `MOE_TYPES` in `frontend/src/graph/topology.ts` includes `dbrx` and `arctic` (in addition to `spec.moe` detection), whereas `backend/app/graph/topology.py` lists `qwen3_vl_moe` explicitly (`spec.moe` handles DBRX/Arctic dynamically when `num_experts > 1`).
+   - **Standalone SigLIP/SigLIP2 (`siglip`, `siglip2`, `siglip_vision_model`) & `swinv2`:** Supported in `frontend/src/engine/spec.ts`, while `backend/app/engine/spec.py` fails on some standalone checkpoints (`to_diff_dict()` / `patch_size` list handling).
+   - **BLOOM (`bloom`) `n_embed` field:** `bigscience/bloom` uses `n_embed` rather than `n_embd` or `hidden_size` and currently raises a parse error in both TS and Python (`MODEL_SUPPORT_CHECKLIST.md` Batch A).
+   - **Text Encoders & Seq2Seq (`bert`, `xlm-roberta`, `t5`, `whisper`):** Currently accepted by fallback decoder heuristics in `parseConfig` / `parse_config` as causal `llm` rather than dedicated `encoder_only` / `encoder_decoder` / `audio` modalities (`MODEL_SUPPORT_CHECKLIST.md` Batches B–E).
 
 ---
 
