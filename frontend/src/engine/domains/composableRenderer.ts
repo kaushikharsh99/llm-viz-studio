@@ -579,6 +579,7 @@ export function computeComposableDiagramLayout(
   const rootNodes: LayoutedNode[] = []
   const spineEdges: DataflowEdge[] = []
   const residualRails: DiagramLayout['residualRails'] = []
+  const skipRails: NonNullable<DiagramLayout['skipRails']> = []
   const residualAddNodes: NonNullable<DiagramLayout['residualAddNodes']> = []
   const sidePills: NonNullable<DiagramLayout['sidePills']> = []
   const magnifiedInsets: MagnifiedInset[] = []
@@ -618,7 +619,7 @@ export function computeComposableDiagramLayout(
   let autoExpandedCount = 0
   const insetW = 620
   const maxContentRight = hasBranches ? baseCx + 515 : baseCx + 350
-  const insetX = maxContentRight + 135
+  const insetX = maxContentRight + 175
   let nextInsetY = 148
 
   const rowLayoutItems: { rowIdx: number; items: LayoutedNode[]; isDual: boolean; isRepeat: boolean; repeatCount: number }[] = []
@@ -663,7 +664,8 @@ export function computeComposableDiagramLayout(
         [leftN, ln, lExpanded],
       ] as const) {
         if (expFlag && semNode.children && semNode.children.length > 0) {
-          const shown = semNode.children.slice(0, state.preset === 3 ? 10 : 6)
+          const baseKids = state.preset >= 3 ? semNode.children : semNode.children.filter(s => !s.id.includes('__tensor_'))
+          const shown = (baseKids.length > 0 ? baseKids : semNode.children).slice(0, state.preset === 3 ? 10 : 6)
           const insetTop = Math.max(nextInsetY, Math.min(layNode.topY - 24, nextInsetY + 40))
           const { subChildren, subEdges, insetH } = layoutComposableInsetContent(
             semNode,
@@ -746,7 +748,8 @@ export function computeComposableDiagramLayout(
       }
 
       if (isExpanded && node.children && node.children.length > 0) {
-        const shown = node.children.slice(0, state.preset === 3 ? 10 : 6)
+        const baseKids = state.preset >= 3 ? node.children : node.children.filter(s => !s.id.includes('__tensor_'))
+        const shown = (baseKids.length > 0 ? baseKids : node.children).slice(0, state.preset === 3 ? 10 : 6)
         const insetTop = Math.max(nextInsetY, ln.topY - 30)
         const { subChildren, subEdges, insetH } = layoutComposableInsetContent(
           node,
@@ -842,10 +845,10 @@ export function computeComposableDiagramLayout(
     }
   } else if (repGroups.length > 1) {
     for (const g of repGroups) {
-      const gxMin = Math.min(...g.items.map(n => n.leftX)) - 26
-      const gxMax = Math.max(...g.items.map(n => n.rightX)) + 48
-      const gyMin = Math.min(...g.items.map(n => n.topY)) - 62
-      const gyMax = Math.max(...g.items.map(n => n.bottomY)) + 24
+      const gxMin = Math.min(...g.items.map(n => n.leftX)) - 30
+      const gxMax = Math.max(...g.items.map(n => n.rightX)) + 54
+      const gyMin = Math.min(...g.items.map(n => n.topY)) - 76
+      const gyMax = Math.max(...g.items.map(n => n.bottomY)) + 26
       structuralContainers.push({
         x: gxMin,
         y: gyMin,
@@ -867,11 +870,12 @@ export function computeComposableDiagramLayout(
     sp.x = Math.min(sp.x, blkLeftBound - sp.w - 34)
   }
 
-  // Connect bottom-to-top DAG edges cleanly
+  // Connect bottom-to-top DAG edges cleanly; route multi-row skip jumps on the right outside braces/containers
   const rowIndexById = new Map<string, number>()
   reversedRows.forEach((row, rIdx) => {
     for (const item of row.items) rowIndexById.set(item.id, rIdx)
   })
+  let skipIdx = 0
   for (const e of ir.edges) {
     const src = allNodes.get(e.from)
     const dst = allNodes.get(e.to)
@@ -880,16 +884,21 @@ export function computeComposableDiagramLayout(
     const dstRow = rowIndexById.get(dst.id) ?? 0
     const isSkipJump = Math.abs(srcRow - dstRow) > 1
     if (isSkipJump) {
-      spineEdges.push({
-        fromId: src.id,
-        toId: dst.id,
-        fromX: src.leftX - 2,
+      const baseRight = Math.max(
+        src.rightX,
+        dst.rightX,
+        ...(structuralContainers.map(s => s.x + s.w)),
+        repeatedBlockContainer ? repeatedBlockContainer.x + repeatedBlockContainer.w : 0
+      )
+      skipRails.push({
+        fromX: src.rightX + 2,
         fromY: src.y + src.height / 2,
-        toX: dst.leftX - 3,
+        railX: baseRight + 32 + skipIdx * 28,
+        toX: dst.rightX + 2,
         toY: dst.y + dst.height / 2,
-        label: e.label ? (e.label.toLowerCase().startsWith('skip') ? e.label : `skip:${e.label}`) : 'skip',
-        style: 'dashed',
+        label: e.label ? (e.label.toLowerCase().startsWith('skip') ? e.label : `skip: ${e.label}`) : 'skip',
       })
+      skipIdx++
     } else {
       spineEdges.push({
         fromId: src.id,
@@ -901,6 +910,13 @@ export function computeComposableDiagramLayout(
         label: e.label,
         style: e.dashed ? 'dashed' : 'solid',
       })
+    }
+  }
+
+  if (skipRails.length > 0) {
+    const maxSkipRight = Math.max(...skipRails.map(sk => sk.railX + 38))
+    if (maxSkipRight > outerContainer.x + outerContainer.w) {
+      outerContainer.w = maxSkipRight - outerContainer.x
     }
   }
 
@@ -917,13 +933,13 @@ export function computeComposableDiagramLayout(
         }
       : undefined
 
-  // Clean non-overlapping right-aligned left-margin callouts sitting outside outerContainer & sidePills
+  // Clean non-overlapping left-margin & top-right callouts mirroring LLM diagram balance
   const leftObstacleMinX = Math.min(
     outerContainer.x,
     ...(sidePills.length ? sidePills.map(s => s.x) : [outerContainer.x]),
     repeatedBlockContainer ? repeatedBlockContainer.x - 52 : outerContainer.x
   )
-  const calloutX = leftObstacleMinX - 36
+  const calloutX = leftObstacleMinX - 42
   const topAnchor = topRowItems[0]
   const midAnchor = rowLayoutItems[Math.floor(rowLayoutItems.length / 2)]?.items[0]
   const botAnchor = botRowItems[0]
@@ -931,18 +947,32 @@ export function computeComposableDiagramLayout(
   if (topAnchor) {
     const domWrapped = wrapLines(ir.domainLabel, 26)
     const subShort = ir.subfamilyId.split('.').slice(1).join('.').replace(/_/g, ' ')
-    callouts.push({
-      x: calloutX,
-      y: topAnchor.y + 12,
-      align: 'end',
-      lines: [
-        [['Domain: ', ''], [domWrapped[0], 'accent']],
-        ...(domWrapped[1] ? [[[domWrapped[1], 'accent']] as [string, string][]] : []),
-        [['Subfamily: ', ''], [subShort, 'accent']],
-      ],
-      targetX: topAnchor.leftX - 4,
-      targetY: topAnchor.y + 24,
-    })
+    if (magnifiedInsets.length === 0) {
+      callouts.push({
+        x: outerContainer.x + outerContainer.w + 46,
+        y: topAnchor.y + 8,
+        align: 'start',
+        lines: [
+          [['Domain: ', ''], [domWrapped[0], 'accent']],
+          ...(domWrapped[1] ? [[[domWrapped[1], 'accent']] as [string, string][]] : []),
+          [['Subfamily: ', ''], [subShort, 'accent']],
+        ],
+        targetX: topAnchor.rightX + 4,
+        targetY: topAnchor.y + 26,
+      })
+    } else {
+      callouts.push({
+        x: calloutX,
+        y: topAnchor.y + 12,
+        align: 'end',
+        lines: [
+          [['Domain: ', ''], [domWrapped[0], 'accent']],
+          [['Subfamily: ', ''], [subShort, 'accent']],
+        ],
+        targetX: topAnchor.leftX - 4,
+        targetY: topAnchor.y + 24,
+      })
+    }
   }
   if (midAnchor && midAnchor.id !== topAnchor?.id && midAnchor.id !== botAnchor?.id) {
     const scaleLine: [string, string][] =
@@ -997,6 +1027,11 @@ export function computeComposableDiagramLayout(
       rr.railX += shiftX
       rr.endCx += shiftX
     }
+    for (const sk of skipRails) {
+      sk.fromX += shiftX
+      sk.railX += shiftX
+      sk.toX += shiftX
+    }
     for (const ra of residualAddNodes) ra.cx += shiftX
     for (const sp of sidePills) {
       sp.x += shiftX
@@ -1030,7 +1065,14 @@ export function computeComposableDiagramLayout(
     }
   }
 
-  const insetRight = magnifiedInsets.length > 0 ? insetX + shiftX + insetW + 60 : Math.max(outerContainer.x + outerContainer.w + 100, maxContentRight + shiftX + 140)
+  const estCalloutRight = callouts.reduce((maxR, c) => {
+    if (c.align === 'end') return maxR
+    const maxLen = Math.max(1, ...c.lines.map(r => r.map(([t]) => t).join('').length))
+    return Math.max(maxR, c.x + maxLen * 10.5)
+  }, 0)
+  const insetRight = magnifiedInsets.length > 0
+    ? insetX + shiftX + insetW + 60
+    : Math.max(outerContainer.x + outerContainer.w + 100, maxContentRight + shiftX + 140, estCalloutRight + 40)
   const totalWidth = Math.max(1120, insetRight)
   const totalHeight = Math.max(700, y + 88, nextInsetY + 60)
 
@@ -1042,6 +1084,7 @@ export function computeComposableDiagramLayout(
     rootNodes,
     allNodes,
     residualRails,
+    skipRails: skipRails.length > 0 ? skipRails : undefined,
     residualAddNodes,
     sidePills,
     externalIO,

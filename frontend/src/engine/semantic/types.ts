@@ -198,6 +198,14 @@ export interface DiagramLayout {
     endY: number
     endCx: number
   }[]
+  skipRails?: {
+    fromX: number
+    fromY: number
+    railX: number
+    toX: number
+    toY: number
+    label?: string
+  }[]
   spineEdges?: DataflowEdge[]
   internalEdges?: DataflowEdge[]
   magnifiedInsets?: MagnifiedInset[]

@@ -27,17 +27,22 @@ const FAMILY_ACCENT: Record<string, string> = {
   qwen2_5_vl: ACCENTS.violet,
   qwen2_vl: ACCENTS.violet,
   qwen3_vl: ACCENTS.violet,
+  qwen4: ACCENTS.coral,
   gemma3: ACCENTS.teal,
   gemma3_text: ACCENTS.teal,
   siglip: ACCENTS.teal,
-  vit: '#2563eb',
+  vit: '#3b5998',
   dinov2: ACCENTS.green,
-  clip: '#4f46e5',
+  clip: '#4b5590',
   pixtral: ACCENTS.amber,
   mistral3: ACCENTS.amber,
   mistral: ACCENTS.amber,
   llava: ACCENTS.coral,
   internvl: ACCENTS.green,
+  diffusers_pipeline: ACCENTS.teal,
+  stable_diffusion: ACCENTS.teal,
+  sdxl: ACCENTS.teal,
+  flux: ACCENTS.violet,
 }
 
 export function accentFor(modelType: string): string {
@@ -109,12 +114,12 @@ function rules(accent: string): string {
   .inset-accent { fill: ${CANVAS}; stroke: ${lineAccent}; stroke-width: 3.5; stroke-dasharray: 2 8; stroke-linecap: round; }
   .moepill { fill: ${INSET_GRAY}; stroke: ${INK}; stroke-width: 2.5; }
   .router { fill: ${ATTN_DARK}; stroke: ${lineAccent}; stroke-width: 3; }
-  .visionbox { fill: #312e81; stroke: ${INK}; stroke-width: 2.5; }
-  .projectorbox { fill: light-dark(#f3e8ff, #2d1547); stroke: #7c3aed; stroke-width: 2.5; }
-  .fusionbox { fill: light-dark(#ecfdf5, #15472f); stroke: light-dark(#059669, #90dfc6); stroke-width: 2.5; }
-  .crossattnbox { fill: #0f766e; stroke: ${INK}; stroke-width: 2.5; }
-  .visionouter { fill: var(--bg-app, #f8fafc); stroke: var(--text-subtle, #64748b); stroke-width: 2.5; }
-  .visionblockc { fill: light-dark(#eef2ff, #152147); stroke: #4f46e5; stroke-width: 2.5; }
+  .visionbox { fill: #2b3d59; stroke: ${INK}; stroke-width: 2.5; }
+  .projectorbox { fill: light-dark(#f4f2fa, #1f1b38); stroke: light-dark(#9f93c9, #5a4e8c); stroke-width: 2; }
+  .fusionbox { fill: light-dark(#eef6f3, #15362c); stroke: light-dark(#6fa896, #3c7564); stroke-width: 2; }
+  .crossattnbox { fill: #1b5e5a; stroke: ${INK}; stroke-width: 2.5; }
+  .visionouter { fill: var(--bg-app, #f8fafc); stroke: var(--border-strong, #cbd5e1); stroke-width: 2; }
+  .visionblockc { fill: light-dark(#f1f4fa, #1a243b); stroke: light-dark(#cbd5e1, #334155); stroke-width: 2; }
   .tagdark { fill: #000000; }
   .tagaccent { fill: ${accent}; }
   .flow { stroke: ${INK}; stroke-width: 2.5; fill: none; }

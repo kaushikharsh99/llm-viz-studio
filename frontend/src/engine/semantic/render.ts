@@ -230,9 +230,9 @@ export function renderSemanticDiagram(
   if (layout.structuralContainers) {
     for (const sc of layout.structuralContainers) {
       g.rect(sc.x, sc.y, sc.w, sc.h, 26, 'blockc')
-      const scMaxW = Math.max(110, sc.w * 0.43 - 18)
+      const scMaxW = Math.max(120, sc.w * 0.64 - 24)
       const scSize = fitFontSize(sc.label, scMaxW, 14.5, true)
-      g.text(sc.x + 18, sc.y + 26, sc.label, scSize, 'accent', 'start', 700)
+      g.text(sc.x + 18, sc.y + 24, sc.label, scSize, 'accent', 'start', 700)
       if (sc.repeatCount && sc.repeatCount > 1) {
         const braceBot = sc.y + sc.h - 14
         const braceTop = Math.max(sc.y + 42, braceBot - 92)
@@ -270,6 +270,27 @@ export function renderSemanticDiagram(
       `M ${rail.startCx} ${rail.startY} L ${rail.railX - cr} ${rail.startY} Q ${rail.railX} ${rail.startY} ${rail.railX} ${rail.startY - cr} L ${rail.railX} ${rail.endY + cr} Q ${rail.railX} ${rail.endY} ${rail.railX - cr} ${rail.endY}`
     )
     g.arrow(rail.railX - cr, rail.endY, rail.endCx, rail.endY)
+  }
+
+  // Render Orthogonal Skip Connections cleanly outside container blocks & braces
+  if (layout.skipRails && !state.focusedNodeId) {
+    for (const sk of layout.skipRails) {
+      const signY = sk.toY < sk.fromY ? -1 : 1
+      const dx = Math.abs(sk.railX - sk.fromX)
+      const dy = Math.abs(sk.toY - sk.fromY)
+      const cr = Math.min(14, dx * 0.35, dy * 0.25)
+      g.path(
+        `M ${sk.fromX} ${sk.fromY} L ${sk.railX - cr} ${sk.fromY} Q ${sk.railX} ${sk.fromY} ${sk.railX} ${sk.fromY + signY * cr} L ${sk.railX} ${sk.toY - signY * cr} Q ${sk.railX} ${sk.toY} ${sk.railX - cr} ${sk.toY} L ${sk.toX + 10} ${sk.toY}`,
+        'flow-dashed'
+      )
+      g.arrow(sk.toX + 10, sk.toY, sk.toX, sk.toY, 'flow-dashed', 10)
+      if (sk.label) {
+        const midY = (sk.fromY + sk.toY) / 2
+        const lblW = Math.max(42, textWidth(sk.label, 11, true) + 14)
+        g.rect(sk.railX - lblW / 2, midY - 11, lblW, 22, 6, 'pill')
+        g.text(sk.railX, midY + 4, sk.label, 11, 'mono', 'middle', 700)
+      }
+    }
   }
 
   if (layout.residualAddNodes) {
@@ -310,6 +331,7 @@ export function renderSemanticDiagram(
     const rightTowerClearY =
       layout.rootNodes.filter(n => n.cx > 600).reduce((m, n) => Math.max(m, n.bottomY), 1080) + 26
     let vlmLeftIdx = 0
+    let shiftedRightIdx = 0
 
     for (const inset of layout.magnifiedInsets) {
       const srcMidY = (inset.sourceTopY + inset.sourceBottomY) / 2
@@ -363,9 +385,20 @@ export function renderSemanticDiagram(
           )
           g.raw(`<circle cx="${srcNode.cx}" cy="${srcNode.topY}" r="3.5" fill="#64748b" />`)
           g.raw(`<circle cx="${inset.x}" cy="${insetMidY}" r="3.5" fill="${accent}" />`)
+        } else if (Boolean(spec.subfamilyGraph) && Math.abs(insetMidY - srcMidY) > 130) {
+          // Route vertically offset stacked composable insets along non-crossing gutter lanes
+          const idx = shiftedRightIdx++
+          const laneX = inset.x - 26 - idx * 14
+          const cr = 10
+          const signY = insetMidY >= srcMidY ? 1 : -1
+          g.raw(
+            `<path d="M ${inset.sourceX} ${srcMidY} L ${laneX - cr} ${srcMidY} Q ${laneX} ${srcMidY} ${laneX} ${srcMidY + signY * cr} L ${laneX} ${insetMidY - signY * cr} Q ${laneX} ${insetMidY} ${laneX + cr} ${insetMidY} L ${inset.x} ${insetMidY}" class="leader" fill="none" stroke-dasharray="6 5" />`
+          )
+          g.raw(`<circle cx="${inset.sourceX}" cy="${srcMidY}" r="3.5" fill="#64748b" />`)
+          g.raw(`<circle cx="${inset.x}" cy="${insetMidY}" r="3.5" fill="${accent}" />`)
         } else {
           g.raw(
-            `<polygon points="${inset.sourceX},${inset.sourceTopY} ${inset.x},${inset.y} ${inset.x},${inset.y + inset.height} ${inset.sourceX},${inset.sourceBottomY}" fill="rgba(15,23,42,0.022)" stroke="none" />`
+            `<polygon points="${inset.sourceX},${inset.sourceTopY} ${inset.x},${inset.y} ${inset.x},${inset.y + inset.height} ${inset.sourceX},${inset.sourceBottomY}" fill="rgba(15,23,42,0.018)" stroke="none" />`
           )
           g.leader(inset.sourceX, inset.sourceTopY, inset.x, inset.y)
           g.leader(inset.sourceX, inset.sourceBottomY, inset.x, inset.y + inset.height)
@@ -674,10 +707,10 @@ function renderNode(
       ? 'projectorbox'
       : isComposableNode && isCrossAttnKernel
         ? 'crossattnbox'
-        : isComposableNode && isVisionKernel
-          ? 'visionbox'
-          : isComposableNode && isAttnOrDitKernel
-            ? 'attnbox'
+        : isComposableNode && isAttnOrDitKernel
+          ? 'attnbox'
+          : isComposableNode && isVisionKernel
+            ? 'visionblockc'
             : n.kind === 'mm_fusion' || ck === 'vocoder_synth' || ck === 'action_policy' || ck === 'world_dynamics' || ok === 'renderer'
               ? 'fusionbox'
               : ck === 'moe_router' || ok === 'moe'
@@ -690,7 +723,7 @@ function renderNode(
                       ? 'pill-act'
                       : 'pill'
 
-  const isDarkComposable = pillCls === 'attnbox' || pillCls === 'crossattnbox' || pillCls === 'visionbox'
+  const isDarkComposable = pillCls === 'attnbox' || pillCls === 'crossattnbox'
   g.rect(n.x, n.y, n.width, n.height, 14, pillCls)
   const ideal = n.height < 48 ? 14.5 : 16.5
   const boldTitle = Boolean(isDarkComposable || n.kind === 'mm_fusion')
@@ -949,26 +982,26 @@ function workspaceStyles(id: string, accent: string): string {
     #${id} .surface { fill: transparent; }
     #${id} .outer { fill: var(--bg-surface, #ffffff); stroke: var(--border-strong, #cbd5e1); stroke-width: 1.5; }
     #${id} .blockc { fill: var(--bg-surface-subtle, #eef2f7); stroke: var(--border-strong, #cbd5e1); stroke-width: 1.5; }
-    #${id} .visionouter { fill: var(--bg-app, #f8fafc); stroke: light-dark(#c7d2fe, #20306f); stroke-width: 1.5; }
-    #${id} .visionblockc { fill: light-dark(#eef2ff, #152147); stroke: light-dark(#a5b4fc, #202e6f); stroke-width: 1.5; }
+    #${id} .visionouter { fill: var(--bg-app, #f8fafc); stroke: var(--border-strong, #cbd5e1); stroke-width: 1.5; }
+    #${id} .visionblockc { fill: light-dark(#f1f4fa, #1a243b); stroke: light-dark(#cbd5e1, #334155); stroke-width: 1.5; }
     #${id} .pill, #${id} .plusc { stroke: #94a3b8; stroke-width: 1.5; }
     #${id} .pill-norm { fill: var(--bg-surface-subtle, #f1f5f9); stroke: #94a3b8; stroke-width: 1.5; }
     #${id} .pill-act { fill: light-dark(${actFill}, #1e293b); stroke: ${actStroke}; stroke-width: 1.5; }
-    #${id} .pill-attn-core { fill: light-dark(#f0f9ff, #153347); stroke: #7dd3fc; stroke-width: 1.5; }
+    #${id} .pill-attn-core { fill: light-dark(#f0f9ff, #153347); stroke: light-dark(#93c5fd, #3b82f6); stroke-width: 1.5; }
     #${id} .pill-rope { fill: var(--bg-app, #f8fafc); stroke: #94a3b8; stroke-width: 1.5; }
-    #${id} .pill-adapter { fill: light-dark(#f5f3ff, #1d1547); stroke: light-dark(#c4b5fd, #30206f); stroke-width: 1.5; }
-    #${id} .pill-router { fill: light-dark(${routerFill}, #1e293b); stroke: #60a5fa; stroke-width: 1.6; }
+    #${id} .pill-adapter { fill: light-dark(#f4f2fa, #1f1b38); stroke: light-dark(#b4a7de, #4e427d); stroke-width: 1.5; }
+    #${id} .pill-router { fill: light-dark(${routerFill}, #1e293b); stroke: light-dark(#93c5fd, #4b79b8); stroke-width: 1.5; }
     #${id} .brace { stroke: var(--text-muted, #475569); stroke-width: 2.2; fill: none; stroke-linecap: round; }
     #${id} .attnbox { fill: #164e63; stroke: light-dark(#164e63, #90c9df); }
-    #${id} .visionbox { fill: #312e81; stroke: light-dark(#312e81, #9896d9); }
-    #${id} .crossattnbox { fill: #0f766e; stroke: light-dark(#0f766e, #90dfd9); }
-    #${id} .projectorbox { fill: light-dark(#f5f3ff, #1d1547); stroke: #8b5cf6; stroke-width: 2; }
-    #${id} .fusionbox { fill: light-dark(#ecfdf5, #15472f); stroke: light-dark(#10b981, #90dfc5); stroke-width: 2; }
+    #${id} .visionbox { fill: #2b3d59; stroke: light-dark(#2b3d59, #94a3b8); }
+    #${id} .crossattnbox { fill: #1b5e5a; stroke: light-dark(#1b5e5a, #90dfd9); }
+    #${id} .projectorbox { fill: light-dark(#f4f2fa, #1f1b38); stroke: light-dark(#9f93c9, #5a4e8c); stroke-width: 1.6; }
+    #${id} .fusionbox { fill: light-dark(#eef6f3, #15362c); stroke: light-dark(#6fa896, #3c7564); stroke-width: 1.6; }
     #${id} .moepill { fill: var(--border-subtle, #e2e8f0); stroke: #94a3b8; stroke-width: 1.5; }
     #${id} .router { fill: #164e63; stroke: light-dark(#164e63, #90c9df); }
     #${id} .inset, #${id} .inset-accent { fill: var(--bg-surface, #fff); stroke: ${lineAccentForWs(accent)}; stroke-width: 2.2; stroke-dasharray: 4 5; stroke-linecap: round; }
     #${id} .flow { stroke: var(--text-muted, #475569); pointer-events: none; }
-    #${id} .flow-dashed { stroke: light-dark(#0f766e, #90dfd9); stroke-width: 2.5; stroke-dasharray: 6 5; fill: none; pointer-events: none; }
+    #${id} .flow-dashed { stroke: light-dark(#475569, #94a3b8); stroke-width: 2; stroke-dasharray: 6 5; fill: none; pointer-events: none; }
     #${id} .flowhead { fill: var(--text-muted, #475569); pointer-events: none; }
     #${id} .leader { stroke: var(--text-subtle, #64748b); stroke-width: 1.5; pointer-events: none; }
     #${id} .interactive-node { cursor: pointer; }
