@@ -246,6 +246,12 @@ const RAW_TEXT_SPECS: Record<string, PartialCustom> = {
     architectureSummary: 'MXFP4-quantized sparse Mixture-of-Experts decoder alternating banded sliding-window and dense global attention with sink-token attention weights.',
     distinctiveMechanisms: ['MXFP4 4-bit block-quantized experts', 'Alternating banded window / full attention', 'Learned attention sink offsets'],
   },
+  motif: {
+    displayName: 'Motif-3 MLA + Interleaved MoE + mHC (PolyNorm)',
+    paperOrFamily: 'Motif Technologies (Motif-3-Beta)',
+    architectureSummary: 'Combines Multi-Head Latent Attention (kv_lora_rank=512, q_lora_rank=1024) with interleaved PolyNorm + mHC manifold hyper-connections, 384 routed + 1 shared MoE experts, and Multi-Token Prediction (MTP).',
+    distinctiveMechanisms: ['MLA KV compression + GDLA sliding/full interleave', 'mHC hyper-connected residual streams + PolyNorm', 'Top-8 of 384 routed MoE + 1 shared expert + MTP'],
+  },
 }
 
 const PREFIX_FALLBACK_SPECS: Array<[RegExp, string, string]> = [

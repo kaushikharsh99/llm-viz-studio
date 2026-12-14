@@ -102,6 +102,84 @@ const RAW_MM_SPECS: Record<string, PartialCustom> = {
     architectureSummary: 'Projects every image patch token from PaliGemma/Qwen2-VL to a compact 128-dim multi-vector representation scored at retrieval via late MaxSim.',
     distinctiveMechanisms: ['OCR-free raw page image patch indexing', 'Per-patch 128-dim multi-vector embeddings', 'ColBERT MaxSim late interaction scoring'],
   },
+  qwen4_moe: {
+    displayName: 'Qwen 4 Unified Native VLM + Hybrid Gated DeltaNet MoE',
+    paperOrFamily: 'Alibaba Qwen Team (Qwen4-35B-A3B)',
+    architectureSummary: 'Unifies a 2x2 spatial-merger ViT vision encoder with a 3:1 Gated DeltaNet + periodic full GQA hybrid decoder carrying 256 routed + 1 shared MoE experts and hyper-connection residual streams.',
+    distinctiveMechanisms: ['3:1 Gated DeltaNet O(1) linear recurrence + GQA', 'Top-8 of 256 routed + 1 shared MoE FFN', 'Conv3d patchify + 2x2 Spatial Merger vision tower'],
+  },
+  qwen4_exp: {
+    displayName: 'Qwen 3.8-Flash Hybrid DeltaNet Experimental VLM',
+    paperOrFamily: 'Alibaba Qwen Team (Qwen3.8-Flash-Next)',
+    architectureSummary: 'Pairs dynamic-resolution vision patching and spatial merging with high-efficiency Gated DeltaNet linear recurrence interleaved with periodic GQA layers.',
+    distinctiveMechanisms: ['Gated DeltaNet + periodic GQA recall', 'M-RoPE multimodal positional rotation', 'Spatial Merger vision-language connector'],
+  },
+  qwen3_5: {
+    displayName: 'Qwen 3.5 / 3.6 / 3.8 Native Multimodal DeltaNet Hybrid',
+    paperOrFamily: 'Alibaba Qwen Team (Qwen3.5 / Qwen3.6 / Qwen3.8)',
+    architectureSummary: 'Combines Conv3d spatial-merged native vision encoding with an interleaved 3:1 Gated DeltaNet + GQA causal backbone and shared M-RoPE coordinates.',
+    distinctiveMechanisms: ['3:1 Gated DeltaNet + GQA hybrid stack', '2x2 Spatial Merger visual token compression', 'M-RoPE unified text+image+video positioning'],
+  },
+  qwen3_5_moe: {
+    displayName: 'Qwen 3.5 / 3.6 MoE Native Multimodal DeltaNet Architecture',
+    paperOrFamily: 'Alibaba Qwen Team (Qwen3.5-397B-A17B / Qwen3.6-35B-A3B)',
+    architectureSummary: 'Scales unified vision-language modeling with Conv3d+2x2 Spatial Merger vision encoding, Gated DeltaNet hybrid layers, and ultra-sparse routed + shared MoE experts.',
+    distinctiveMechanisms: ['Ultra-sparse routed + shared MoE FFN', 'Gated DeltaNet linear recurrence + GQA', 'Native Conv3d Vision Transformer + M-RoPE'],
+  },
+  deepseek_v41: {
+    displayName: 'DeepSeek-V4.1 Multimodal MLA + DSA + MoE',
+    paperOrFamily: 'DeepSeek-AI (DeepSeek-V4.1-Flash)',
+    architectureSummary: 'Pairs visual token ingestion with compressed Multi-Head Latent Attention (MLA), DeepSeek Sparse Indexer Attention (DSA), and fine-grained shared+routed MoE.',
+    distinctiveMechanisms: ['KV-compressed Multi-Head Latent Attention (MLA)', 'DeepSeek Sparse Indexer (DSA) top-k recall', 'Vision tower + FP8 quantized routed MoE'],
+  },
+  kimi_k3: {
+    displayName: 'Kimi-K3 / K3.1 MoonViT + MLA Multimodal MoE',
+    paperOrFamily: 'Moonshot AI (Kimi-K3 / K3.1-Pro)',
+    architectureSummary: 'Connects a native-resolution MoonViT spatial encoder into an MLA-compressed DeepSeek-lineage MoE decoder engineered for trillion-scale multimodal agentic reasoning.',
+    distinctiveMechanisms: ['MoonViT 2D-RoPE patch encoder + MLP merger', 'Low-rank MLA latent KV compression', 'Fine-grained sparse routed + shared MoE'],
+  },
+  kimi_k31: {
+    displayName: 'Kimi-K3.1 Pro Multimodal MLA MoE',
+    paperOrFamily: 'Moonshot AI (Kimi-K3.1-Pro)',
+    architectureSummary: 'Upgrades Kimi-K3 with deeper MoonViT visual grounding, compressed MLA attention, and scaled sparse MoE expert routing.',
+    distinctiveMechanisms: ['MoonViT spatial vision encoder + merger', 'Compressed MLA KV-cache attention', 'Sparse routed + shared MoE FFN'],
+  },
+  mistral_large4: {
+    displayName: 'Mistral Large 4 1T-A52B Multimodal MoE',
+    paperOrFamily: 'Mistral AI (Mistral-Large-4-1T-A52B)',
+    architectureSummary: 'Routes a native Pixtral vision encoder + spatial patch merger into a 1T-class sparse Mixture-of-Experts Mistral decoder activation-budgeted at 52B active parameters.',
+    distinctiveMechanisms: ['Pixtral 2D-RoPE vision tower + patch merger', 'Sparse routed + shared MoE (52B active)', 'GQA/MLA long-context Mistral decoder'],
+  },
+  hy_v4_flash: {
+    displayName: 'Hunyuan V4 Flash Multimodal Cross-Layer MoE',
+    paperOrFamily: 'Tencent Hunyuan (Hy4-flash)',
+    architectureSummary: 'Couples vision token projection with Hunyuan Cross-Layer Attention KV sharing and high-sparsity routed + shared MoE layers.',
+    distinctiveMechanisms: ['Cross-Layer Attention (CLA) KV sharing', 'Fine-grained sparse MoE FFN', 'Native vision-language token fusion'],
+  },
+  muse_glimmer: {
+    displayName: 'Muse-Glimmer-30B Multimodal MoE',
+    paperOrFamily: 'Meta-Models (Muse-Glimmer-30B)',
+    architectureSummary: 'Integrates visual token embeddings into a 30B sparse routed Mixture-of-Experts decoder with QK-Norm attention.',
+    distinctiveMechanisms: ['Multimodal vision-to-LM projection', 'Sparse top-K routed MoE experts', 'QK-Norm Pre-RMSNorm decoder blocks'],
+  },
+  pro_v: {
+    displayName: 'LongCat-2.5 Multimodal Shortcut MoE',
+    paperOrFamily: 'Meituan LongCat (LongCat-2.5)',
+    architectureSummary: 'Pairs dynamic-tile vision encoding with zero-compute skip/shortcut routed MoE blocks for high-throughput multimodal generation.',
+    distinctiveMechanisms: ['Dynamic-tile vision projector', 'Shortcut / zero-compute expert routing', 'Pre-RMSNorm GQA backbone'],
+  },
+  inkling2: {
+    displayName: 'Inkling-2 Hybrid Linear-Attention Multimodal Model',
+    paperOrFamily: 'Thinking Machines (Inkling-2-Small)',
+    architectureSummary: 'Blends visual prefix encoding with hybrid linear recurrence and sparse/gated attention layers for sub-quadratic long-context reasoning.',
+    distinctiveMechanisms: ['Hybrid linear + softmax attention interleaving', 'Multimodal vision prefix projection', 'Pre-RMSNorm gated FFN stack'],
+  },
+  inkling2_loop: {
+    displayName: 'Inkling-2 Looped Recurrent-Depth Multimodal Model',
+    paperOrFamily: 'Thinking Machines (Inkling-2-Mini)',
+    architectureSummary: 'Uses weight-tied looped recurrent middle Transformer blocks over fused vision+text representations to scale test-time latent compute depth.',
+    distinctiveMechanisms: ['Weight-tied recurrent depth looping (n_recurrent_loops)', 'Vision + text unified token sequence', 'Compact footprint with deep iterative refinement'],
+  },
 }
 
 export function resolveMultimodalCustomizer(

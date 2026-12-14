@@ -7,8 +7,8 @@ import type { ArchFamilyPlugin } from './types'
 
 export const deepseekFamily: ArchFamilyPlugin = {
   id: 'deepseek',
-  modelTypes: ['deepseek', 'deepseek_v2', 'deepseek_v3', 'deepseek_v32', 'deepseek_v4', 'deepseek_v41', 'multi_modality'],
-  architectures: ['DeepseekForCausalLM', 'DeepseekV2ForCausalLM', 'DeepseekV3ForCausalLM', 'DeepseekV4ForCausalLM'],
+  modelTypes: ['deepseek', 'deepseek_v2', 'deepseek_v3', 'deepseek_v32', 'deepseek_v4', 'deepseek_v41', 'multi_modality', 'motif'],
+  architectures: ['DeepseekForCausalLM', 'DeepseekV2ForCausalLM', 'DeepseekV3ForCausalLM', 'DeepseekV4ForCausalLM', 'MotifForCausalLM'],
   applyTextOverrides({ cfg }) {
     const hasDsa = Boolean(cfg.index_topk || cfg.index_head_dim || cfg.indexer_heads)
     const mtp = typeof cfg.num_nextn_predict_layers === 'number' && cfg.num_nextn_predict_layers > 0

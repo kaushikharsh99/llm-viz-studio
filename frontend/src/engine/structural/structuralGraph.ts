@@ -5,6 +5,7 @@
  */
 import type { MetadataCoverage, TensorInfo, TensorRef } from '../../graph/types'
 import { buildSubfamilyEngineIR, classifyDomainArchitecture } from '../domains/classifier'
+import { resolveModularArchitecture } from '../models'
 import type { ArchSpec, StructuralModuleNode, StructuralOpKind, StructuralSpec } from '../spec'
 
 const QUANT_SCALE_RE = /(?:^|\.)(?:weight_scale(?:_inv)?|scale_inv|input_scale|activation_scale|weight_amax|amax|qzeros|outer_scale_denominator)$/i
@@ -395,6 +396,8 @@ export function buildStructuralArchSpec(
     adapterConfig?: Record<string, any> | null
     coverage?: MetadataCoverage | null
     isLocal?: boolean
+    pipelineTag?: string | null
+    libraryName?: string | null
   }
 ): ArchSpec {
   const { root, totalVerifiedParams, tensorCount, notes } = buildStructuralModuleTree(tensors)
@@ -438,6 +441,8 @@ export function buildStructuralArchSpec(
     adapterConfig: opts?.adapterConfig,
     modelId: name,
     tensors,
+    pipelineTag: opts?.pipelineTag,
+    libraryName: opts?.libraryName,
   })
   const classification = {
     ...domainInfo.classification,
@@ -455,6 +460,11 @@ export function buildStructuralArchSpec(
         })
       : null
 
+  const modularResolved = resolveModularArchitecture({
+    modelId: name,
+    modelType: rawCfg?.model_type ?? null,
+    pipelineClass: pipelineClass ?? null,
+  })
   return {
     name,
     model_type: mt,
@@ -502,6 +512,7 @@ export function buildStructuralArchSpec(
     structural,
     subfamilyGraph: matchedSubfamilyGraph,
     domainClassification: classification,
+    customArch: modularResolved?.customSpec ?? null,
     perLayerSchedule: domainInfo.perLayerSchedule,
     quantization: classification.quantization ?? null,
     requires_trust_remote_code: classification.requiresTrustRemoteCode ?? false,

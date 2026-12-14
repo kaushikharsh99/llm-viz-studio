@@ -210,7 +210,6 @@
         "nvidia/parakeet-tdt-0.6b-v2",
         "nvidia/canary-qwen-2.5b",
         "nvidia/canary-1b",
-        "nvidia/Nemotron-4-340B-Instruct",
         "espnet/owsm_v3.1_ebf"
       ]
     },
@@ -454,6 +453,37 @@
       "repos": [
         "Plachta/Seed-VC"
       ]
+    },
+    {
+      "archKey": "seamless_m4t_v2",
+      "subfamilyId": "audio.speech_to_speech",
+      "priority": "P1",
+      "repos": [
+        "facebook/seamless-m4t-v2-large"
+      ]
+    },
+    {
+      "archKey": "llm_codec_tts",
+      "subfamilyId": "audio.ar_codec_tts_music",
+      "priority": "P1",
+      "repos": [
+        "canopylabs/orpheus-3b-0.1-ft",
+        "HKUSTAudio/Llasa-3B",
+        "maya-research/maya1",
+        "neuphonic/neutts-air",
+        "OuteAI/OuteTTS-0.3-500M"
+      ]
+    },
+    {
+      "archKey": "tangoflux",
+      "subfamilyId": "audio.diffusion_latent_and_dit",
+      "priority": "P2",
+      "repos": [
+        "declare-lab/TangoFlux",
+        "riffusion/riffusion-model-v1"
+      ]
     }
-  ]
+  ],
+  "modelCount": 125,
+  "architectureKeyCount": 51
 }

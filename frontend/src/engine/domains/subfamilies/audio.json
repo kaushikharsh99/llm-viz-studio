@@ -813,6 +813,11 @@
       "tortoise-tts",
       "voxcpm",
       "zonos",
+      "orpheus",
+      "llasa",
+      "neutts",
+      "outetts",
+      "maya1",
       "melotts",
       "piper-voices"
     ],
@@ -1356,7 +1361,9 @@
       "ace-music",
       "jasco",
       "mmaudio",
-      "magnet-medium"
+      "magnet-medium",
+      "tangoflux",
+      "riffusion"
     ],
     "stages": [
       {
@@ -2272,7 +2279,8 @@
     ],
     "modelTypes": [
       "seamlessexpressive",
-      "speech_to_speech"
+      "speech_to_speech",
+      "seamless_m4t_v2"
     ],
     "architectures": [
       "SeamlessM4Tv2ForSpeechToSpeech",

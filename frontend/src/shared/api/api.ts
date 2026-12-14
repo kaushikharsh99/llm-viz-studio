@@ -233,9 +233,10 @@ async function resolveArchOrStructural(modelId: string): Promise<ArchSpec> {
     }
   }
 
-  // Fallback Rung 3: Check Diffusers model_index.json, Sentence-Transformers modules.json, PEFT adapter_config.json, and/or SafeTensors headers across repo containers
+  // Fallback Rung 3: Check Diffusers model_index.json, Sentence-Transformers modules.json, PEFT adapter_config.json, HF Repo API meta, and/or SafeTensors headers
   const shouldProbeManifests = configHttpError?.status === 404 || rawJson == null
-  const [modelIndex, modulesRaw, adapterConfig, inv] = await Promise.all([
+  const [repoMetaRaw, modelIndex, modulesRaw, adapterConfig, inv] = await Promise.all([
+    shouldProbeManifests ? tryFetchJson(`https://huggingface.co/api/models/${modelId}`) : Promise.resolve(null),
     shouldProbeManifests
       ? tryFetchJson(`https://huggingface.co/${modelId}/raw/main/model_index.json`)
       : Promise.resolve(null),
@@ -252,6 +253,26 @@ async function resolveArchOrStructural(modelId: string): Promise<ArchSpec> {
     })),
   ])
   const modulesJson = Array.isArray(modulesRaw) ? modulesRaw : null
+  const pipelineTag =
+    typeof repoMetaRaw?.pipeline_tag === 'string' && repoMetaRaw.pipeline_tag.trim()
+      ? repoMetaRaw.pipeline_tag.trim()
+      : null
+  const libraryName =
+    typeof repoMetaRaw?.library_name === 'string' && repoMetaRaw.library_name.trim()
+      ? repoMetaRaw.library_name.trim()
+      : null
+
+  if (!rawJson && !modelIndex && Array.isArray(repoMetaRaw?.siblings)) {
+    const siblingFiles: string[] = repoMetaRaw.siblings
+      .map((s: any) => (typeof s?.rfilename === 'string' ? s.rfilename : ''))
+      .filter(Boolean)
+    const nestedCfgPath =
+      siblingFiles.find(f => f === 'transformer/config.json' || f === 'unet/config.json' || f === 'asset/gpt/config.json') ||
+      siblingFiles.find(f => f.endsWith('/config.json') && !f.includes('tokenizer') && !f.includes('safety'))
+    if (nestedCfgPath) {
+      rawJson = await tryFetchJson(`https://huggingface.co/${modelId}/raw/main/${nestedCfgPath}`)
+    }
+  }
 
   if (inv.available && inv.tensors.length > 0) {
     return buildStructuralArchSpec(modelId, inv.tensors, {
@@ -261,12 +282,16 @@ async function resolveArchOrStructural(modelId: string): Promise<ArchSpec> {
       adapterConfig,
       coverage: inv.coverage,
       isLocal: false,
+      pipelineTag,
+      libraryName,
     })
   }
 
-  if (configHttpError && !modelIndex && !modulesJson && !adapterConfig) throw configHttpError
-  // Parse cleanly using manifests or empty rawConfig fallback
-  return parseConfig(rawJson || {}, modelId, { modelIndex, modulesJson, adapterConfig })
+  if (configHttpError && !modelIndex && !modulesJson && !adapterConfig && !rawJson && !pipelineTag && !libraryName) {
+    throw configHttpError
+  }
+  // Parse cleanly using manifests, repo metadata, or nested config fallback
+  return parseConfig(rawJson || {}, modelId, { modelIndex, modulesJson, adapterConfig, pipelineTag, libraryName })
 }
 
 export function fetchArchSpec(modelId: string, signal?: AbortSignal): Promise<ArchSpec> {

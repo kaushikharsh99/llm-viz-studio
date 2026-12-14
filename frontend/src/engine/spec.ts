@@ -737,7 +737,7 @@ function parseVisionConfig(
     ? vcfg.depths.reduce((acc: number, d: any) => acc + (typeof d === 'number' && d > 0 ? d : 0), 0)
     : null
   const hidden =
-    getVal<number>(vcfg, 'hidden_size', 'embed_dim', 'd_model', 'dim', 'width', 'decoder_dmodel') ??
+    getVal<number>(vcfg, 'hidden_size', 'embed_dim', 'd_model', 'dim', 'width', 'decoder_dmodel', 'n_embd') ??
     famOv.hidden ??
     null
   const layers =
@@ -762,7 +762,7 @@ function parseVisionConfig(
     : (rawKvHeads ?? heads)
   const headDim = getVal<number>(vcfg, 'head_dim') ?? Math.floor(hidden / heads)
 
-  let inter = getVal<number>(vcfg, 'intermediate_size', 'ffn_dim')
+  let inter = getVal<number>(vcfg, 'intermediate_size', 'ffn_dim', 'n_inner')
   if (inter === null && typeof vcfg.mlp_ratio === 'number') {
     inter = Math.round(hidden * vcfg.mlp_ratio)
   }
@@ -777,7 +777,7 @@ function parseVisionConfig(
   const patchEmbedKind: VisionPatchEmbedKind =
     temporalPatchSize !== null ? 'conv3d' : 'conv2d'
 
-  const rawImageSize = getVal<number | [number, number]>(vcfg, 'image_size')
+  const rawImageSize = getVal<number | [number, number]>(vcfg, 'image_size', 'img_size')
   const imageSize: number | [number, number] | null =
     typeof rawImageSize === 'number' || (Array.isArray(rawImageSize) && rawImageSize.length === 2)
       ? rawImageSize
@@ -1033,8 +1033,11 @@ function parseTextSpec(
       : null
   let pattern: string | null = null
   if (sliding) {
-    if (cfg.sliding_window_pattern) {
-      pattern = `${cfg.sliding_window_pattern - 1} local : 1 global`
+    const swp = cfg.sliding_window_pattern ?? cfg.sliding_window_period
+    if (typeof swp === 'number' && Number.isFinite(swp) && swp > 1) {
+      pattern = `${swp - 1} local : 1 global`
+    } else if (typeof swp === 'string' && swp.trim()) {
+      pattern = swp.trim()
     } else if (fam.slidingPattern) {
       pattern = fam.slidingPattern
     } else if (Array.isArray(cfg.layer_types)) {
@@ -1077,29 +1080,41 @@ function parseTextSpec(
   }
 
   let moe: MoE | null = null
-  const nExperts = getVal<number>(cfg, 'num_experts', 'n_routed_experts', 'num_local_experts', 'moe_num_experts')
+  const resolvePositiveInt = (raw: any): number | null => {
+    if (Array.isArray(raw)) {
+      const nums = raw.filter((v): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0)
+      return nums.length > 0 ? Math.round(nums[0]) : null
+    }
+    return typeof raw === 'number' && Number.isFinite(raw) ? Math.round(raw) : null
+  }
+  const nExperts = resolvePositiveInt(getVal<number | number[]>(cfg, 'num_experts', 'n_routed_experts', 'num_local_experts', 'moe_num_experts'))
   if (nExperts && nExperts > 1) {
-    const sharedInterSize = getVal<number>(cfg, 'shared_expert_intermediate_size', 'shared_intermediate_size')
-    let shared = getVal<number>(cfg, 'n_shared_experts', 'num_shared_experts') ?? 0
+    const sharedInterSize = resolvePositiveInt(getVal<number | number[]>(cfg, 'shared_expert_intermediate_size', 'shared_intermediate_size'))
+    let shared = resolvePositiveInt(getVal<number | number[]>(cfg, 'n_shared_experts', 'num_shared_experts', 'num_shared_expert')) ?? 0
     if (!shared && sharedInterSize) {
       shared = 1
     }
-    moe = {
-      num_experts: nExperts,
-      experts_per_tok:
-        getVal<number>(
+    const epk =
+      resolvePositiveInt(
+        getVal<number | number[]>(
           cfg,
           'num_experts_per_tok',
           'experts_per_token',
           'num_experts_per_token',
           'moe_topk',
           'moe_top_k',
+          'experts_top_k',
           'num_selected_experts'
-        ) ?? 1,
+        )
+      ) ?? 1
+    const moeInterVal = resolvePositiveInt(getVal<number | number[]>(cfg, 'moe_intermediate_size')) ?? inter
+    moe = {
+      num_experts: nExperts,
+      experts_per_tok: epk,
       shared_experts: shared,
-      moe_intermediate_size: getVal<number>(cfg, 'moe_intermediate_size') ?? inter,
+      moe_intermediate_size: moeInterVal,
       shared_expert_intermediate_size: sharedInterSize,
-      dense_layers: cfg.first_k_dense_replace || 0,
+      dense_layers: cfg.first_k_dense_replace ?? cfg.n_dense_first_layers ?? 0,
       decoder_sparse_step: getVal<number>(cfg, 'decoder_sparse_step') ?? 1,
       mlp_only_layers: Array.isArray(cfg.mlp_only_layers) ? cfg.mlp_only_layers : [],
     }
@@ -1171,13 +1186,19 @@ function parseTextSpec(
 
   const { bytes: dtypeBytes, dtype: dtypeName, assumed: dtypeAssumed } = dtypeFromConfig(cfg)
 
+  const swStride =
+    typeof cfg.sliding_window_pattern === 'number' && cfg.sliding_window_pattern > 1
+      ? cfg.sliding_window_pattern
+      : typeof cfg.sliding_window_period === 'number' && cfg.sliding_window_period > 1
+        ? cfg.sliding_window_period
+        : null
   const layerTypes: string[] | null = Array.isArray(cfg.layer_types)
     ? cfg.layer_types
     : fam.layerTypes
       ? fam.layerTypes
-      : typeof cfg.sliding_window_pattern === 'number' && cfg.sliding_window_pattern > 1
+      : swStride !== null
         ? Array.from({ length: layers }, (_, i) =>
-            (i + 1) % cfg.sliding_window_pattern === 0 ? 'full_attention' : 'sliding_attention'
+            (i + 1) % swStride === 0 ? 'full_attention' : 'sliding_attention'
           )
         : null
 
@@ -1557,7 +1578,11 @@ function parseNativeSpec(
     isDualEncoder ||
     VISION_MODEL_TYPES.has(outerMt) ||
     VISION_ARCHITECTURES.has(outerArch) ||
-    ('image_size' in rawCfg && 'patch_size' in rawCfg && rawCfg.vocab_size == null && !hasTextSubCfg) ||
+    outerArch === 'NomicVisionModel' ||
+    (('image_size' in rawCfg || 'img_size' in rawCfg) &&
+      'patch_size' in rawCfg &&
+      (!rawCfg.vocab_size || rawCfg.vocab_size === 0) &&
+      !hasTextSubCfg) ||
     (hasVisionCfg && !hasTextSubCfg && rawCfg.vocab_size == null)
 
   if (isPureVision) {

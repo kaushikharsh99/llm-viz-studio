@@ -784,6 +784,109 @@
       "repos": [
         "xai-org/grok-2"
       ]
+    },
+    {
+      "archKey": "deepseek_v41",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "deepseek-ai/DeepSeek-V4.1-Flash",
+        "deepseek-ai/DeepSeek-V4.1-Flash-1017"
+      ]
+    },
+    {
+      "archKey": "pro_v",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "meituan-longcat/LongCat-2.5"
+      ]
+    },
+    {
+      "archKey": "muse_glimmer",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "meta-models/Muse-Glimmer-30B"
+      ]
+    },
+    {
+      "archKey": "mistral_large4",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "mistralai/Mistral-Large-4-1T-A52B"
+      ]
+    },
+    {
+      "archKey": "kimi_k3",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "moonshotai/Kimi-K3"
+      ]
+    },
+    {
+      "archKey": "kimi_k31",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "moonshotai/Kimi-K3.1-Pro"
+      ]
+    },
+    {
+      "archKey": "qwen3_5",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "Qwen/Qwen3.5-0.8B",
+        "Qwen/Qwen3.5-4B",
+        "Qwen/Qwen3.6-27B",
+        "Qwen/Qwen3.8-27B"
+      ]
+    },
+    {
+      "archKey": "qwen3_5_moe",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "Qwen/Qwen3.5-397B-A17B",
+        "Qwen/Qwen3.6-35B-A3B"
+      ]
+    },
+    {
+      "archKey": "qwen4_exp",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "Qwen/Qwen3.8-Flash-Next"
+      ]
+    },
+    {
+      "archKey": "hy_v4_flash",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "tencent/Hy4-flash"
+      ]
+    },
+    {
+      "archKey": "inkling2_loop",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "thinkingmachines/Inkling-2-Mini"
+      ]
+    },
+    {
+      "archKey": "inkling2",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "thinkingmachines/Inkling-2-Small"
+      ]
     }
-  ]
+  ],
+  "modelCount": 178,
+  "architectureKeyCount": 101
 }

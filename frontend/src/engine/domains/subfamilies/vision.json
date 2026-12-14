@@ -4538,7 +4538,6 @@
     "priority": "P6",
     "status": "supported",
     "modelTypes": [
-      "raft",
       "cotracker",
       "tapir"
     ],
@@ -4557,7 +4556,8 @@
       "video-classification"
     ],
     "repoKeywords": [
-      "raft",
+      "nvidia/raft",
+      "raft-",
       "cotracker",
       "tapir",
       "optical-flow",

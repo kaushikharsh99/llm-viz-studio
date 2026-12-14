@@ -11,10 +11,8 @@
         "Comfy-Org/Flux-2-Klein-4B",
         "Comfy-Org/Flux-2-Dev",
         "ideogram-ai/Ideogram-4.6-dev",
-        "declare-lab/TangoFlux",
         "tencent/HunyuanImage-2.1",
-        "inclusionAI/AI-Transparency",
-        "rain1011/pyramid-flow-sd3"
+        "inclusionAI/AI-Transparency"
       ]
     },
     {
@@ -28,8 +26,7 @@
         "CompVis/stable-diffusion-v1-4",
         "SG161222/Realistic_Vision_V5.1_noVAE",
         "Lykon/dreamshaper-8",
-        "prompthero/openjourney",
-        "riffusion/riffusion-model-v1"
+        "prompthero/openjourney"
       ]
     },
     {
@@ -116,14 +113,6 @@
       "priority": "P0",
       "repos": [
         "MiniMaxAI/MiniMax-H3-Image"
-      ]
-    },
-    {
-      "archKey": "MiniMaxH3ModularPipeline",
-      "subfamilyId": "vision.diffusion_latent_unet",
-      "priority": "P0",
-      "repos": [
-        "MiniMaxAI/MiniMax-H3"
       ]
     },
     {
@@ -504,9 +493,7 @@
       "subfamilyId": "vision.optical_flow_tracking",
       "priority": "P2",
       "repos": [
-        "facebook/cotracker3",
-        "VideoCrafter/VideoCrafter2",
-        "wyysf/CraftsMan"
+        "facebook/cotracker3"
       ]
     },
     {
@@ -541,8 +528,7 @@
       "subfamilyId": "vision.diffusion_linear_attention_dit",
       "priority": "P2",
       "repos": [
-        "Efficient-Large-Model/Sana_1600M_1024px",
-        "Efficient-Large-Model/Sana-Video_2.5"
+        "Efficient-Large-Model/Sana_1600M_1024px"
       ]
     },
     {
@@ -853,6 +839,32 @@
       "repos": [
         "warp-ai/wuerstchen"
       ]
+    },
+    {
+      "archKey": "NomicVisionModel",
+      "subfamilyId": "vision.isotropic_vit",
+      "priority": "P1",
+      "repos": [
+        "nomic-ai/nomic-embed-vision-v1.5"
+      ]
+    },
+    {
+      "archKey": "omnigen",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P1",
+      "repos": [
+        "Shitao/OmniGen-v1"
+      ]
+    },
+    {
+      "archKey": "MiniMaxH3ImageModularPipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P2",
+      "repos": [
+        "MiniMaxAI/MiniMax-H3-Image"
+      ]
     }
-  ]
+  ],
+  "modelCount": 198,
+  "architectureKeyCount": 95
 }

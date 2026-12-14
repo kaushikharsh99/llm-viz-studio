@@ -413,35 +413,129 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
     })
   }
 
-  // Rung 2: Explicit catalog matching (exact model_type / architectures / diffusersClasses before collapsed sub-config fallback)
+  // Rung 2: Priority modality overrides & explicit catalog matching
   const rawClassName = String(rawCfg._class_name ?? cfg._class_name ?? '').trim().toLowerCase()
+  const lookupEntry = (id: string) => CATALOG.subfamilies.find(s => s.id === id) ?? null
+  const hasVlmTower = Boolean(rawCfg.vision_config || rawCfg.visual)
+  const isVlmPipeline =
+    pipelineTag === 'image-text-to-text' ||
+    pipelineTag === 'image-to-text' ||
+    pipelineTag === 'visual-question-answering'
+
+  if (pipelineTag === 'text-to-audio' || /\b(tangoflux|riffusion)\b/i.test(lowId)) {
+    const audDif = lookupEntry('audio.diffusion_latent_and_dit')
+    if (audDif) {
+      return buildResult({
+        entry: audDif,
+        family: 'audio',
+        confidence: 'explicit',
+        evidence: [`audio diffusion override (${pipelineTag || lowId}) matched ${audDif.id}`],
+      })
+    }
+  }
+  if (
+    (pipelineTag === 'text-to-speech' || /\b(orpheus|llasa|neutts|outetts|maya1)\b/i.test(lowId)) &&
+    !hasVlmTower &&
+    !rawCfg.talker_config
+  ) {
+    const codecTts = lookupEntry('audio.ar_codec_tts_music')
+    if (codecTts) {
+      return buildResult({
+        entry: codecTts,
+        family: 'audio',
+        confidence: 'explicit',
+        evidence: [`TTS codec/LM override (${pipelineTag || lowId}) matched ${codecTts.id}`],
+      })
+    }
+  }
+  if (
+    pipelineTag === 'text-to-video' ||
+    pipelineTag === 'image-to-video' ||
+    pipelineTag === 'image-text-to-video' ||
+    /sana[-_]?video|pyramid[-_]?flow|minimax[-_]?h3(?!-image)/i.test(lowId) ||
+    rawClassName === 'minimaxh3modularpipeline'
+  ) {
+    const vidEntry = lookupEntry('video.diffusion_dit_flow_generation')
+    if (vidEntry && !/MotifForCausalLM/i.test(archs.join(' '))) {
+      return buildResult({
+        entry: vidEntry,
+        family: 'video',
+        confidence: 'explicit',
+        evidence: [`video pipeline override (${pipelineTag || rawClassName || lowId}) matched ${vidEntry.id}`],
+      })
+    }
+  }
+  if (pipelineTag === 'text-to-3d' || /craftsman/i.test(lowId)) {
+    const s3d = lookupEntry('spatial_3d.3d_shape_generation')
+    if (s3d) {
+      return buildResult({
+        entry: s3d,
+        family: 'spatial_3d',
+        confidence: 'explicit',
+        evidence: [`text-to-3d / CraftsMan override matched ${s3d.id}`],
+      })
+    }
+  }
+  if (
+    archs.some(a => /NomicVisionModel/i.test(a)) ||
+    (mt === 'nomic_bert' && Number(cfg.img_size ?? 0) > 0 && (!cfg.vocab_size || Number(cfg.vocab_size) === 0))
+  ) {
+    const vitEntry = lookupEntry('vision.isotropic_vit')
+    if (vitEntry) {
+      return buildResult({
+        entry: vitEntry,
+        family: 'vision',
+        confidence: 'explicit',
+        evidence: ['NomicVisionModel / pixel nomic_bert routed to vision.isotropic_vit'],
+      })
+    }
+  }
+  if ((pipelineTag === 'text-to-image' || /omnigen/i.test(lowId)) && !hasVlmTower && !rawClassName && mt === 'phi3') {
+    const mmditEntry = lookupEntry('vision.diffusion_mmdit_flow_matching')
+    if (mmditEntry) {
+      return buildResult({
+        entry: mmditEntry,
+        family: 'vision',
+        confidence: 'explicit',
+        evidence: ['OmniGen / T2I phi3 backbone routed to vision.diffusion_mmdit_flow_matching'],
+      })
+    }
+  }
+
   for (const entry of CATALOG.subfamilies) {
-    const mts = (entry.modelTypes ?? []).map(x => x.toLowerCase())
-    if (mt && mts.includes(mt)) {
+    const promoteTextToVlm = (evidence: string) => {
+      if (
+        entry.domainFamily === 'text' &&
+        (hasVlmTower || isVlmPipeline || archLower.some(a => a.includes('conditionalgeneration') && hasVlmTower))
+      ) {
+        const vlmEntry = lookupEntry('multimodal.spatial_merger_vlm')
+        if (vlmEntry) {
+          return buildResult({
+            entry: vlmEntry,
+            family: 'multimodal',
+            confidence: 'explicit',
+            evidence: [`${evidence}; promoted VLM tower -> ${vlmEntry.id}`],
+          })
+        }
+      }
       return buildResult({
         entry,
         family: entry.domainFamily,
         confidence: 'explicit',
-        evidence: [`model_type=${mt} matched ${entry.id}`],
+        evidence: [evidence],
       })
+    }
+    const mts = (entry.modelTypes ?? []).map(x => x.toLowerCase())
+    if (mt && mts.includes(mt)) {
+      return promoteTextToVlm(`model_type=${mt} matched ${entry.id}`)
     }
     const entryArchs = (entry.architectures ?? []).map(x => x.toLowerCase())
     if (entryArchs.length > 0 && archLower.some(a => entryArchs.includes(a))) {
-      return buildResult({
-        entry,
-        family: entry.domainFamily,
-        confidence: 'explicit',
-        evidence: [`architectures=${archs[0]} matched ${entry.id}`],
-      })
+      return promoteTextToVlm(`architectures=${archs[0]} matched ${entry.id}`)
     }
     const entryDiffCls = (entry.diffusersClasses ?? []).map(x => x.toLowerCase())
     if (rawClassName && entryDiffCls.includes(rawClassName)) {
-      return buildResult({
-        entry,
-        family: entry.domainFamily,
-        confidence: 'explicit',
-        evidence: [`_class_name=${rawCfg._class_name ?? cfg._class_name} matched ${entry.id}`],
-      })
+      return promoteTextToVlm(`_class_name=${rawCfg._class_name ?? cfg._class_name} matched ${entry.id}`)
     }
   }
   if (collapsedMt && collapsedMt !== mt) {
@@ -531,12 +625,22 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
     })
   }
 
+  const matchesRepoKeyword = (kw: string): boolean => {
+    const lkw = kw.toLowerCase()
+    if (!lkw) return false
+    if (lkw.length <= 4) {
+      const escaped = lkw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      return new RegExp(`(?:^|[/\\-_.0-9])${escaped}(?:$|[/\\-_.0-9])`).test(lowId)
+    }
+    return lowId.includes(lkw)
+  }
+
   const matchByLongestRepoKeyword = (preferDomains?: Set<DomainFamilyId>): { entry: SubfamilyCatalogEntry; kw: string } | null => {
     let best: { entry: SubfamilyCatalogEntry; kw: string } | null = null
     for (const entry of CATALOG.subfamilies) {
       if (preferDomains && !preferDomains.has(entry.domainFamily)) continue
       for (const kw of entry.repoKeywords ?? []) {
-        if (kw && lowId.includes(kw.toLowerCase())) {
+        if (kw && matchesRepoKeyword(kw)) {
           if (!best || kw.length > best.kw.length) {
             best = { entry, kw }
           }
@@ -593,6 +697,7 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
 
   // Rung 4: Config signature keys across all 18 families
   for (const entry of CATALOG.subfamilies) {
+    if (entry.id === 'multimodal.early_fusion_moe_vlm' && !hasVlmTower && !isVlmPipeline) continue
     const keys = entry.configKeys ?? []
     const hitKey = keys.find(k => cfgKeys.has(k))
     if (hitKey) {

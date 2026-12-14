@@ -439,11 +439,12 @@ def _classify_modality(cfg: dict, outer_arch: str, outer_mt: str) -> str:
     if (
         outer_mt in VISION_MODEL_TYPES
         or outer_arch in VISION_ARCHS
+        or outer_arch == "NomicVisionModel"
         or (has_vision and not has_text_sub and cfg.get("vocab_size") is None)
         or (
-            cfg.get("image_size") is not None
+            (cfg.get("image_size") is not None or cfg.get("img_size") is not None)
             and cfg.get("patch_size") is not None
-            and cfg.get("vocab_size") is None
+            and not cfg.get("vocab_size")
             and not has_text_sub
         )
     ):
@@ -578,7 +579,7 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
             for i in range(len(dims))
         ]
     else:
-        raw_hidden = _get(vcfg, "hidden_size", "embed_dim", "d_model", "dim", "width", "decoder_dmodel")
+        raw_hidden = _get(vcfg, "hidden_size", "embed_dim", "d_model", "dim", "width", "decoder_dmodel", "n_embd")
         if raw_hidden is None and isinstance(vcfg.get("hidden_sizes"), list):
             hs = [int(x) for x in vcfg["hidden_sizes"] if isinstance(x, (int, float))]
             raw_hidden = hs[-1] if hs else None
@@ -614,7 +615,7 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
     kv_heads = _resolve_scalar_or_last_int(_get(vcfg, "num_key_value_heads", "num_kv_heads")) or heads
     head_dim = _get(vcfg, "head_dim", default=hidden // heads)
 
-    inter = _get(vcfg, "intermediate_size", "ffn_dim")
+    inter = _get(vcfg, "intermediate_size", "ffn_dim", "n_inner")
     if inter is None:
         mlp_ratio = vcfg.get("mlp_ratio")
         if isinstance(mlp_ratio, (int, float)) and mlp_ratio:
@@ -635,7 +636,7 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
     temporal_patch_size = vcfg.get("temporal_patch_size")
     patch_embed_kind = "conv3d" if temporal_patch_size is not None else "conv2d"
 
-    raw_image_size = vcfg.get("image_size")
+    raw_image_size = _get(vcfg, "image_size", "img_size")
     explicit_null_image_size = "image_size" in vcfg and raw_image_size is None
     raw_num_patches = vcfg.get("num_patches")
     has_explicit_num_patches = isinstance(raw_num_patches, int) and not isinstance(raw_num_patches, bool) and raw_num_patches > 0
@@ -1109,9 +1110,11 @@ def _parse_text_spec(
     ) if cfg.get("use_sliding_window", True) else None
     pattern = None
     if sliding:
-        if cfg.get("sliding_window_pattern"):
-            n = cfg["sliding_window_pattern"]
-            pattern = f"{n - 1} local : 1 global"
+        swp = cfg.get("sliding_window_pattern") or cfg.get("sliding_window_period")
+        if isinstance(swp, int) and swp > 1:
+            pattern = f"{swp - 1} local : 1 global"
+        elif isinstance(swp, str) and swp.strip():
+            pattern = swp.strip()
         elif model_type == "modernbert" and isinstance(cfg.get("global_attn_every_n_layers"), int) and cfg["global_attn_every_n_layers"] > 1:
             pattern = f"{cfg['global_attn_every_n_layers'] - 1} local : 1 global"
         elif cfg.get("layer_types"):
@@ -1162,7 +1165,7 @@ def _parse_text_spec(
 
     # --- MoE ---
     moe = None
-    n_experts = _get(cfg, "num_experts", "n_routed_experts", "num_local_experts", "moe_num_experts")
+    n_experts = _resolve_scalar_or_last_int(_get(cfg, "num_experts", "n_routed_experts", "num_local_experts", "moe_num_experts"))
     raw_moe_inter = _get(cfg, "moe_intermediate_size", default=inter)
     moe_inter_val = _resolve_scalar_or_last_int(raw_moe_inter) or inter
     raw_epk = _get(
@@ -1172,12 +1175,13 @@ def _parse_text_spec(
         "num_experts_per_token",
         "moe_topk",
         "moe_top_k",
+        "experts_top_k",
         "num_selected_experts",
         default=1,
     )
     epk_val = int(raw_epk[0]) if isinstance(raw_epk, list) and raw_epk else (int(raw_epk) if isinstance(raw_epk, (int, float)) else 1)
     if n_experts and n_experts > 1:
-        shared = _get(cfg, "n_shared_experts", "num_shared_experts", default=0)
+        shared = _resolve_scalar_or_last_int(_get(cfg, "n_shared_experts", "num_shared_experts", "num_shared_expert", default=0)) or 0
         shared_inter = _resolve_scalar_or_last_int(_get(cfg, "shared_expert_intermediate_size", "shared_intermediate_size"))
         if not shared and shared_inter:
             shared = 1
@@ -1186,7 +1190,7 @@ def _parse_text_spec(
             experts_per_tok=epk_val,
             shared_experts=shared,
             moe_intermediate_size=moe_inter_val,
-            dense_layers=cfg.get("first_k_dense_replace", 0),
+            dense_layers=int(cfg.get("first_k_dense_replace") or cfg.get("n_dense_first_layers") or 0),
             decoder_sparse_step=int(cfg.get("decoder_sparse_step") or 1),
             mlp_only_layers=list(cfg.get("mlp_only_layers") or []),
             shared_expert_intermediate_size=shared_inter,
@@ -1271,7 +1275,7 @@ def _parse_text_spec(
             for tag in ("ForSequenceClassification", "ForTokenClassification", "ForMultipleChoice", "ForQuestionAnswering")
         ) or (isinstance(cfg.get("id2label"), dict) and outer_arch != "?" and not outer_arch.endswith("Model")):
             encoder_head_type = "classifier"
-            num_labels = cfg.get("num_labels") or len(cfg["id2label"])
+            num_labels = cfg.get("num_labels") or (len(cfg["id2label"]) if isinstance(cfg.get("id2label"), dict) else 2)
         else:
             encoder_head_type = "pooler"
 

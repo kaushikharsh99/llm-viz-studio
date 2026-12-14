@@ -24,8 +24,7 @@
       "i2v",
       "vace",
       "ti2v",
-      "stdit3",
-      "motif"
+      "stdit3"
     ],
     "diffusersClasses": [
       "WanTransformer3DModel",
@@ -54,7 +53,8 @@
       "LTXPipeline",
       "LTX2Pipeline",
       "AllegroPipeline",
-      "StepVideoPipeline"
+      "StepVideoPipeline",
+      "MiniMaxH3ModularPipeline"
     ],
     "configKeys": [
       "rope_axes_dim",
@@ -83,6 +83,9 @@
       "wan2.1",
       "wan2.2",
       "skyreels",
+      "sana-video",
+      "pyramid-flow",
+      "minimax-h3",
       "magi-1",
       "mimicmotion",
       "dreamdojo"
@@ -257,7 +260,8 @@
       "echomimic",
       "hallo",
       "musetalk",
-      "liveportrait"
+      "liveportrait",
+      "videocrafter"
     ],
     "stages": [
       {

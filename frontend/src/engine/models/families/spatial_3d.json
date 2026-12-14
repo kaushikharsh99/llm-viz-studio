@@ -22,7 +22,8 @@
         "tencent/Hunyuan3D-1",
         "stabilityai/stable-zero123",
         "stepfun-ai/Step1X-3D",
-        "Zhengyi/CRM"
+        "Zhengyi/CRM",
+        "wyysf/CraftsMan"
       ]
     },
     {
@@ -110,5 +111,7 @@
         "pengHTYX/MacLab-Era3D-512-6view"
       ]
     }
-  ]
+  ],
+  "modelCount": 33,
+  "architectureKeyCount": 11
 }

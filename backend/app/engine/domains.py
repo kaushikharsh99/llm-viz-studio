@@ -77,6 +77,20 @@ DOMAIN_FAMILY_MAP: dict[str, dict[str, Any]] = {
     f["id"]: f for f in CATALOG.get("families", _FALLBACK_FAMILIES)
 }
 
+_MODULAR_REPO_MAP: dict[str, tuple[str, str]] = {}
+_MODELS_FAM_DIR = _REPO_CATALOG.parent.parent / "models" / "families"
+if _MODELS_FAM_DIR.exists():
+    for _fp in sorted(_MODELS_FAM_DIR.glob("*.json")):
+        try:
+            _mf = json.loads(_fp.read_text(encoding="utf-8"))
+            for _arch in _mf.get("architectures") or []:
+                _sid = _arch.get("subfamilyId") or ""
+                _ak = _arch.get("archKey") or ""
+                for _r in _arch.get("repos") or []:
+                    _MODULAR_REPO_MAP[str(_r).lower()] = (_sid, _ak)
+        except Exception:
+            pass
+
 
 class QuantizationInfo(BaseModel):
     method: str
@@ -300,22 +314,70 @@ def classify_domain_architecture(
         return finalize(chronos_entry, "time_series", "explicit", ["chronos matched time_series"])
 
     raw_class_name = str(cfg.get("_class_name") or cfg_in.get("_class_name") or "").strip().lower()
+    lookup_entry = lambda sid: next((s for s in subfamilies if s["id"] == sid), None)  # noqa: E731
+    has_vlm_tower = bool(cfg_in.get("vision_config") or cfg_in.get("visual"))
+    is_vlm_pipeline = ptag in ("image-text-to-text", "image-to-text", "visual-question-answering")
+
+    if ptag == "text-to-audio" or re.search(r"\b(tangoflux|riffusion)\b", low_id):
+        aud_dif = lookup_entry("audio.diffusion_latent_and_dit")
+        if aud_dif:
+            return finalize(aud_dif, "audio", "explicit", [f"audio diffusion override ({ptag or low_id})"])
+    if (ptag == "text-to-speech" or re.search(r"\b(orpheus|llasa|neutts|outetts|maya1)\b", low_id)) and not has_vlm_tower and not cfg_in.get("talker_config"):
+        codec_tts = lookup_entry("audio.ar_codec_tts_music")
+        if codec_tts:
+            return finalize(codec_tts, "audio", "explicit", [f"TTS codec/LM override ({ptag or low_id})"])
+    if (
+        ptag in ("text-to-video", "image-to-video", "image-text-to-video")
+        or re.search(r"sana[-_]?video|pyramid[-_]?flow|minimax[-_]?h3(?!-image)", low_id)
+        or raw_class_name == "minimaxh3modularpipeline"
+    ) and not any("motifforcausallm" in a for a in arch_lower):
+        vid_entry = lookup_entry("video.diffusion_dit_flow_generation")
+        if vid_entry:
+            return finalize(vid_entry, "video", "explicit", [f"video pipeline override ({ptag or raw_class_name or low_id})"])
+    if ptag == "text-to-3d" or "craftsman" in low_id:
+        s3d = lookup_entry("spatial_3d.3d_shape_generation")
+        if s3d:
+            return finalize(s3d, "spatial_3d", "explicit", ["text-to-3d / CraftsMan override"])
+    if any("nomicvisionmodel" in a for a in arch_lower) or (mt == "nomic_bert" and (cfg.get("img_size") or 0) > 0 and not cfg.get("vocab_size")):
+        vit_entry = lookup_entry("vision.isotropic_vit")
+        if vit_entry:
+            return finalize(vit_entry, "vision", "explicit", ["NomicVisionModel routed to vision.isotropic_vit"])
+    if (ptag == "text-to-image" or "omnigen" in low_id) and not has_vlm_tower and not raw_class_name and mt == "phi3":
+        mmdit = lookup_entry("vision.diffusion_mmdit_flow_matching")
+        if mmdit:
+            return finalize(mmdit, "vision", "explicit", ["OmniGen T2I phi3 backbone routed to vision.diffusion_mmdit_flow_matching"])
+
     for entry in subfamilies:
+        def _maybe_vlm(ev: str, e: dict[str, Any] = entry):
+            if e.get("domainFamily") == "text" and (has_vlm_tower or is_vlm_pipeline):
+                vlm_entry = lookup_entry("multimodal.spatial_merger_vlm")
+                if vlm_entry:
+                    return finalize(vlm_entry, "multimodal", "explicit", [f"{ev}; promoted VLM tower -> {vlm_entry['id']}"])
+            return finalize(e, e["domainFamily"], "explicit", [ev])
+
         mts = [x.lower() for x in entry.get("modelTypes") or []]
         if mt and mt in mts:
-            return finalize(entry, entry["domainFamily"], "explicit", [f"model_type={mt} matched {entry['id']}"])
+            return _maybe_vlm(f"model_type={mt} matched {entry['id']}")
         entry_archs = [x.lower() for x in entry.get("architectures") or []]
         if entry_archs and any(a in entry_archs for a in arch_lower):
-            return finalize(entry, entry["domainFamily"], "explicit", [f"architectures={archs[0]} matched {entry['id']}"])
+            return _maybe_vlm(f"architectures={archs[0]} matched {entry['id']}")
         entry_diff = [x.lower() for x in entry.get("diffusersClasses") or []]
         if raw_class_name and raw_class_name in entry_diff:
-            return finalize(entry, entry["domainFamily"], "explicit", [f"_class_name={raw_class_name} matched {entry['id']}"])
+            return _maybe_vlm(f"_class_name={raw_class_name} matched {entry['id']}")
 
     if collapsed_mt and collapsed_mt != mt:
         for entry in subfamilies:
             mts = [x.lower() for x in entry.get("modelTypes") or []]
             if collapsed_mt in mts:
                 return finalize(entry, entry["domainFamily"], "explicit", [f"collapsed model_type={collapsed_mt} matched {entry['id']}"])
+
+    if model_id and not mt:
+        mod_hit = _MODULAR_REPO_MAP.get(low_id)
+        if mod_hit:
+            mod_sid, mod_ak = mod_hit
+            mod_entry = lookup_entry(mod_sid)
+            if mod_entry:
+                return finalize(mod_entry, mod_entry["domainFamily"], "manifest", [f"modular manifest ({mod_ak}) matched {mod_entry['id']}"], force_structural=bool(tnames) and not cfg_in.get("hidden_size"))
 
     if isinstance(model_index, dict):
         cls_name = str(model_index.get("_class_name") or "DiffusionPipeline").lower()
@@ -356,12 +418,19 @@ def classify_domain_architecture(
         base_entry = next((s for s in subfamilies if s["id"] == "text.causal_dense_llm"), None)
         return finalize(base_entry, "text", "manifest", ["peft adapter_config.json"], force_structural=bool(tnames) and not cfg_in.get("hidden_size"))
 
+    def _kw_hits(lkw: str) -> bool:
+        if not lkw:
+            return False
+        if len(lkw) <= 4:
+            return bool(re.search(rf"(?:^|[/\-_.0-9]){re.escape(lkw)}(?:$|[/\-_.0-9])", low_id))
+        return lkw in low_id
+
     def match_longest_keyword() -> tuple[dict[str, Any], str] | None:
         best: tuple[dict[str, Any], str] | None = None
         for entry in subfamilies:
             for kw in entry.get("repoKeywords") or []:
                 lkw = str(kw).lower()
-                if lkw and lkw in low_id:
+                if lkw and _kw_hits(lkw):
                     if best is None or len(lkw) > len(best[1]):
                         best = (entry, lkw)
         return best
@@ -381,6 +450,8 @@ def classify_domain_architecture(
             return finalize(next((s for s in subfamilies if s["id"] == "multimodal.dual_contrastive"), None), "multimodal", "manifest", ["library_name=open_clip"], objectives=["objective.contrastive_alignment"], force_structural=bool(tnames) and not cfg_in.get("hidden_size"))
 
     for entry in subfamilies:
+        if entry["id"] == "multimodal.early_fusion_moe_vlm" and not has_vlm_tower and not is_vlm_pipeline:
+            continue
         keys = entry.get("configKeys") or []
         hit = next((k for k in keys if k in cfg_keys), None)
         if hit:

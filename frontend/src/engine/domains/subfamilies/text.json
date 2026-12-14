@@ -84,6 +84,9 @@
       "qwen2.5-coder",
       "qwen3-4b-gguf",
       "tencent-hunyuan-large",
+      "nemotron-4-",
+      "mistral-large",
+      "mistral-small",
       "nemotron-4-340b",
       "nemotron-nano",
       "mistral-large-3",
@@ -217,7 +220,8 @@
       "kimi_k2",
       "kimi_k3",
       "kimi_k31",
-      "glm_moe_dsa"
+      "glm_moe_dsa",
+      "motif"
     ],
     "configKeys": [
       "kv_lora_rank",
@@ -321,7 +325,6 @@
       "m2m_100",
       "fsmt",
       "bert-generation",
-      "seamless_m4t_v2",
       "indictrans"
     ],
     "repoKeywords": [

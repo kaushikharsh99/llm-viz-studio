@@ -19,7 +19,10 @@
         "LanguageBind/Open-Sora-Plan-v1.3.0",
         "sand-ai/MAGI-1",
         "stabilityai/sv3d",
-        "tencent/MimicMotion"
+        "tencent/MimicMotion",
+        "Efficient-Large-Model/Sana-Video_2.5",
+        "rain1011/pyramid-flow-sd3",
+        "MiniMaxAI/MiniMax-H3"
       ]
     },
     {
@@ -112,7 +115,8 @@
         "fudan-generative-ai/hallo",
         "BadToBest/EchoMimic",
         "fudan-generative-ai/hallo2",
-        "TMElyralab/MuseTalk"
+        "TMElyralab/MuseTalk",
+        "VideoCrafter/VideoCrafter2"
       ]
     },
     {
@@ -184,14 +188,6 @@
       ]
     },
     {
-      "archKey": "motif",
-      "subfamilyId": "video.diffusion_dit_flow_generation",
-      "priority": "P2",
-      "repos": [
-        "Motif-Technologies/Motif-3-Beta"
-      ]
-    },
-    {
       "archKey": "MotionAdapter",
       "subfamilyId": "video.diffusion_unet_temporal",
       "priority": "P2",
@@ -255,5 +251,7 @@
         "MCG-NJU/videomae-base"
       ]
     }
-  ]
+  ],
+  "modelCount": 61,
+  "architectureKeyCount": 27
 }

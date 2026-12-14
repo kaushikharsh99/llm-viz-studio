@@ -76,6 +76,18 @@ const RAW_VISION_SPECS: Record<string, PartialCustom> = {
     architectureSummary: 'Adopts a streamlined single-stream Scalable Diffusion Transformer (S3-DiT) unifying Qwen3 text tokens and VAE image latents in one 3D-RoPE backbone distilled to 8 NFEs.',
     distinctiveMechanisms: ['Unified Single-Stream S3-DiT backbone', 'Qwen3-4B text conditioning', 'Decoupled-DMD 8-step turbo distillation'],
   },
+  omnigen: {
+    displayName: 'OmniGen Unified Multimodal Phi-3 Diffusion Transformer',
+    paperOrFamily: 'VectorSpaceLab (OmniGen-v1)',
+    architectureSummary: 'Eliminates separate CLIP/T5 encoders and ControlNet adapters by unifying noisy VAE image patches and text tokens inside a single Phi-3 Transformer under rectified flow matching.',
+    distinctiveMechanisms: ['Single unified Transformer (no separate text encoder / ControlNet)', 'Joint bidirectional image + causal text attention mask', 'Continuous latent flow matching + SDXL-VAE'],
+  },
+  NomicVisionModel: {
+    displayName: 'Nomic Embed Vision Shared-Latent ViT',
+    paperOrFamily: 'Nomic AI (nomic-embed-vision-v1.5)',
+    architectureSummary: '224px Conv2d patch ViT aligned directly into the nomic-embed-text-v1.5 semantic vector space with SwiGLU MLPs and rotary spatial encodings.',
+    distinctiveMechanisms: ['Shared multimodal embedding alignment with nomic-embed-text', 'SwiGLU FFN + Rotary 2D vision attention', 'L2-normalized [CLS] / dense spatial pooling'],
+  },
 }
 
 export function resolveVisionCustomizer(

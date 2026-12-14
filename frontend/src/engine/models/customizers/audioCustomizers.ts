@@ -54,6 +54,24 @@ const RAW_AUDIO_SPECS: Record<string, PartialCustom> = {
     architectureSummary: 'Links a posterior acoustic encoder, normalizing flow prior, stochastic duration predictor, and HiFi-GAN waveform generator directly end-to-end.',
     distinctiveMechanisms: ['Monotonic Alignment Search (MAS) duration aligner', 'Affine coupling Normalizing Flow prior', 'Integrated HiFi-GAN multi-period discriminator generator'],
   },
+  seamless_m4t_v2: {
+    displayName: 'SeamlessM4T v2 Unified Multilingual Speech-to-Speech & ASR',
+    paperOrFamily: 'Meta AI (SeamlessM4T v2)',
+    architectureSummary: 'Couples a 24-layer w2v-BERT 2.0 Conformer speech encoder with a non-autoregressive UnitY text-to-unit translator and HiFi-GAN vocoder for 100-language S2TT, ASR, and S2ST.',
+    distinctiveMechanisms: ['UnitY hierarchical Conformer -> Text -> Acoustic Unit decoder', 'Monotonic multi-head attention streaming T2U aligner', 'Multilingual HiFi-GAN waveform vocoder'],
+  },
+  llm_codec_tts: {
+    displayName: 'LLM-Backbone Neural Codec Speech Synthesizer',
+    paperOrFamily: 'Orpheus / Llasa / OuteTTS / NeuTTS / Maya1',
+    architectureSummary: 'Adapts a pretrained causal LLM backbone (Llama / Qwen2) with expanded neural audio codec token vocabularies to autoregressively synthesize expressive zero-shot speech.',
+    distinctiveMechanisms: ['Llama/Qwen2 Transformer over discrete audio codec tokens', 'Special speech start/end & emotion/voice conditioning tokens', 'Zero-shot acoustic reconstruction via neural audio decoder'],
+  },
+  tangoflux: {
+    displayName: 'TangoFlux & Spectrogram Rectified-Flow Audio Diffusion',
+    paperOrFamily: 'DeCLAP / Riffusion / TangoFlux',
+    architectureSummary: 'Applies MMDiT/Flux or latent U-Net denoising trajectories over DAC/VAE audio or spectrogram latents conditioned on duration and CLAP/Flan-T5 text prompts.',
+    distinctiveMechanisms: ['CLAP / T5 text + audio duration conditioning', 'Latent MMDiT / U-Net iterative denoising', 'Stable-Audio VAE or neural vocoder waveform synthesis'],
+  },
 }
 
 export function resolveAudioCustomizer(
