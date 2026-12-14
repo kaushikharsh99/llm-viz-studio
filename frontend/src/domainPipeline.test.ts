@@ -1100,73 +1100,107 @@ describe('18 Level-One Domain Family Automatic Pipeline (P0)', () => {
       ],
       { modelIndex: { _class_name: 'StableDiffusionXLPipeline', unet: ['diffusers', 'UNet2DConditionModel'], vae: ['diffusers', 'AutoencoderKL'] } }
     )
+    const wanSpec = buildStructuralArchSpec(
+      'Wan-AI/Wan2.2-TI2V-5B',
+      [
+        mk('blocks.0.self_attn.q.weight', [3072, 3072]),
+        mk('blocks.0.ffn.net.0.proj.weight', [3072, 14336]),
+      ],
+      { rawConfig: { model_type: 'ti2v', architectures: ['WanModel'], dim: 3072, num_layers: 30, num_heads: 24 } }
+    )
     const testSpecs = [
       zImageSpec,
       sdxlSpec,
+      wanSpec,
       parseConfig({ model_type: 'mamba', architectures: ['MambaForCausalLM'], hidden_size: 768, num_hidden_layers: 24, state_size: 16, vocab_size: 50280 }, 'state-spaces/mamba-130m-hf'),
       parseConfig({ model_type: 'whisper', architectures: ['WhisperForConditionalGeneration'], d_model: 1280, encoder_layers: 32, decoder_layers: 32, num_mel_bins: 128, vocab_size: 51866 }, 'openai/whisper-large-v3'),
       parseConfig({ model_type: 'graphormer', architectures: ['GraphormerForGraphClassification'], embedding_dim: 768, num_hidden_layers: 12, num_attention_heads: 32 }, 'clefourrier/graphormer-base-pcqm4mv1'),
       parseConfig({ model_type: 'pi05', hidden_size: 1024, num_hidden_layers: 18, chunk_size: 50, max_action_dim: 32 }, 'physical-intelligence/pi05-base'),
     ]
 
-    const state: WorkspaceState = {
-      preset: 2,
-      expandedIds: new Set(),
-      collapsedIds: new Set(),
-      selectedLayer: 0,
-      selectedVisionLayer: 0,
-      selectedNodeId: null,
-      focusedNodeId: null,
-    }
-
-    for (const spec of testSpecs) {
-      const ir = buildArchitectureIR(spec, { selectedLayer: 0, selectedVisionLayer: 0 })
-      const semTree = buildSemanticTree(spec, [], 0, 0)
-      const layout = computeDiagramLayout(semTree, spec, state)
-      expect(Boolean(spec.subfamilyGraph)).toBe(true)
-      expect(ir.domainClassification?.subfamilyId).toBeTruthy()
-      expect(layout.outerContainer).toBeTruthy()
-      expect(layout.externalIO).toBeTruthy()
-
-      // 1. Margin callouts sit strictly outside the outer block / side pills
-      const leftWall = Math.min(
-        layout.outerContainer!.x,
-        ...(layout.sidePills ?? []).map(s => s.x)
-      )
-      for (const c of layout.callouts) {
-        expect(c.x).toBeLessThanOrEqual(leftWall)
+    for (const preset of [1, 2] as const) {
+      const state: WorkspaceState = {
+        preset,
+        expandedIds: new Set(),
+        collapsedIds: new Set(),
+        selectedLayer: 0,
+        selectedVisionLayer: 0,
+        selectedNodeId: null,
+        focusedNodeId: null,
       }
 
-      // 2. Residual add circles sit cleanly between rows, never intersecting a root box
-      for (const add of layout.residualAddNodes ?? []) {
-        for (const rn of layout.rootNodes) {
-          const vertOverlap = add.cy > rn.topY + 2 && add.cy < rn.bottomY - 2
-          const horizOverlap = add.cx > rn.leftX && add.cx < rn.rightX
-          expect(vertOverlap && horizOverlap).toBe(false)
+      for (const spec of testSpecs) {
+        const ir = buildArchitectureIR(spec, { selectedLayer: 0, selectedVisionLayer: 0 })
+        const semTree = buildSemanticTree(spec, [], 0, 0)
+        const layout = computeDiagramLayout(semTree, spec, state)
+        expect(Boolean(spec.subfamilyGraph)).toBe(true)
+        expect(ir.domainClassification?.subfamilyId).toBeTruthy()
+        expect(layout.outerContainer).toBeTruthy()
+        expect(layout.externalIO).toBeTruthy()
+
+        // 0. outerContainer strictly encloses all structural/repeated containers (including curly braces) with positive spacing between stacked containers
+        const oc = layout.outerContainer!
+        const allInnerContainers = [
+          ...(layout.structuralContainers ?? []),
+          ...(layout.repeatedBlockContainer ? [{ ...layout.repeatedBlockContainer, repeatCount: layout.repeatedBlockContainer.numLayers }] : []),
+        ].sort((a, b) => a.y - b.y)
+        for (let i = 0; i < allInnerContainers.length; i++) {
+          const inner = allInnerContainers[i]
+          expect(inner.y).toBeGreaterThanOrEqual(oc.y + 18)
+          expect(inner.y + inner.h).toBeLessThanOrEqual(oc.y + oc.h - 18)
+          expect(inner.x - (inner.repeatCount && inner.repeatCount > 1 ? 56 : 0)).toBeGreaterThanOrEqual(oc.x + 12)
+          expect(inner.x + inner.w).toBeLessThanOrEqual(oc.x + oc.w - 12)
+          if (i > 0) {
+            const prev = allInnerContainers[i - 1]
+            expect(inner.y).toBeGreaterThanOrEqual(prev.y + prev.h + 12)
+          }
         }
-      }
 
-      // 3. Magnified insets never collide with outerContainer or with each other
-      const insets = layout.magnifiedInsets ?? []
-      for (let i = 0; i < insets.length; i++) {
-        expect(insets[i].x).toBeGreaterThanOrEqual(layout.outerContainer!.x + layout.outerContainer!.w - 2)
-        if (i > 0) {
-          expect(insets[i].y).toBeGreaterThanOrEqual(insets[i - 1].y + insets[i - 1].height)
+        // 1. Left-aligned margin callouts sit strictly outside the outer block / side pills
+        const leftWall = Math.min(
+          oc.x,
+          ...(layout.sidePills ?? []).map(s => s.x)
+        )
+        const rightWall = oc.x + oc.w
+        for (const c of layout.callouts) {
+          if (c.align === 'start') {
+            expect(c.x).toBeGreaterThanOrEqual(rightWall)
+          } else {
+            expect(c.x).toBeLessThanOrEqual(leftWall)
+          }
         }
-      }
 
-      // 4. SVG keeps unified no-gradient theme and never emits duplicated skip:skip or white text on fusionbox
-      const svg = renderSemanticDiagram(layout, spec, state)
-      expect(svg).not.toContain('<linearGradient')
-      expect(svg).not.toContain('<radialGradient')
-      expect(svg).not.toContain('skip:skip')
-      expect(svg).not.toMatch(/class="[^"]*\b(?:fusionbox|projectorbox|moepill|pill)\b[^"]*"[^>]*\/>\s*<text[^>]*class="[^"]*\bwhite\b/)
-      if (spec.model_type === 'whisper') {
-        const enc = layout.rootNodes.find(n => n.id === 'aud_enc')
-        const ins = layout.magnifiedInsets?.find(i => i.sourceNodeId === 'aud_enc')
-        expect(enc && ins).toBeTruthy()
-        if (enc && ins) {
-          expect(svg).toContain(`<circle cx="${enc.cx}" cy="${enc.topY}"`)
+        // 2. Residual add circles sit cleanly between rows, never intersecting a root box
+        for (const add of layout.residualAddNodes ?? []) {
+          for (const rn of layout.rootNodes) {
+            const vertOverlap = add.cy > rn.topY + 2 && add.cy < rn.bottomY - 2
+            const horizOverlap = add.cx > rn.leftX && add.cx < rn.rightX
+            expect(vertOverlap && horizOverlap).toBe(false)
+          }
+        }
+
+        // 3. Magnified insets never collide with outerContainer or with each other
+        const insets = layout.magnifiedInsets ?? []
+        for (let i = 0; i < insets.length; i++) {
+          expect(insets[i].x).toBeGreaterThanOrEqual(oc.x + oc.w - 2)
+          if (i > 0) {
+            expect(insets[i].y).toBeGreaterThanOrEqual(insets[i - 1].y + insets[i - 1].height)
+          }
+        }
+
+        // 4. SVG keeps unified no-gradient theme and never emits duplicated skip:skip or white text on fusionbox
+        const svg = renderSemanticDiagram(layout, spec, state)
+        expect(svg).not.toContain('<linearGradient')
+        expect(svg).not.toContain('<radialGradient')
+        expect(svg).not.toContain('skip:skip')
+        expect(svg).not.toMatch(/class="[^"]*\b(?:fusionbox|projectorbox|moepill|pill)\b[^"]*"[^>]*\/>\s*<text[^>]*class="[^"]*\bwhite\b/)
+        if (spec.model_type === 'whisper' && preset === 2) {
+          const enc = layout.rootNodes.find(n => n.id === 'aud_enc')
+          const ins = layout.magnifiedInsets?.find(i => i.sourceNodeId === 'aud_enc')
+          expect(enc && ins).toBeTruthy()
+          if (enc && ins) {
+            expect(svg).toContain(`<circle cx="${enc.cx}" cy="${enc.topY}"`)
+          }
         }
       }
     }

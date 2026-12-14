@@ -230,7 +230,7 @@ export function renderSemanticDiagram(
   if (layout.structuralContainers) {
     for (const sc of layout.structuralContainers) {
       g.rect(sc.x, sc.y, sc.w, sc.h, 26, 'blockc')
-      const scMaxW = Math.max(120, sc.w * 0.64 - 24)
+      const scMaxW = Math.max(110, sc.w * 0.43 - 18)
       const scSize = fitFontSize(sc.label, scMaxW, 14.5, true)
       g.text(sc.x + 18, sc.y + 24, sc.label, scSize, 'accent', 'start', 700)
       if (sc.repeatCount && sc.repeatCount > 1) {
@@ -534,21 +534,26 @@ export function renderSemanticDiagram(
     // External IO arrows for composable & structural models
     if (layout.externalIO) {
       const io = layout.externalIO
-      const topY = Math.max(96, io.outputSource.topY - 76)
-      g.arrow(io.outputSource.cx, io.outputSource.topY, io.outputSource.cx, topY + 18)
-      const outSz = fitFontSize(io.outputLabel, 480, 18, false)
-      g.text(io.outputSource.cx, topY + 4, io.outputLabel, outSz, 'mono', 'middle', 600)
+      const outerTop = layout.outerContainer ? layout.outerContainer.y : io.outputSource.topY - 36
+      const arrowTipY = Math.max(108, Math.min(outerTop - 24, io.outputSource.topY - 56))
+      g.arrow(io.outputSource.cx, io.outputSource.topY, io.outputSource.cx, arrowTipY)
+      const outSz = fitFontSize(io.outputLabel, 540, 18, false)
+      g.text(io.outputSource.cx, arrowTipY - 14, io.outputLabel, outSz, 'mono', 'middle', 600)
 
+      const outerBot = layout.outerContainer
+        ? layout.outerContainer.y + layout.outerContainer.h
+        : Math.max(...io.inputTargets.map(t => t.bottomY)) + 36
       for (let ti = 0; ti < io.inputTargets.length; ti++) {
         const tgt = io.inputTargets[ti]
-        g.arrow(tgt.cx, tgt.bottomY + 52, tgt.cx, tgt.bottomY + 4)
+        const arrowStartY = Math.max(tgt.bottomY + 52, outerBot + 28)
+        g.arrow(tgt.cx, arrowStartY, tgt.cx, tgt.bottomY + 4)
         if (ti === 0 || io.inputTargets.length === 1) {
           const inCx =
             io.inputTargets.length > 1
               ? (io.inputTargets[0].cx + io.inputTargets[io.inputTargets.length - 1].cx) / 2
               : tgt.cx
-          const inSz = fitFontSize(io.inputLabel, 540, 17, false)
-          g.text(inCx, tgt.bottomY + 78, io.inputLabel, inSz, 'mono', 'middle', 600)
+          const inSz = fitFontSize(io.inputLabel, 560, 17, false)
+          g.text(inCx, arrowStartY + 26, io.inputLabel, inSz, 'mono', 'middle', 600)
         }
       }
     }

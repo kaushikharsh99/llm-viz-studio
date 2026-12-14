@@ -613,8 +613,8 @@ export function computeComposableDiagramLayout(
   // Render bottom-to-top: top row is final stage (head/output)
   const reversedRows = [...rows].reverse()
   const boxH = 94
-  const rowGap = 104
-  let y = 216
+  const rowGap = 118
+  let y = 264
   const detailed = state.preset >= 2
   let autoExpandedCount = 0
   const insetW = 620
@@ -789,16 +789,15 @@ export function computeComposableDiagramLayout(
     y += boxH + rowGap
   }
 
-  // Outer Model Boundary Container wrapping all stages cleanly
+  // Compute containers first, then tightly wrap outerContainer around all inner containers, braces, and rails
   const contentMinX = Math.min(...rootNodes.map(n => n.leftX))
   const contentMaxX = Math.max(...rootNodes.map(n => n.rightX))
   const contentMinY = Math.min(...rootNodes.map(n => n.topY))
   const contentMaxY = Math.max(...rootNodes.map(n => n.bottomY))
-  const outerPadX = 76
   const outerContainer = {
-    x: contentMinX - outerPadX,
+    x: contentMinX - 88,
     y: contentMinY - 54,
-    w: contentMaxX - contentMinX + outerPadX * 2,
+    w: contentMaxX - contentMinX + 176,
     h: contentMaxY - contentMinY + 106,
   }
 
@@ -913,12 +912,36 @@ export function computeComposableDiagramLayout(
     }
   }
 
-  if (skipRails.length > 0) {
-    const maxSkipRight = Math.max(...skipRails.map(sk => sk.railX + 38))
-    if (maxSkipRight > outerContainer.x + outerContainer.w) {
-      outerContainer.w = maxSkipRight - outerContainer.x
-    }
+  const containerLeftsWithBrace: number[] = []
+  const containerRights: number[] = []
+  const containerTops: number[] = []
+  const containerBots: number[] = []
+  if (repeatedBlockContainer) {
+    containerLeftsWithBrace.push(repeatedBlockContainer.x - (repeatedBlockContainer.numLayers > 1 ? 68 : 0))
+    containerRights.push(repeatedBlockContainer.x + repeatedBlockContainer.w)
+    containerTops.push(repeatedBlockContainer.y)
+    containerBots.push(repeatedBlockContainer.y + repeatedBlockContainer.h)
   }
+  for (const sc of structuralContainers) {
+    containerLeftsWithBrace.push(sc.x - (sc.repeatCount && sc.repeatCount > 1 ? 66 : 0))
+    containerRights.push(sc.x + sc.w)
+    containerTops.push(sc.y)
+    containerBots.push(sc.y + sc.h)
+  }
+
+  const finalMinX = Math.min(contentMinX - 52, ...containerLeftsWithBrace) - 24
+  const finalMaxX = Math.max(
+    contentMaxX + 52,
+    ...containerRights,
+    ...residualRails.map(rr => rr.railX + 20),
+    ...skipRails.map(sk => sk.railX + 34)
+  ) + 24
+  const finalMinY = Math.min(contentMinY - 46, ...containerTops.map(t => t - 26))
+  const finalMaxY = Math.max(contentMaxY + 42, ...containerBots.map(b => b + 24))
+  outerContainer.x = finalMinX
+  outerContainer.y = finalMinY
+  outerContainer.w = finalMaxX - finalMinX
+  outerContainer.h = finalMaxY - finalMinY
 
   // External bottom input entry & top output exit arrows (matching LLMViz / Raschka entry-exit grammar)
   const topRowItems = rowLayoutItems[0]?.items ?? []
@@ -1074,7 +1097,7 @@ export function computeComposableDiagramLayout(
     ? insetX + shiftX + insetW + 60
     : Math.max(outerContainer.x + outerContainer.w + 100, maxContentRight + shiftX + 140, estCalloutRight + 40)
   const totalWidth = Math.max(1120, insetRight)
-  const totalHeight = Math.max(700, y + 88, nextInsetY + 60)
+  const totalHeight = Math.max(700, outerContainer.y + outerContainer.h + 110, y + 96, nextInsetY + 60)
 
   return {
     width: totalWidth,
