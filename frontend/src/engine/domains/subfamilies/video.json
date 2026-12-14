@@ -19,7 +19,13 @@
       "cogvideox",
       "hunyuan_video",
       "mochi",
-      "cosmos_video"
+      "cosmos_video",
+      "t2v",
+      "i2v",
+      "vace",
+      "ti2v",
+      "stdit3",
+      "motif"
     ],
     "diffusersClasses": [
       "WanTransformer3DModel",
@@ -38,7 +44,17 @@
       "MotifTransformer3DModel",
       "PAN2Transformer3DModel",
       "ChronoEditTransformer3DModel",
-      "AnyFlowTransformer3DModel"
+      "AnyFlowTransformer3DModel",
+      "WanPipeline",
+      "CogVideoXPipeline",
+      "CogVideoXImageToVideoPipeline",
+      "HunyuanVideoPipeline",
+      "HunyuanVideo_1_5_Pipeline",
+      "HunyuanVideoTransformer3DModelPacked",
+      "LTXPipeline",
+      "LTX2Pipeline",
+      "AllegroPipeline",
+      "StepVideoPipeline"
     ],
     "configKeys": [
       "rope_axes_dim",
@@ -59,7 +75,17 @@
       "ltx-video",
       "cogvideox",
       "hunyuanvideo",
-      "mochi"
+      "mochi",
+      "open-sora",
+      "opensora",
+      "ltx-2",
+      "framepack",
+      "wan2.1",
+      "wan2.2",
+      "skyreels",
+      "magi-1",
+      "mimicmotion",
+      "dreamdojo"
     ],
     "stages": [
       {
@@ -177,6 +203,10 @@
           "vdit_blocks"
         ]
       }
+    ],
+    "libraryNames": [
+      "wan2.2",
+      "cosmos"
     ]
   },
   {
@@ -202,7 +232,10 @@
       "UNetSpatioTemporalConditionModel",
       "UNetMotionModel",
       "MotionAdapter",
-      "I2VGenXLUNet"
+      "I2VGenXLUNet",
+      "StableVideoDiffusionPipeline",
+      "I2VGenXLPipeline",
+      "TextToVideoSDPipeline"
     ],
     "configKeys": [
       "num_frames",
@@ -220,7 +253,11 @@
     "repoKeywords": [
       "svd",
       "animatediff",
-      "i2vgen"
+      "i2vgen",
+      "echomimic",
+      "hallo",
+      "musetalk",
+      "liveportrait"
     ],
     "stages": [
       {
@@ -338,6 +375,10 @@
           "vunet_up"
         ]
       }
+    ],
+    "libraryNames": [
+      "hallo",
+      "liveportrait"
     ]
   },
   {
@@ -504,7 +545,8 @@
     "repoKeywords": [
       "vivit",
       "videoprism",
-      "xclip"
+      "xclip",
+      "internvideo2"
     ],
     "stages": [
       {

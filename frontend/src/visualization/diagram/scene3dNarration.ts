@@ -58,10 +58,17 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
       spec.structural?.tensorCount && stage.richMeta.tensorPatterns?.length
         ? [`SafeTensors evidence lookup targets keys matching: ${stage.richMeta.tensorPatterns.slice(0, 4).join(', ')}.`]
         : []
+    const customContext =
+      spec.customArch && stage.richMeta.chapter === 'Input & Preprocessing'
+        ? [
+            `${spec.customArch.displayName}: ${spec.customArch.architectureSummary}`,
+            ...(spec.customArch.liveExplanationFocus ? [spec.customArch.liveExplanationFocus] : []),
+          ]
+        : []
     return {
-      chapter: stage.richMeta.chapter,
+      chapter: spec.customArch ? `${spec.customArch.archKey} · ${stage.richMeta.chapter}` : stage.richMeta.chapter,
       headline: stage.richMeta.headline,
-      body: [...stage.richMeta.body, ...matchedLine],
+      body: [...customContext, ...stage.richMeta.body, ...matchedLine],
       legend: stage.richMeta.legend,
       analogy: stage.richMeta.analogy,
     }
@@ -97,9 +104,15 @@ export function narrateStage(stage: FlowStage, ctx: NarrationCtx): StageNarratio
       : 'Each normalized residual stream scores a projected key. A signed square root and sigmoid turn that score into a gate for the shared value. A dilated convolution adds local context before the stream mixer.'], legend: [] }
   }
   if (spec.delta?.streams && ['norm_1', 'norm_2'].includes(stage.id)) {
-    return { chapter: layerChapter, headline: stage.title, body: [
-      `This branch mixes ${spec.delta.streams} residual streams. Its output is gated back into the streams. The diagram groups them into one path.`,
-    ], legend: [] }
+    return {
+      chapter: layerChapter,
+      headline: stage.title,
+      body: [
+        `This branch mixes ${spec.delta.streams} residual streams before scaling activations and gating outputs back into the multi-stream highway.`,
+        'Keeping per-stream RMSNorm scales prevents magnitude drift across the parallel token-mixing and FFN branches.',
+      ],
+      legend: [{ role: 'agg', text: 'Hyper-connection norm weights fuse streams before mixing.' }],
+    }
   }
   if (deltaAt(spec, ctx.layer) && (stage.id === 'attention' || stage.id.startsWith('delta_') || stage.id === 'o_proj')) {
     return { chapter: layerChapter, headline: stage.title, body: [stage.subtitle,

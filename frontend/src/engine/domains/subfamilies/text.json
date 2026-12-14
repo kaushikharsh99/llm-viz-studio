@@ -61,7 +61,34 @@
       "cwm",
       "nanochat",
       "granite_swa",
-      "solar_open"
+      "solar_open",
+      "gemma",
+      "granite",
+      "baichuan",
+      "olmo",
+      "hf_olmo",
+      "olmicro",
+      "internlm2",
+      "transfo-xl",
+      "mimo",
+      "domynedge",
+      "infix_v1",
+      "tinyllama",
+      "qwen",
+      "nemotron",
+      "nemotron-nas"
+    ],
+    "repoKeywords": [
+      "deepseek-r1-distill-qwen",
+      "llama-3.2-3b",
+      "qwen2.5-coder",
+      "qwen3-4b-gguf",
+      "tencent-hunyuan-large",
+      "nemotron-4-340b",
+      "nemotron-nano",
+      "mistral-large-3",
+      "grok-1",
+      "soofi-s-base"
     ]
   },
   {
@@ -83,7 +110,8 @@
       "gptj",
       "codegen",
       "phi",
-      "cohere"
+      "cohere",
+      "pythia"
     ]
   },
   {
@@ -133,12 +161,36 @@
       "mellum",
       "zaya",
       "cohere2_moe",
-      "doge"
+      "doge",
+      "qwen3_5_moe",
+      "ernie5_5_moe",
+      "grug_moe",
+      "sarvam_moe",
+      "mimo_v2",
+      "mistral_large4",
+      "gigachat4",
+      "nanbeige",
+      "solar_open2",
+      "solar",
+      "olala",
+      "beam",
+      "alice_ai",
+      "muse_glimmer",
+      "pro_v",
+      "hy_v4_flash"
     ],
     "configKeys": [
       "num_local_experts",
       "num_experts",
       "n_routed_experts"
+    ],
+    "libraryNames": [
+      "longcat-flash-lite"
+    ],
+    "repoKeywords": [
+      "longcat-flash",
+      "mixtral",
+      "grok-2"
     ]
   },
   {
@@ -160,7 +212,12 @@
       "minicpm3",
       "sarvam_mla",
       "axk1",
-      "youtu"
+      "youtu",
+      "deepseek_v41",
+      "kimi_k2",
+      "kimi_k3",
+      "kimi_k31",
+      "glm_moe_dsa"
     ],
     "configKeys": [
       "kv_lora_rank",
@@ -190,7 +247,13 @@
       "albert",
       "electra",
       "ernie",
-      "camembert"
+      "camembert",
+      "new",
+      "nvembed"
+    ],
+    "repoKeywords": [
+      "nv-embed",
+      "stella_en"
     ]
   },
   {
@@ -219,6 +282,10 @@
       "roc_bert",
       "splinter",
       "data2vec-text"
+    ],
+    "repoKeywords": [
+      "jina-embeddings-v3",
+      "jina-reranker"
     ]
   },
   {
@@ -254,7 +321,11 @@
       "m2m_100",
       "fsmt",
       "bert-generation",
-      "seamless_m4t_v2"
+      "seamless_m4t_v2",
+      "indictrans"
+    ],
+    "repoKeywords": [
+      "indictrans2"
     ]
   },
   {
@@ -300,7 +371,11 @@
       "qwen3_next",
       "kimi_linear",
       "olmo_hybrid",
-      "lara_mini"
+      "lara_mini",
+      "minimax_m1",
+      "minimax_text_01",
+      "inkling2",
+      "qwen4_exp"
     ],
     "configKeys": [
       "linear_conv_kernel_dim",
@@ -442,7 +517,8 @@
       "falcon_h1",
       "nemotron_h",
       "granitemoehybrid",
-      "bailing_hybrid"
+      "bailing_hybrid",
+      "stripedhyena"
     ],
     "architectures": [
       "JambaForCausalLM",
@@ -589,7 +665,8 @@
       "rwkv",
       "rwkv7",
       "xlstm",
-      "recurrent_gemma"
+      "recurrent_gemma",
+      "rwkv6"
     ],
     "architectures": [
       "RwkvForCausalLM",
@@ -2001,7 +2078,8 @@
     "modelTypes": [
       "dory",
       "inkling2_loop",
-      "huginn"
+      "huginn",
+      "ouro"
     ],
     "architectures": [
       "DoryForCausalLM",

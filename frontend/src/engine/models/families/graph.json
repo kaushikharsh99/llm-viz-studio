@@ -1,0 +1,89 @@
+{
+  "family": "graph",
+  "architectures": [
+    {
+      "archKey": "diffpool",
+      "subfamilyId": "graph.hierarchical_graph_pooling",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "egnn",
+      "subfamilyId": "graph.geometric_equivariant_gnn",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "gae",
+      "subfamilyId": "graph.graph_autoencoder",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "gat",
+      "subfamilyId": "graph.graph_attention",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "gcn",
+      "subfamilyId": "graph.graph_convolution",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "gin",
+      "subfamilyId": "graph.graph_isomorphism",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "graphormer",
+      "subfamilyId": "graph.graph_transformer",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "graphrnn",
+      "subfamilyId": "graph.graph_generation",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "graphsage",
+      "subfamilyId": "graph.inductive_neighborhood",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "han",
+      "subfamilyId": "graph.heterogeneous_gnn",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "hypergcn",
+      "subfamilyId": "graph.hypergraph_network",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "mpnn",
+      "subfamilyId": "graph.message_passing_gnn",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "tgn",
+      "subfamilyId": "graph.temporal_dynamic_gnn",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "transe",
+      "subfamilyId": "graph.knowledge_graph_embedding",
+      "priority": "P4",
+      "repos": []
+    }
+  ]
+}

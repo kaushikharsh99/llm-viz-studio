@@ -1,0 +1,858 @@
+{
+  "family": "vision",
+  "architectures": [
+    {
+      "archKey": "vision.diffusion_mmdit_flow_matching",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P0",
+      "repos": [
+        "Comfy-Org/Qwen-Image-2.1",
+        "Comfy-Org/Krea-2",
+        "Comfy-Org/Flux-2-Klein-4B",
+        "Comfy-Org/Flux-2-Dev",
+        "ideogram-ai/Ideogram-4.6-dev",
+        "declare-lab/TangoFlux",
+        "tencent/HunyuanImage-2.1",
+        "inclusionAI/AI-Transparency",
+        "rain1011/pyramid-flow-sd3"
+      ]
+    },
+    {
+      "archKey": "StableDiffusionPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P0",
+      "repos": [
+        "stable-diffusion-v1-5/stable-diffusion-v1-5",
+        "Lykon/dreamshaper-7",
+        "stabilityai/sd-turbo",
+        "CompVis/stable-diffusion-v1-4",
+        "SG161222/Realistic_Vision_V5.1_noVAE",
+        "Lykon/dreamshaper-8",
+        "prompthero/openjourney",
+        "riffusion/riffusion-model-v1"
+      ]
+    },
+    {
+      "archKey": "StableDiffusionXLPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P0",
+      "repos": [
+        "stabilityai/stable-diffusion-xl-base-1.0",
+        "SG161222/RealVisXL_V5.0",
+        "cagliostrolab/animagine-xl-4.0",
+        "RunDiffusion/Juggernaut-XL-v9",
+        "stabilityai/sdxl-turbo",
+        "playgroundai/playground-v2.5-1024px-aesthetic",
+        "Kwai-Kolors/Kolors"
+      ]
+    },
+    {
+      "archKey": "depth_anything",
+      "subfamilyId": "vision.depth_estimation_and_dpt",
+      "priority": "P0",
+      "repos": [
+        "depth-anything/Depth-Anything-V2-Small-hf",
+        "LiheYoung/depth-anything-large-hf",
+        "depth-anything/Depth-Anything-V2-Large-hf",
+        "depth-anything/Depth-Anything-V2-Base-hf",
+        "LiheYoung/depth-anything-small-hf"
+      ]
+    },
+    {
+      "archKey": "dinov2",
+      "subfamilyId": "vision.isotropic_vit",
+      "priority": "P0",
+      "repos": [
+        "facebook/dinov2-base",
+        "facebook/dinov2-small",
+        "facebook/dinov2-large",
+        "facebook/dinov2-giant",
+        "microsoft/rad-dino"
+      ]
+    },
+    {
+      "archKey": "siglip",
+      "subfamilyId": "vision.siglip_naflex_pooler",
+      "priority": "P0",
+      "repos": [
+        "google/siglip2-base-patch16-224",
+        "google/siglip-so400m-patch14-384",
+        "google/siglip-base-patch16-224",
+        "google/siglip2-so400m-patch14-384"
+      ]
+    },
+    {
+      "archKey": "vit",
+      "subfamilyId": "vision.isotropic_vit",
+      "priority": "P0",
+      "repos": [
+        "google/vit-base-patch16-224",
+        "Falconsai/nsfw_image_detection",
+        "facebook/dino-vitb16",
+        "facebook/dino-vits16"
+      ]
+    },
+    {
+      "archKey": "grounding-dino",
+      "subfamilyId": "vision.open_vocab_detection",
+      "priority": "P0",
+      "repos": [
+        "IDEA-Research/grounding-dino-base",
+        "IDEA-Research/grounding-dino-tiny"
+      ]
+    },
+    {
+      "archKey": "table-transformer",
+      "subfamilyId": "vision.object_detection_set",
+      "priority": "P0",
+      "repos": [
+        "microsoft/table-transformer-structure-recognition",
+        "microsoft/table-transformer-detection"
+      ]
+    },
+    {
+      "archKey": "MiniMaxH3ImagePipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P0",
+      "repos": [
+        "MiniMaxAI/MiniMax-H3-Image"
+      ]
+    },
+    {
+      "archKey": "MiniMaxH3ModularPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P0",
+      "repos": [
+        "MiniMaxAI/MiniMax-H3"
+      ]
+    },
+    {
+      "archKey": "owlv2",
+      "subfamilyId": "vision.open_vocab_detection",
+      "priority": "P0",
+      "repos": [
+        "google/owlv2-base-patch16-ensemble"
+      ]
+    },
+    {
+      "archKey": "vision.isotropic_vit",
+      "subfamilyId": "vision.isotropic_vit",
+      "priority": "P1",
+      "repos": [
+        "timm/mobilenetv3_large_100.ra_in1k",
+        "timm/inception_v4.tf_in1k",
+        "timm/densenet121.ra_in1k",
+        "timm/eva02_large_patch14_448.mim_m38m_ft_in22k_in1k",
+        "timm/vgg16.tv_in1k",
+        "timm/resnext50_32x4d.a1h_in1k",
+        "timm/inception_v3.tv_in1k",
+        "timm/tf_efficientnetv2_l.in21k_ft_in1k",
+        "timm/vgg19.tv_in1k"
+      ]
+    },
+    {
+      "archKey": "resnet",
+      "subfamilyId": "vision.residual_cnn",
+      "priority": "P1",
+      "repos": [
+        "microsoft/resnet-50",
+        "microsoft/resnet-18",
+        "microsoft/resnet-152",
+        "microsoft/resnet-34",
+        "microsoft/resnet-101"
+      ]
+    },
+    {
+      "archKey": "vision.depth_estimation_and_dpt",
+      "subfamilyId": "vision.depth_estimation_and_dpt",
+      "priority": "P1",
+      "repos": [
+        "lpiccinelli/unidepth-v2-vitl14",
+        "depth-anything/DA3NESTED-GIANT-LARGE-1.1",
+        "depth-anything/DA3-LARGE",
+        "depth-anything/DA3-LARGE-1.1",
+        "apple/DepthPro"
+      ]
+    },
+    {
+      "archKey": "sam",
+      "subfamilyId": "vision.promptable_segmentation",
+      "priority": "P1",
+      "repos": [
+        "facebook/sam-vit-base",
+        "facebook/sam-vit-huge",
+        "wanglab/medsam-vit-base",
+        "flaviagiammarino/medsam-vit-base"
+      ]
+    },
+    {
+      "archKey": "vision.diffusion_consistency_distilled",
+      "subfamilyId": "vision.diffusion_consistency_distilled",
+      "priority": "P1",
+      "repos": [
+        "ByteDance/SDXL-Lightning",
+        "latent-consistency/lcm-lora-sdv1-5",
+        "ByteDance/Hyper-SD",
+        "latent-consistency/lcm-lora-sdxl"
+      ]
+    },
+    {
+      "archKey": "convnext",
+      "subfamilyId": "vision.modern_cnn",
+      "priority": "P1",
+      "repos": [
+        "facebook/convnext-base-224-22k",
+        "facebook/convnext-base-224",
+        "facebook/convnext-large-224"
+      ]
+    },
+    {
+      "archKey": "dinov3_vit",
+      "subfamilyId": "vision.masked_image_reconstruction",
+      "priority": "P1",
+      "repos": [
+        "facebook/dinov3-vitl16-pretrain-lvd1689m",
+        "facebook/dinov3-vitb16-pretrain-lvd1689m",
+        "facebook/dinov3-vith16plus-pretrain-lvd1689m"
+      ]
+    },
+    {
+      "archKey": "FluxPipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P1",
+      "repos": [
+        "black-forest-labs/FLUX.1-schnell",
+        "black-forest-labs/FLUX.1-dev",
+        "black-forest-labs/FLUX.1-Krea-dev"
+      ]
+    },
+    {
+      "archKey": "mask2former",
+      "subfamilyId": "vision.dense_segmentation",
+      "priority": "P1",
+      "repos": [
+        "facebook/mask2former-swin-large-ade-semantic",
+        "facebook/mask2former-swin-large-coco-panoptic",
+        "facebook/mask2former-swin-large-coco-instance"
+      ]
+    },
+    {
+      "archKey": "segformer",
+      "subfamilyId": "vision.dense_segmentation",
+      "priority": "P1",
+      "repos": [
+        "nvidia/segformer-b2-finetuned-ade-512-512",
+        "nvidia/segformer-b0-finetuned-ade-512-512",
+        "nvidia/segformer-b5-finetuned-ade-640-640"
+      ]
+    },
+    {
+      "archKey": "swin",
+      "subfamilyId": "vision.hierarchical_transformer",
+      "priority": "P1",
+      "repos": [
+        "microsoft/swin-base-patch4-window7-224",
+        "microsoft/swin-large-patch4-window7-224",
+        "microsoft/swin-large-patch4-window12-384"
+      ]
+    },
+    {
+      "archKey": "AutoencoderKL",
+      "subfamilyId": "vision.diffusion_vae_tokenizer",
+      "priority": "P1",
+      "repos": [
+        "madebyollin/sdxl-vae-fp16-fix",
+        "stabilityai/sd-vae-ft-mse"
+      ]
+    },
+    {
+      "archKey": "BiRefNet",
+      "subfamilyId": "vision.dense_segmentation",
+      "priority": "P1",
+      "repos": [
+        "ZhengPeng7/BiRefNet",
+        "briaai/RMBG-2.0"
+      ]
+    },
+    {
+      "archKey": "detr",
+      "subfamilyId": "vision.object_detection_set",
+      "priority": "P1",
+      "repos": [
+        "facebook/detr-resnet-50",
+        "facebook/detr-resnet-101"
+      ]
+    },
+    {
+      "archKey": "efficientnet",
+      "subfamilyId": "vision.mobile_inverted_cnn",
+      "priority": "P1",
+      "repos": [
+        "google/efficientnet-b7",
+        "google/efficientnet-b0"
+      ]
+    },
+    {
+      "archKey": "Flux2KleinPipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P1",
+      "repos": [
+        "black-forest-labs/FLUX.2-klein-4B",
+        "black-forest-labs/FLUX.2-klein-9B"
+      ]
+    },
+    {
+      "archKey": "QwenImagePipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P1",
+      "repos": [
+        "Qwen/Qwen-Image",
+        "Qwen/Qwen-Image-2512"
+      ]
+    },
+    {
+      "archKey": "rt_detr",
+      "subfamilyId": "vision.object_detection_set",
+      "priority": "P1",
+      "repos": [
+        "PekingU/rtdetr_r101vd_coco_o365",
+        "PekingU/rtdetr_r50vd"
+      ]
+    },
+    {
+      "archKey": "StableDiffusionInpaintPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P1",
+      "repos": [
+        "runwayml/stable-diffusion-inpainting",
+        "stable-diffusion-v1-5/stable-diffusion-inpainting"
+      ]
+    },
+    {
+      "archKey": "yolos",
+      "subfamilyId": "vision.object_detection_set",
+      "priority": "P1",
+      "repos": [
+        "hustvl/yolos-small",
+        "hustvl/yolos-base"
+      ]
+    },
+    {
+      "archKey": "convnextv2",
+      "subfamilyId": "vision.modern_cnn",
+      "priority": "P1",
+      "repos": [
+        "facebook/convnextv2-base-22k-224"
+      ]
+    },
+    {
+      "archKey": "deit",
+      "subfamilyId": "vision.isotropic_vit",
+      "priority": "P1",
+      "repos": [
+        "facebook/deit-base-distilled-patch16-224"
+      ]
+    },
+    {
+      "archKey": "Flux2Pipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P1",
+      "repos": [
+        "black-forest-labs/FLUX.2-dev"
+      ]
+    },
+    {
+      "archKey": "internimage",
+      "subfamilyId": "vision.modern_cnn",
+      "priority": "P1",
+      "repos": [
+        "OpenGVLab/internimage_xl_22kto1k_384"
+      ]
+    },
+    {
+      "archKey": "mobilenet_v1",
+      "subfamilyId": "vision.mobile_inverted_cnn",
+      "priority": "P1",
+      "repos": [
+        "google/mobilenet_v1_1.0_224"
+      ]
+    },
+    {
+      "archKey": "mobilenet_v2",
+      "subfamilyId": "vision.mobile_inverted_cnn",
+      "priority": "P1",
+      "repos": [
+        "google/mobilenet_v2_1.0_224"
+      ]
+    },
+    {
+      "archKey": "pp_doclayout_v3",
+      "subfamilyId": "vision.ocr_pipeline_models",
+      "priority": "P1",
+      "repos": [
+        "PaddlePaddle/PP-DocLayoutV3_safetensors"
+      ]
+    },
+    {
+      "archKey": "QwenImage21Pipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P1",
+      "repos": [
+        "Qwen/Qwen-Image-2.1"
+      ]
+    },
+    {
+      "archKey": "QwenImageEditPlusPipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P1",
+      "repos": [
+        "Qwen/Qwen-Image-Edit-2509"
+      ]
+    },
+    {
+      "archKey": "regnet",
+      "subfamilyId": "vision.residual_cnn",
+      "priority": "P1",
+      "repos": [
+        "facebook/regnet-y-040"
+      ]
+    },
+    {
+      "archKey": "segformerforsemanticsegmentation",
+      "subfamilyId": "vision.dense_segmentation",
+      "priority": "P1",
+      "repos": [
+        "briaai/RMBG-1.4"
+      ]
+    },
+    {
+      "archKey": "swinv2",
+      "subfamilyId": "vision.hierarchical_transformer",
+      "priority": "P1",
+      "repos": [
+        "microsoft/swinv2-base-patch4-window12-192-22k"
+      ]
+    },
+    {
+      "archKey": "vitpose",
+      "subfamilyId": "vision.pose_keypoint",
+      "priority": "P1",
+      "repos": [
+        "usyd-community/vitpose-base-simple"
+      ]
+    },
+    {
+      "archKey": "ZImagePipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P1",
+      "repos": [
+        "Tongyi-MAI/Z-Image-Turbo"
+      ]
+    },
+    {
+      "archKey": "vision.diffusion_latent_unet",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P2",
+      "repos": [
+        "InstantX/InstantID",
+        "TencentARC/PhotoMaker",
+        "stabilityai/stable-diffusion-3-medium",
+        "guozinan/PuLID",
+        "h94/IP-Adapter",
+        "lllyasviel/ControlNet",
+        "lllyasviel/ic-light"
+      ]
+    },
+    {
+      "archKey": "vision.object_detection_set",
+      "subfamilyId": "vision.object_detection_set",
+      "priority": "P2",
+      "repos": [
+        "Ultralytics/YOLOv8",
+        "Ultralytics/YOLO11",
+        "Ultralytics/YOLO26",
+        "jameslahm/yoloe",
+        "Ultralytics/YOLOv5",
+        "jameslahm/yolov10x",
+        "wondervictor/YOLO-World"
+      ]
+    },
+    {
+      "archKey": "ControlNetModel",
+      "subfamilyId": "vision.diffusion_spatial_control_adapters",
+      "priority": "P2",
+      "repos": [
+        "diffusers/controlnet-canny-sdxl-1.0",
+        "lllyasviel/control_v11p_sd15_canny",
+        "lllyasviel/control_v11p_sd15_openpose",
+        "lllyasviel/sd-controlnet-canny"
+      ]
+    },
+    {
+      "archKey": "StableDiffusion3Pipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P2",
+      "repos": [
+        "stabilityai/stable-diffusion-3.5-medium",
+        "stabilityai/stable-diffusion-3.5-large",
+        "stabilityai/stable-diffusion-3-medium-diffusers",
+        "stabilityai/stable-diffusion-3.5-large-turbo"
+      ]
+    },
+    {
+      "archKey": "vision.optical_flow_tracking",
+      "subfamilyId": "vision.optical_flow_tracking",
+      "priority": "P2",
+      "repos": [
+        "facebook/cotracker3",
+        "VideoCrafter/VideoCrafter2",
+        "wyysf/CraftsMan"
+      ]
+    },
+    {
+      "archKey": "AuraFlowPipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P2",
+      "repos": [
+        "fal/AuraFlow-v0.3",
+        "fal/AuraFlow"
+      ]
+    },
+    {
+      "archKey": "dpt",
+      "subfamilyId": "vision.depth_estimation_and_dpt",
+      "priority": "P2",
+      "repos": [
+        "Intel/dpt-hybrid-midas",
+        "Intel/dpt-large"
+      ]
+    },
+    {
+      "archKey": "T2IAdapter",
+      "subfamilyId": "vision.diffusion_spatial_control_adapters",
+      "priority": "P2",
+      "repos": [
+        "TencentARC/t2i-adapter-canny-sdxl-1.0",
+        "TencentARC/t2iadapter_canny_sd14v1"
+      ]
+    },
+    {
+      "archKey": "vision.diffusion_linear_attention_dit",
+      "subfamilyId": "vision.diffusion_linear_attention_dit",
+      "priority": "P2",
+      "repos": [
+        "Efficient-Large-Model/Sana_1600M_1024px",
+        "Efficient-Large-Model/Sana-Video_2.5"
+      ]
+    },
+    {
+      "archKey": "ChromaPipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P2",
+      "repos": [
+        "lodestones/Chroma"
+      ]
+    },
+    {
+      "archKey": "DDPMPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P2",
+      "repos": [
+        "google/ddpm-celebahq-256"
+      ]
+    },
+    {
+      "archKey": "depth_pro",
+      "subfamilyId": "vision.depth_estimation_and_dpt",
+      "priority": "P2",
+      "repos": [
+        "apple/DepthPro-hf"
+      ]
+    },
+    {
+      "archKey": "FluxFillPipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P2",
+      "repos": [
+        "black-forest-labs/FLUX.1-Fill-dev"
+      ]
+    },
+    {
+      "archKey": "FluxKontextPipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P2",
+      "repos": [
+        "black-forest-labs/FLUX.1-Kontext-dev"
+      ]
+    },
+    {
+      "archKey": "HiDreamImagePipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P2",
+      "repos": [
+        "HiDream-ai/HiDream-I1-Full"
+      ]
+    },
+    {
+      "archKey": "hunyuan_image_3_moe",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P2",
+      "repos": [
+        "tencent/HunyuanImage-3.0"
+      ]
+    },
+    {
+      "archKey": "HunyuanDiTPipeline",
+      "subfamilyId": "vision.diffusion_class_dit",
+      "priority": "P2",
+      "repos": [
+        "Tencent-Hunyuan/HunyuanDiT-Diffusers"
+      ]
+    },
+    {
+      "archKey": "IFPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P2",
+      "repos": [
+        "DeepFloyd/IF-I-XL-v1.0"
+      ]
+    },
+    {
+      "archKey": "KolorsPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P2",
+      "repos": [
+        "Kwai-Kolors/Kolors-diffusers"
+      ]
+    },
+    {
+      "archKey": "LDMTextToImagePipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P2",
+      "repos": [
+        "CompVis/ldm-text2im-large-256"
+      ]
+    },
+    {
+      "archKey": "Lumina2Pipeline",
+      "subfamilyId": "vision.diffusion_class_dit",
+      "priority": "P2",
+      "repos": [
+        "Alpha-VLLM/Lumina-Image-2.0"
+      ]
+    },
+    {
+      "archKey": "oneformer",
+      "subfamilyId": "vision.dense_segmentation",
+      "priority": "P2",
+      "repos": [
+        "shi-labs/oneformer_ade20k_swin_large"
+      ]
+    },
+    {
+      "archKey": "owlvit",
+      "subfamilyId": "vision.open_vocab_detection",
+      "priority": "P2",
+      "repos": [
+        "google/owlvit-base-patch32"
+      ]
+    },
+    {
+      "archKey": "PixArtAlphaPipeline",
+      "subfamilyId": "vision.diffusion_class_dit",
+      "priority": "P2",
+      "repos": [
+        "PixArt-alpha/PixArt-XL-2-1024-MS"
+      ]
+    },
+    {
+      "archKey": "PixArtSigmaPipeline",
+      "subfamilyId": "vision.diffusion_class_dit",
+      "priority": "P2",
+      "repos": [
+        "PixArt-alpha/PixArt-Sigma-XL-2-1024-MS"
+      ]
+    },
+    {
+      "archKey": "QwenImageEditPipeline",
+      "subfamilyId": "vision.diffusion_mmdit_flow_matching",
+      "priority": "P2",
+      "repos": [
+        "Qwen/Qwen-Image-Edit"
+      ]
+    },
+    {
+      "archKey": "SanaPipeline",
+      "subfamilyId": "vision.diffusion_linear_attention_dit",
+      "priority": "P2",
+      "repos": [
+        "Efficient-Large-Model/Sana_1600M_1024px_diffusers"
+      ]
+    },
+    {
+      "archKey": "StableDiffusionInstructPix2PixPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P2",
+      "repos": [
+        "timbrooks/instruct-pix2pix"
+      ]
+    },
+    {
+      "archKey": "StableDiffusionUpscalePipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P2",
+      "repos": [
+        "stabilityai/stable-diffusion-x4-upscaler"
+      ]
+    },
+    {
+      "archKey": "StableDiffusionXLImg2ImgPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P2",
+      "repos": [
+        "stabilityai/stable-diffusion-xl-refiner-1.0"
+      ]
+    },
+    {
+      "archKey": "StableDiffusionXLInpaintPipeline",
+      "subfamilyId": "vision.diffusion_latent_unet",
+      "priority": "P2",
+      "repos": [
+        "diffusers/stable-diffusion-xl-1.0-inpainting-0.1"
+      ]
+    },
+    {
+      "archKey": "vision.diffusion_class_dit",
+      "subfamilyId": "vision.diffusion_class_dit",
+      "priority": "P2",
+      "repos": [
+        "Alpha-VLLM/Lumina-Next-SFT"
+      ]
+    },
+    {
+      "archKey": "vit_mae",
+      "subfamilyId": "vision.masked_image_reconstruction",
+      "priority": "P2",
+      "repos": [
+        "facebook/vit-mae-base"
+      ]
+    },
+    {
+      "archKey": "zoedepth",
+      "subfamilyId": "vision.depth_estimation_and_dpt",
+      "priority": "P2",
+      "repos": [
+        "Intel/zoedepth-nyu-kitti"
+      ]
+    },
+    {
+      "archKey": "vision.promptable_segmentation",
+      "subfamilyId": "vision.promptable_segmentation",
+      "priority": "P3",
+      "repos": [
+        "An-619/FastSAM",
+        "dhkim2810/MobileSAM",
+        "yunyangx/EfficientSAM"
+      ]
+    },
+    {
+      "archKey": "beit",
+      "subfamilyId": "vision.masked_image_reconstruction",
+      "priority": "P3",
+      "repos": [
+        "microsoft/beit-base-patch16-224-pt22k-ft22k",
+        "microsoft/beit-base-patch16-224"
+      ]
+    },
+    {
+      "archKey": "MarigoldDepthPipeline",
+      "subfamilyId": "vision.depth_estimation_and_dpt",
+      "priority": "P3",
+      "repos": [
+        "prs-eth/marigold-depth-v1-1",
+        "prs-eth/marigold-depth-v1-0"
+      ]
+    },
+    {
+      "archKey": "vision.super_resolution",
+      "subfamilyId": "vision.super_resolution",
+      "priority": "P3",
+      "repos": [
+        "ai-forever/Real-ESRGAN",
+        "Kijai/SUPIR_pruned"
+      ]
+    },
+    {
+      "archKey": "deformable_detr",
+      "subfamilyId": "vision.object_detection_set",
+      "priority": "P3",
+      "repos": [
+        "SenseTime/deformable-detr"
+      ]
+    },
+    {
+      "archKey": "StableCascadeDecoderPipeline",
+      "subfamilyId": "vision.diffusion_prior_cascade_unclip",
+      "priority": "P3",
+      "repos": [
+        "stabilityai/stable-cascade"
+      ]
+    },
+    {
+      "archKey": "swin2sr",
+      "subfamilyId": "vision.super_resolution",
+      "priority": "P3",
+      "repos": [
+        "caidas/swin2SR-classical-sr-x2-64"
+      ]
+    },
+    {
+      "archKey": "vision.dense_segmentation",
+      "subfamilyId": "vision.dense_segmentation",
+      "priority": "P3",
+      "repos": [
+        "xdecoder/SEEM"
+      ]
+    },
+    {
+      "archKey": "vision.pose_keypoint",
+      "subfamilyId": "vision.pose_keypoint",
+      "priority": "P3",
+      "repos": [
+        "yzd-v/DWPose"
+      ]
+    },
+    {
+      "archKey": "ConsistencyModelPipeline",
+      "subfamilyId": "vision.diffusion_consistency_distilled",
+      "priority": "P4",
+      "repos": [
+        "openai/diffusers-ct_imagenet64"
+      ]
+    },
+    {
+      "archKey": "Kandinsky3Pipeline",
+      "subfamilyId": "vision.diffusion_prior_cascade_unclip",
+      "priority": "P4",
+      "repos": [
+        "kandinsky-community/kandinsky-3"
+      ]
+    },
+    {
+      "archKey": "KandinskyV22Pipeline",
+      "subfamilyId": "vision.diffusion_prior_cascade_unclip",
+      "priority": "P4",
+      "repos": [
+        "kandinsky-community/kandinsky-2-2-decoder"
+      ]
+    },
+    {
+      "archKey": "WuerstchenDecoderPipeline",
+      "subfamilyId": "vision.diffusion_prior_cascade_unclip",
+      "priority": "P4",
+      "repos": [
+        "warp-ai/wuerstchen"
+      ]
+    }
+  ]
+}

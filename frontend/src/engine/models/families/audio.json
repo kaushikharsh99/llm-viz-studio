@@ -1,0 +1,459 @@
+{
+  "family": "audio",
+  "architectures": [
+    {
+      "archKey": "audio.flow_diffusion_tts",
+      "subfamilyId": "audio.flow_diffusion_tts",
+      "priority": "P0",
+      "repos": [
+        "coqui/XTTS-v2",
+        "SWivid/F5-TTS",
+        "FunAudioLLM/Fun-CosyVoice3-0.5B",
+        "IndexTeam/IndexTTS-2",
+        "FunAudioLLM/CosyVoice2-0.5B",
+        "2Noise/ChatTTS",
+        "nari-labs/Dia-1.6B",
+        "SparkAudio/Spark-TTS-0.5B",
+        "facebook/fastspeech2-en-ljspeech",
+        "amphion/MaskGCT",
+        "myshell-ai/OpenVoiceV2",
+        "yl4579/StyleTTS2-LibriTTS"
+      ]
+    },
+    {
+      "archKey": "whisper",
+      "subfamilyId": "audio.asr_seq2seq",
+      "priority": "P0",
+      "repos": [
+        "openai/whisper-small",
+        "openai/whisper-base",
+        "openai/whisper-large-v3-turbo",
+        "openai/whisper-large-v3",
+        "openai/whisper-tiny",
+        "distil-whisper/distil-large-v3",
+        "openai/whisper-medium",
+        "openai/whisper-large-v2",
+        "distil-whisper/distil-medium.en"
+      ]
+    },
+    {
+      "archKey": "audio.ar_codec_tts_music",
+      "subfamilyId": "audio.ar_codec_tts_music",
+      "priority": "P0",
+      "repos": [
+        "ResembleAI/chatterbox",
+        "openbmb/VoxCPM2",
+        "myshell-ai/MeloTTS-English",
+        "Zyphra/Zonos-v0.1-transformer",
+        "facebook/audiogen-medium",
+        "facebook/magnet-medium-10secs",
+        "jbetker/tortoise-tts-v2",
+        "rhasspy/piper-voices"
+      ]
+    },
+    {
+      "archKey": "wav2vec2",
+      "subfamilyId": "audio.waveform_ssl_encoder",
+      "priority": "P0",
+      "repos": [
+        "facebook/wav2vec2-base-960h",
+        "facebook/wav2vec2-large-960h-lv60-self",
+        "facebook/mms-1b-all",
+        "jonatasgrosman/wav2vec2-large-xlsr-53-english",
+        "facebook/wav2vec2-large-xlsr-53",
+        "facebook/wav2vec2-large-960h",
+        "ehcalabres/wav2vec2-lg-xlsr-en-speech-emotion-recognition",
+        "facebook/mms-300m"
+      ]
+    },
+    {
+      "archKey": "audio.speaker_diarization_vad",
+      "subfamilyId": "audio.speaker_diarization_vad",
+      "priority": "P0",
+      "repos": [
+        "pyannote/speaker-diarization-3.1",
+        "pyannote/speaker-diarization-community-1",
+        "pyannote/wespeaker-voxceleb-resnet34-LM",
+        "pyannote/segmentation-3.0",
+        "speechbrain/spkrec-ecapa-voxceleb",
+        "speechbrain/tts-tacotron2-ljspeech",
+        "speechbrain/asr-crdnn-rnnlm-librispeech"
+      ]
+    },
+    {
+      "archKey": "audio.asr_seq2seq",
+      "subfamilyId": "audio.asr_seq2seq",
+      "priority": "P0",
+      "repos": [
+        "Systran/faster-whisper-small",
+        "Systran/faster-whisper-large-v3",
+        "FunAudioLLM/SenseVoiceSmall",
+        "funasr/paraformer-zh"
+      ]
+    },
+    {
+      "archKey": "musicgen",
+      "subfamilyId": "audio.ar_codec_tts_music",
+      "priority": "P0",
+      "repos": [
+        "facebook/musicgen-medium",
+        "facebook/musicgen-small",
+        "facebook/musicgen-large"
+      ]
+    },
+    {
+      "archKey": "qwen3_tts",
+      "subfamilyId": "audio.ar_codec_tts_music",
+      "priority": "P0",
+      "repos": [
+        "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+        "Qwen/Qwen3-TTS-12Hz-1.7B-CustomVoice",
+        "Qwen/Qwen3-TTS-12Hz-0.6B-Base"
+      ]
+    },
+    {
+      "archKey": "audio.neural_vocoder",
+      "subfamilyId": "audio.neural_vocoder",
+      "priority": "P0",
+      "repos": [
+        "hexgrad/Kokoro-82M",
+        "nvidia/bigvgan_v2_24khz_100band_256x"
+      ]
+    },
+    {
+      "archKey": "wavlm",
+      "subfamilyId": "audio.waveform_ssl_encoder",
+      "priority": "P0",
+      "repos": [
+        "microsoft/wavlm-large",
+        "microsoft/wavlm-base-plus"
+      ]
+    },
+    {
+      "archKey": "audio-spectrogram-transformer",
+      "subfamilyId": "audio.mel_patch_encoder",
+      "priority": "P0",
+      "repos": [
+        "MIT/ast-finetuned-audioset-10-10-0.4593"
+      ]
+    },
+    {
+      "archKey": "hubert",
+      "subfamilyId": "audio.waveform_ssl_encoder",
+      "priority": "P1",
+      "repos": [
+        "facebook/hubert-large-ll60k",
+        "facebook/hubert-large-ls960-ft"
+      ]
+    },
+    {
+      "archKey": "speecht5",
+      "subfamilyId": "audio.speech_unified_prepost",
+      "priority": "P1",
+      "repos": [
+        "microsoft/speecht5_tts",
+        "microsoft/speecht5_asr"
+      ]
+    },
+    {
+      "archKey": "audio.conversational_speech_ar",
+      "subfamilyId": "audio.conversational_speech_ar",
+      "priority": "P1",
+      "repos": [
+        "kyutai/moshiko-pytorch-bf16"
+      ]
+    },
+    {
+      "archKey": "canary",
+      "subfamilyId": "audio.fastconformer_aed",
+      "priority": "P1",
+      "repos": [
+        "nvidia/canary-1b-v2"
+      ]
+    },
+    {
+      "archKey": "mimi",
+      "subfamilyId": "audio.neural_codec_rvq_fsq",
+      "priority": "P1",
+      "repos": [
+        "kyutai/mimi"
+      ]
+    },
+    {
+      "archKey": "parakeet_tdt",
+      "subfamilyId": "audio.conformer_transducer",
+      "priority": "P1",
+      "repos": [
+        "nvidia/parakeet-tdt-0.6b-v3"
+      ]
+    },
+    {
+      "archKey": "audio.diffusion_latent_and_dit",
+      "subfamilyId": "audio.diffusion_latent_and_dit",
+      "priority": "P2",
+      "repos": [
+        "stabilityai/stable-audio-3-medium",
+        "google/magenta-realtime-2",
+        "stabilityai/stable-audio-open-1.0",
+        "stabilityai/stable-audio-open-small",
+        "ACE-Music/ACE-Music-V1-Flash",
+        "declare-lab/tango2",
+        "facebook/jasco-chords-drums-400M",
+        "hkchengrex/MMAudio"
+      ]
+    },
+    {
+      "archKey": "audio.conformer_transducer",
+      "subfamilyId": "audio.conformer_transducer",
+      "priority": "P2",
+      "repos": [
+        "nvidia/parakeet-tdt-0.6b-v2",
+        "nvidia/canary-qwen-2.5b",
+        "nvidia/canary-1b",
+        "nvidia/Nemotron-4-340B-Instruct",
+        "espnet/owsm_v3.1_ebf"
+      ]
+    },
+    {
+      "archKey": "audio.enhancement_separation",
+      "subfamilyId": "audio.enhancement_separation",
+      "priority": "P2",
+      "repos": [
+        "inworld/voice-isolator",
+        "google/magenta-realtime-3"
+      ]
+    },
+    {
+      "archKey": "bark",
+      "subfamilyId": "audio.ar_codec_tts_music",
+      "priority": "P2",
+      "repos": [
+        "suno/bark-small",
+        "suno/bark"
+      ]
+    },
+    {
+      "archKey": "cohere_asr_v2",
+      "subfamilyId": "audio.conformer_transducer",
+      "priority": "P2",
+      "repos": [
+        "CohereLabs/cohere-transcribe-2.0",
+        "CohereLabs/cohere-transcribe-2.0-nano"
+      ]
+    },
+    {
+      "archKey": "dual_ar",
+      "subfamilyId": "audio.ar_codec_tts_music",
+      "priority": "P2",
+      "repos": [
+        "fishaudio/fish-speech-1.5",
+        "fishaudio/openaudio-s1-mini"
+      ]
+    },
+    {
+      "archKey": "gradium_phonon_tts",
+      "subfamilyId": "audio.conversational_speech_ar",
+      "priority": "P2",
+      "repos": [
+        "gradium/phonon-40m-multilingual",
+        "gradium/phonon-40m-en"
+      ]
+    },
+    {
+      "archKey": "parler_tts",
+      "subfamilyId": "audio.ar_codec_tts_music",
+      "priority": "P2",
+      "repos": [
+        "parler-tts/parler-tts-mini-v1",
+        "parler-tts/parler-tts-large-v1"
+      ]
+    },
+    {
+      "archKey": "vits",
+      "subfamilyId": "audio.flow_diffusion_tts",
+      "priority": "P2",
+      "repos": [
+        "facebook/mms-tts-eng",
+        "facebook/mms-tts-hin"
+      ]
+    },
+    {
+      "archKey": "acestep",
+      "subfamilyId": "audio.diffusion_latent_and_dit",
+      "priority": "P2",
+      "repos": [
+        "ACE-Music/Ace-Step1.5"
+      ]
+    },
+    {
+      "archKey": "csm",
+      "subfamilyId": "audio.conversational_speech_ar",
+      "priority": "P2",
+      "repos": [
+        "sesame/csm-1b"
+      ]
+    },
+    {
+      "archKey": "dac",
+      "subfamilyId": "audio.neural_codec_rvq_fsq",
+      "priority": "P2",
+      "repos": [
+        "descript/dac_44khz"
+      ]
+    },
+    {
+      "archKey": "encodec",
+      "subfamilyId": "audio.neural_codec_rvq_fsq",
+      "priority": "P2",
+      "repos": [
+        "facebook/encodec_24khz"
+      ]
+    },
+    {
+      "archKey": "moonshine",
+      "subfamilyId": "audio.asr_seq2seq",
+      "priority": "P2",
+      "repos": [
+        "UsefulSensors/moonshine-base"
+      ]
+    },
+    {
+      "archKey": "moonshine_streaming",
+      "subfamilyId": "audio.conformer_transducer",
+      "priority": "P2",
+      "repos": [
+        "UsefulSensors/moonshine-streaming-medium"
+      ]
+    },
+    {
+      "archKey": "musicgen_melody",
+      "subfamilyId": "audio.ar_codec_tts_music",
+      "priority": "P2",
+      "repos": [
+        "facebook/musicgen-melody"
+      ]
+    },
+    {
+      "archKey": "nemotron_asr_streaming",
+      "subfamilyId": "audio.conformer_transducer",
+      "priority": "P2",
+      "repos": [
+        "nvidia/nemotron-speech-streaming-en-0.6b"
+      ]
+    },
+    {
+      "archKey": "neucodec",
+      "subfamilyId": "audio.neural_codec_rvq_fsq",
+      "priority": "P2",
+      "repos": [
+        "neuphonic/neucodec"
+      ]
+    },
+    {
+      "archKey": "parakeet_ctc",
+      "subfamilyId": "audio.conformer_transducer",
+      "priority": "P2",
+      "repos": [
+        "nvidia/parakeet-ctc-1.1b"
+      ]
+    },
+    {
+      "archKey": "stt",
+      "subfamilyId": "audio.conversational_speech_ar",
+      "priority": "P2",
+      "repos": [
+        "kyutai/stt-2.6b-en"
+      ]
+    },
+    {
+      "archKey": "tts",
+      "subfamilyId": "audio.conversational_speech_ar",
+      "priority": "P2",
+      "repos": [
+        "kyutai/tts-1.6b-en_fr"
+      ]
+    },
+    {
+      "archKey": "vibevoice",
+      "subfamilyId": "audio.flow_diffusion_tts",
+      "priority": "P2",
+      "repos": [
+        "microsoft/VibeVoice-1.5B"
+      ]
+    },
+    {
+      "archKey": "yue2",
+      "subfamilyId": "audio.ar_codec_tts_music",
+      "priority": "P2",
+      "repos": [
+        "m-a-p/YuE2-3B"
+      ]
+    },
+    {
+      "archKey": "AudioLDM2Pipeline",
+      "subfamilyId": "audio.diffusion_latent_and_dit",
+      "priority": "P3",
+      "repos": [
+        "cvssp/audioldm2"
+      ]
+    },
+    {
+      "archKey": "minimax_music3",
+      "subfamilyId": "audio.diffusion_latent_and_dit",
+      "priority": "P3",
+      "repos": [
+        "MiniMaxAI/MiniMax-Music3"
+      ]
+    },
+    {
+      "archKey": "MossSoundEffectPipeline",
+      "subfamilyId": "audio.diffusion_latent_and_dit",
+      "priority": "P3",
+      "repos": [
+        "OpenMOSS-Team/MOSS-SoundEffect-v2.0"
+      ]
+    },
+    {
+      "archKey": "AudioLDMPipeline",
+      "subfamilyId": "audio.diffusion_latent_and_dit",
+      "priority": "P4",
+      "repos": [
+        "cvssp/audioldm-s-full-v2",
+        "cvssp/audioldm-m-full"
+      ]
+    },
+    {
+      "archKey": "diffrhythm",
+      "subfamilyId": "audio.diffusion_latent_and_dit",
+      "priority": "P4",
+      "repos": [
+        "ASLP-lab/DiffRhythm-base",
+        "ASLP-lab/DiffRhythm-full"
+      ]
+    },
+    {
+      "archKey": "ACEStepTransformer2DModel",
+      "subfamilyId": "audio.diffusion_latent_and_dit",
+      "priority": "P4",
+      "repos": [
+        "ACE-Step/ACE-Step-v1-3.5B"
+      ]
+    },
+    {
+      "archKey": "audio.speech_emotion_prosody",
+      "subfamilyId": "audio.speech_emotion_prosody",
+      "priority": "P4",
+      "repos": [
+        "microsoft/OmniParser-v2.0"
+      ]
+    },
+    {
+      "archKey": "audio.voice_conversion",
+      "subfamilyId": "audio.voice_conversion",
+      "priority": "P5",
+      "repos": [
+        "Plachta/Seed-VC"
+      ]
+    }
+  ]
+}

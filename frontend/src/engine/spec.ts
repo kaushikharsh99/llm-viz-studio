@@ -11,6 +11,7 @@ import {
   classifyDomainArchitecture,
   unwrapCompositeConfig,
 } from './domains/classifier'
+import { resolveModularArchitecture, type CustomArchitectureSpec } from './models'
 import {
   DUAL_ENCODER_ARCHITECTURES,
   ENCODER_ONLY_ARCH_RE,
@@ -323,6 +324,7 @@ export interface ArchSpec {
   structural?: StructuralSpec | null
   domainClassification?: DomainClassification | null
   subfamilyGraph?: SubfamilyEngineIR | null
+  customArch?: CustomArchitectureSpec | null
   perLayerSchedule?: PerLayerSchedule | null
   quantization?: QuantizationInfo | null
   requires_trust_remote_code?: boolean
@@ -734,14 +736,21 @@ function parseVisionConfig(
   const depthsSum = Array.isArray(vcfg.depths)
     ? vcfg.depths.reduce((acc: number, d: any) => acc + (typeof d === 'number' && d > 0 ? d : 0), 0)
     : null
-  const hidden = getVal<number>(vcfg, 'hidden_size', 'embed_dim', 'd_model', 'dim') ?? famOv.hidden ?? null
-  const layers = getVal<number>(vcfg, 'num_hidden_layers', 'depth', 'num_layers', 'n_layer') ?? (depthsSum && depthsSum > 0 ? depthsSum : null) ?? famOv.layers ?? null
+  const hidden =
+    getVal<number>(vcfg, 'hidden_size', 'embed_dim', 'd_model', 'dim', 'width', 'decoder_dmodel') ??
+    famOv.hidden ??
+    null
+  const layers =
+    getVal<number>(vcfg, 'num_hidden_layers', 'depth', 'num_layers', 'n_layer', 'layers', 'n_layers') ??
+    (depthsSum && depthsSum > 0 ? depthsSum : null) ??
+    famOv.layers ??
+    null
   if (hidden === null || layers === null) {
     throw new UnsupportedConfigError(`vision config has no recognizable hidden_size/num_layers (model_type='${vmt}')`)
   }
 
   const numGlobalLayers = getVal<number>(vcfg, 'num_global_layers') ?? 0
-  let heads = getVal<number | number[]>(vcfg, 'num_attention_heads', 'num_heads', 'n_head')
+  let heads = getVal<number | number[]>(vcfg, 'num_attention_heads', 'num_heads', 'n_head', 'heads', 'attention_heads')
   if (Array.isArray(heads)) {
     const nums = heads.filter((n): n is number => typeof n === 'number' && n > 0)
     heads = nums.length > 0 ? nums[nums.length - 1] : null
@@ -1297,37 +1306,58 @@ function buildDomainArchSpec(
     layers * (4 * hidden * hidden + 2 * hidden * inter) + (vocabSize ?? 0) * hidden
   )
 
+  const outerArch = String((rawCfg.architectures && rawCfg.architectures[0]) || rawCfg._class_name || entry.title)
+  const mtLower = String(rawCfg.model_type || entry.id).toLowerCase()
+  const modality: ModelModality =
+    entry.domainFamily === 'multimodal' ? 'vlm' : entry.domainFamily === 'vision' ? 'vision' : 'encoder_only'
+  const fam = resolveTextFamilyOverrides({
+    mt: mtLower,
+    outerMt: mtLower,
+    outerArch,
+    modality,
+    cfg: rawCfg,
+    layers,
+  })
+  const kvHeads = Number(getVal<number>(rawCfg, 'num_key_value_heads') ?? heads) || heads
+  const attnKind: AttentionKind =
+    rawCfg.kv_lora_rank != null ? 'MLA' : kvHeads === 1 ? 'MQA' : kvHeads < heads ? 'GQA' : 'MHA'
+  const layerTypes: string[] | null = Array.isArray(rawCfg.layer_types)
+    ? rawCfg.layer_types
+    : fam.layerTypes ?? null
+
   return {
     name,
     model_type: String(rawCfg.model_type || entry.id),
-    architecture: String((rawCfg.architectures && rawCfg.architectures[0]) || rawCfg._class_name || entry.title),
-    modality: entry.domainFamily === 'multimodal' ? 'vlm' : entry.domainFamily === 'vision' ? 'vision' : 'encoder_only',
+    architecture: outerArch,
+    modality,
     param_source: 'config_estimate',
     hidden_size: hidden,
     num_layers: layers,
     vocab_size: vocabSize,
     context_length: Number(getVal<number>(rawCfg, 'max_position_embeddings', 'max_source_positions', 'context_length') ?? 0) || 0,
     intermediate_size: inter,
-    activation: String(getVal<string>(rawCfg, 'hidden_act', 'activation_function') ?? 'gelu'),
+    activation: fam.activation ?? String(getVal<string>(rawCfg, 'hidden_act', 'activation_function') ?? 'gelu'),
     attention: {
-      kind: 'MHA',
+      kind: attnKind,
       num_heads: heads,
-      num_kv_heads: Number(getVal<number>(rawCfg, 'num_key_value_heads') ?? heads) || heads,
+      num_kv_heads: kvHeads,
       head_dim: headDim,
-      sliding_window: getVal<number>(rawCfg, 'sliding_window'),
-      sliding_pattern: null,
-      qk_norm: Boolean(rawCfg.qk_norm),
-      attention_bias: true,
+      sliding_window: getVal<number>(rawCfg, 'sliding_window', ...(fam.slidingWindowKeys ?? [])),
+      sliding_pattern: fam.slidingPattern ?? null,
+      qk_norm: fam.qkNorm ?? Boolean(rawCfg.qk_norm),
+      attention_bias: Boolean(rawCfg.attention_bias ?? fam.attentionBiasDefault ?? true),
       mla: null,
     },
     moe: null,
-    norm_type: 'layernorm',
-    norm_mode: 'pre',
-    positional: 'learned',
+    norm_type: fam.normTypeDefault ?? 'layernorm',
+    norm_mode: fam.normMode ?? 'pre',
+    positional: fam.positional ?? 'learned',
     rope_theta: getVal<number>(rawCfg, 'rope_theta'),
     hybrid_note: null,
-    parallel_block: false,
+    parallel_block: Boolean(fam.parallelBlock),
     tied_embeddings: Boolean(rawCfg.tie_word_embeddings),
+    layer_types: layerTypes,
+    rope_layers: fam.ropeLayers ?? null,
     total_params: totalEst,
     active_params: totalEst,
     embed_params: vocabSize ? vocabSize * hidden : 0,
@@ -1337,13 +1367,13 @@ function buildDomainArchSpec(
     kv_cache_dtype: null,
     kv_cache_dtype_assumed: false,
     kv_cache_note: null,
-    is_moe: false,
+    is_moe: MOE_MODEL_TYPES.has(mtLower),
     vision: null,
     projector: null,
     fusion: null,
     domainClassification: classification,
     subfamilyGraph: ir,
-    metadata_note: `${classification.domainLabel} · ${classification.subfamilyLabel}`,
+    metadata_note: fam.diffNote ?? `${classification.domainLabel} · ${classification.subfamilyLabel}`,
     verification: null,
   }
 }
@@ -1364,7 +1394,13 @@ function finalizeDomainSpec(
     pipelineTag: ctx?.pipelineTag,
     libraryName: ctx?.libraryName,
   })
+  const modularResolved = resolveModularArchitecture({
+    modelId: name,
+    modelType: rawCfg.model_type ?? null,
+    pipelineClass: rawCfg._class_name ?? ctx?.modelIndex?._class_name ?? null,
+  })
   spec.domainClassification = classification
+  spec.customArch = modularResolved?.customSpec ?? null
   spec.perLayerSchedule = perLayerSchedule
   spec.quantization = classification.quantization ?? null
   spec.requires_trust_remote_code = classification.requiresTrustRemoteCode ?? false
@@ -1373,12 +1409,19 @@ function finalizeDomainSpec(
       entry: matchedEntry,
       cfg: rawCfg,
       tensors: ctx?.tensors,
+      customSpec: spec.customArch,
     })
   }
   return spec
 }
 
-export function parseConfig(rawCfg: Record<string, any>, name = 'model', ctx?: ParseConfigContext): ArchSpec {
+export function parseConfig(rawCfgInput: Record<string, any>, name = 'model', ctx?: ParseConfigContext): ArchSpec {
+  const rawCfg =
+    rawCfgInput?.model_type === 'moondream1' && rawCfgInput?.config && typeof rawCfgInput.config === 'object'
+      ? { ...rawCfgInput, ...rawCfgInput.config }
+      : rawCfgInput?.llm_cfg && typeof rawCfgInput.llm_cfg === 'object'
+        ? { ...rawCfgInput, llm_config: rawCfgInput.llm_cfg }
+        : rawCfgInput
   const unwrapped = unwrapCompositeConfig(rawCfg)
   const outerArch = String(unwrapped.outerArchitectures[0] || '?')
   const outerMt = unwrapped.outerModelType || 'unknown'
@@ -1393,7 +1436,16 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model', ctx?: P
     pipelineTag: ctx?.pipelineTag,
     libraryName: ctx?.libraryName,
   })
+  const modularResolved = resolveModularArchitecture({
+    modelId: name,
+    modelType: rawCfg.model_type ?? unwrapped.effectiveConfig.model_type ?? null,
+    pipelineClass: rawCfg._class_name ?? ctx?.modelIndex?._class_name ?? null,
+  })
+  const customSpec = modularResolved?.customSpec ?? null
+  const isNativeDualVision =
+    DUAL_ENCODER_ARCHITECTURES.has(outerArch) && Boolean(rawCfg.vision_config)
   if (
+    !isNativeDualVision &&
     domainProbe.matchedEntry &&
     !domainProbe.matchedEntry.usesNativeTransformerRenderer &&
     domainProbe.matchedEntry.stages?.length
@@ -1402,6 +1454,7 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model', ctx?: P
       entry: domainProbe.matchedEntry,
       cfg: unwrapped.effectiveConfig,
       tensors: ctx?.tensors,
+      customSpec,
     })
     if (ir) {
       const domainSpec = buildDomainArchSpec(
@@ -1411,12 +1464,52 @@ export function parseConfig(rawCfg: Record<string, any>, name = 'model', ctx?: P
         ir,
         domainProbe.classification
       )
+      domainSpec.customArch = customSpec
       domainSpec.perLayerSchedule = domainProbe.perLayerSchedule
       domainSpec.quantization = domainProbe.classification.quantization ?? null
       domainSpec.requires_trust_remote_code = domainProbe.classification.requiresTrustRemoteCode ?? false
       return domainSpec
     }
   }
+
+  try {
+    return parseNativeSpec(rawCfg, unwrapped, outerArch, outerMt, name, ctx)
+  } catch (err) {
+    if (err instanceof UnsupportedConfigError && domainProbe.matchedEntry) {
+      const ir = buildSubfamilyEngineIR({
+        entry: domainProbe.matchedEntry,
+        cfg: unwrapped.effectiveConfig,
+        tensors: ctx?.tensors,
+        allowFallback: true,
+        customSpec,
+      })
+      if (ir) {
+        const domainSpec = buildDomainArchSpec(
+          unwrapped.effectiveConfig,
+          name,
+          domainProbe.matchedEntry,
+          ir,
+          domainProbe.classification
+        )
+        domainSpec.customArch = customSpec
+        domainSpec.perLayerSchedule = domainProbe.perLayerSchedule
+        domainSpec.quantization = domainProbe.classification.quantization ?? null
+        domainSpec.requires_trust_remote_code = domainProbe.classification.requiresTrustRemoteCode ?? false
+        return domainSpec
+      }
+    }
+    throw err
+  }
+}
+
+function parseNativeSpec(
+  rawCfg: Record<string, any>,
+  unwrapped: ReturnType<typeof unwrapCompositeConfig>,
+  outerArch: string,
+  outerMt: string,
+  name: string,
+  ctx?: ParseConfigContext
+): ArchSpec {
 
   const imgProc = rawCfg.img_processor && typeof rawCfg.img_processor === 'object' ? rawCfg.img_processor : null
   const syntheticPhiVision =

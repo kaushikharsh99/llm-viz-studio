@@ -21,6 +21,11 @@
       "deit",
       "vit_msn",
       "data2vec-vision"
+    ],
+    "repoKeywords": [
+      "eva02",
+      "dinov2",
+      "dinov3"
     ]
   },
   {
@@ -304,7 +309,11 @@
     "repoKeywords": [
       "resnet",
       "resnext",
-      "regnet"
+      "regnet",
+      "densenet",
+      "inception_v",
+      "vgg16",
+      "vgg19"
     ],
     "stages": [
       {
@@ -430,7 +439,9 @@
     ],
     "repoKeywords": [
       "mobilenet",
+      "mobilenetv3",
       "efficientnet",
+      "efficientnetv2",
       "mobilevit",
       "levit"
     ],
@@ -547,7 +558,20 @@
     "diffusersClasses": [
       "UNet2DConditionModel",
       "UNet2DModel",
-      "KandinskyUNet2DConditionModel"
+      "KandinskyUNet2DConditionModel",
+      "StableDiffusionPipeline",
+      "StableDiffusionXLPipeline",
+      "StableDiffusionInpaintPipeline",
+      "StableDiffusionXLInpaintPipeline",
+      "StableDiffusionXLImg2ImgPipeline",
+      "StableDiffusionUpscalePipeline",
+      "StableDiffusionInstructPix2PixPipeline",
+      "LDMTextToImagePipeline",
+      "DDPMPipeline",
+      "IFPipeline",
+      "KolorsPipeline",
+      "MiniMaxH3ModularPipeline",
+      "MiniMaxH3ImagePipeline"
     ],
     "configKeys": [
       "block_out_channels",
@@ -567,7 +591,13 @@
     "repoKeywords": [
       "stable-diffusion",
       "sdxl",
-      "kandinsky"
+      "kandinsky",
+      "dreamshaper",
+      "animagine",
+      "ip-adapter",
+      "pulid",
+      "ic-light",
+      "controlnet"
     ],
     "stages": [
       {
@@ -740,7 +770,8 @@
       "auraflow",
       "qwen_image",
       "z_image",
-      "hidream_image"
+      "hidream_image",
+      "hunyuan_image_3_moe"
     ],
     "diffusersClasses": [
       "FluxTransformer2DModel",
@@ -762,7 +793,21 @@
       "ErnieImageTransformer2DModel",
       "NucleusMoETransformer2DModel",
       "PRXTransformer2DModel",
-      "HunyuanImageTransformer2DModel"
+      "HunyuanImageTransformer2DModel",
+      "FluxPipeline",
+      "Flux2Pipeline",
+      "Flux2KleinPipeline",
+      "FluxFillPipeline",
+      "FluxKontextPipeline",
+      "StableDiffusion3Pipeline",
+      "AuraFlowPipeline",
+      "ChromaPipeline",
+      "HiDreamImagePipeline",
+      "QwenImagePipeline",
+      "QwenImage21Pipeline",
+      "QwenImageEditPipeline",
+      "QwenImageEditPlusPipeline",
+      "ZImagePipeline"
     ],
     "configKeys": [
       "joint_attention_dim",
@@ -782,7 +827,14 @@
       "sd3",
       "auraflow",
       "qwen-image",
-      "hidream"
+      "hidream",
+      "flux-2",
+      "flux.1",
+      "flux.2",
+      "krea-2",
+      "hunyuanimage",
+      "ideogram",
+      "ai-transparency"
     ],
     "stages": [
       {
@@ -906,6 +958,9 @@
           "mmdit_joint"
         ]
       }
+    ],
+    "libraryNames": [
+      "hunyuanimage-2.1"
     ]
   },
   {
@@ -937,7 +992,11 @@
       "Lumina2Transformer2DModel",
       "CogView3PlusTransformer2DModel",
       "CogView4Transformer2DModel",
-      "Kandinsky5Transformer2DModel"
+      "Kandinsky5Transformer2DModel",
+      "PixArtAlphaPipeline",
+      "PixArtSigmaPipeline",
+      "HunyuanDiTPipeline",
+      "Lumina2Pipeline"
     ],
     "configKeys": [
       "num_embeds_ada_norm"
@@ -955,7 +1014,8 @@
       "pixart",
       "hunyuan-dit",
       "lumina",
-      "cogview"
+      "cogview",
+      "lumina-next"
     ],
     "stages": [
       {
@@ -1077,7 +1137,8 @@
     "diffusersClasses": [
       "SanaTransformer2DModel",
       "SanaVideoTransformer3DModel",
-      "AutoencoderDC"
+      "AutoencoderDC",
+      "SanaPipeline"
     ],
     "configKeys": [
       "caption_channels"
@@ -1093,7 +1154,9 @@
     ],
     "repoKeywords": [
       "sana",
-      "dc-ae"
+      "dc-ae",
+      "sana_1600m",
+      "sana-video"
     ],
     "stages": [
       {
@@ -1542,7 +1605,12 @@
     ],
     "repoKeywords": [
       "sam",
-      "segment-anything"
+      "segment-anything",
+      "fastsam",
+      "mobilesam",
+      "sam-2",
+      "sam2",
+      "sam3"
     ],
     "stages": [
       {
@@ -1682,7 +1750,15 @@
       "detr",
       "rt-detr",
       "yolos",
-      "d-fine"
+      "d-fine",
+      "yolo",
+      "yoloe",
+      "yolo-world",
+      "yolov5",
+      "yolov8",
+      "yolov10",
+      "yolo11",
+      "yolo26"
     ],
     "stages": [
       {
@@ -1776,6 +1852,10 @@
           "detr_dec"
         ]
       }
+    ],
+    "libraryNames": [
+      "ultralytics",
+      "yolov10"
     ]
   },
   {
@@ -1929,7 +2009,8 @@
       "maskformer",
       "oneformer",
       "segformer",
-      "clipseg"
+      "clipseg",
+      "segformerforsemanticsegmentation"
     ],
     "architectures": [
       "Mask2FormerForUniversalSegmentation",
@@ -1949,7 +2030,11 @@
       "mask2former",
       "maskformer",
       "segformer",
-      "oneformer"
+      "oneformer",
+      "birefnet",
+      "rmbg",
+      "xdecoder",
+      "seem"
     ],
     "stages": [
       {
@@ -2040,6 +2125,9 @@
           "m2f_dec"
         ]
       }
+    ],
+    "libraryNames": [
+      "birefnet"
     ]
   },
   {
@@ -2177,7 +2265,8 @@
       "dpt",
       "depth_anything",
       "depth_pro",
-      "chmv2"
+      "chmv2",
+      "zoedepth"
     ],
     "architectures": [
       "DPTForDepthEstimation",
@@ -2199,7 +2288,12 @@
       "depth-anything",
       "depth-pro",
       "dpt",
-      "zoedepth"
+      "zoedepth",
+      "depthpro",
+      "da3-",
+      "unidepth",
+      "marigold-depth",
+      "moge-2"
     ],
     "stages": [
       {
@@ -2290,6 +2384,13 @@
           "dpt_neck"
         ]
       }
+    ],
+    "diffusersClasses": [
+      "MarigoldDepthPipeline"
+    ],
+    "libraryNames": [
+      "depth-anything-3",
+      "unidepth"
     ]
   },
   {
@@ -2696,7 +2797,8 @@
     "repoKeywords": [
       "vitpose",
       "sapiens",
-      "rtmpose"
+      "rtmpose",
+      "dwpose"
     ],
     "stages": [
       {
@@ -3073,7 +3175,9 @@
     "repoKeywords": [
       "swin2sr",
       "edsr",
-      "esrgan"
+      "esrgan",
+      "real-esrgan",
+      "supir"
     ],
     "stages": [
       {
@@ -3439,7 +3543,11 @@
     "diffusersClasses": [
       "PriorTransformer",
       "Kandinsky3UNet",
-      "T5FilmDecoder"
+      "T5FilmDecoder",
+      "KandinskyV22Pipeline",
+      "Kandinsky3Pipeline",
+      "StableCascadeDecoderPipeline",
+      "WuerstchenDecoderPipeline"
     ],
     "configKeys": [
       "clip_embedding_dim",
@@ -3722,7 +3830,9 @@
       "sdxl-turbo",
       "dmd2",
       "consistency",
-      "meanflow"
+      "meanflow",
+      "hyper-sd",
+      "sdxl-lightning"
     ],
     "stages": [
       {

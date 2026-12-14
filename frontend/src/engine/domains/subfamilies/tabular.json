@@ -117,7 +117,8 @@
     "modelTypes": [
       "tabpfn",
       "tabpfn_v2",
-      "tabicl"
+      "tabicl",
+      "tabfm"
     ],
     "architectures": [
       "TabPFNModel",
@@ -140,7 +141,8 @@
     ],
     "repoKeywords": [
       "tabpfn",
-      "tabicl"
+      "tabicl",
+      "tabfm"
     ],
     "stages": [
       {
@@ -234,6 +236,9 @@
           "tab_row"
         ]
       }
+    ],
+    "libraryNames": [
+      "tabpfn"
     ]
   },
   {

@@ -23,3 +23,7 @@ export {
   expandComposableNodeSteps,
   inferComponentKind,
 } from './componentLibrary'
+export {
+  extractSubfamilyCommonTraits,
+  type SubfamilyCommonTraits,
+} from './subfamilyMetadata'

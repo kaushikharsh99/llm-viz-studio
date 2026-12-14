@@ -17,6 +17,7 @@ import geospatialSubfamilies from './subfamilies/geospatial.json'
 import medicalSubfamilies from './subfamilies/medical.json'
 import biosignalSubfamilies from './subfamilies/biosignal.json'
 import classicalMlSubfamilies from './subfamilies/classical_ml.json'
+import { resolveModularArchitecture, type CustomArchitectureSpec } from '../models'
 import type { TensorInfo } from '../../graph/types'
 import type {
   ConcreteTopologyEdge,
@@ -31,6 +32,7 @@ import type {
   SubfamilyCatalogEntry,
   SubfamilyEngineIR,
   TaskHeadId,
+  TopologyStageTemplate,
   TrainingObjectiveId,
 } from './types'
 
@@ -456,6 +458,27 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
     }
   }
 
+  // Modular Tier-3 Architecture Manifest lookup for verified HF repos when config lacks explicit match
+  if (modelId) {
+    const modularMatch = resolveModularArchitecture({
+      modelId,
+      modelType: mt,
+      pipelineClass: rawCfg._class_name ?? cfg._class_name ?? input.modelIndex?._class_name,
+    })
+    if (modularMatch && modularMatch.matchedBy === 'repo' && !mt) {
+      const modEntry = CATALOG.subfamilies.find(s => s.id === modularMatch.subfamilyId) ?? null
+      if (modEntry) {
+        return buildResult({
+          entry: modEntry,
+          family: modEntry.domainFamily,
+          confidence: 'manifest',
+          evidence: [`modular manifest (${modularMatch.archKey}) matched ${modEntry.id}`],
+          forceStructural: hasStructuralTensors && !rawCfg?.hidden_size,
+        })
+      }
+    }
+  }
+
   // Rung 3: Library manifest routing (Diffusers model_index.json, sentence-transformers modules.json, peft, timm, classical)
   if (input.modelIndex && typeof input.modelIndex === 'object') {
     const clsName = String(input.modelIndex._class_name ?? 'DiffusionPipeline')
@@ -508,7 +531,35 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
     })
   }
 
+  const matchByLongestRepoKeyword = (preferDomains?: Set<DomainFamilyId>): { entry: SubfamilyCatalogEntry; kw: string } | null => {
+    let best: { entry: SubfamilyCatalogEntry; kw: string } | null = null
+    for (const entry of CATALOG.subfamilies) {
+      if (preferDomains && !preferDomains.has(entry.domainFamily)) continue
+      for (const kw of entry.repoKeywords ?? []) {
+        if (kw && lowId.includes(kw.toLowerCase())) {
+          if (!best || kw.length > best.kw.length) {
+            best = { entry, kw }
+          }
+        }
+      }
+    }
+    return best
+  }
+
   if (libName) {
+    // Allow explicit high-specificity repo keywords (e.g., mahmoodlab/uni on timm, flux-2 on diffusers) before generic library defaults
+    if (libName.includes('timm') || libName.includes('diffusers') || libName.includes('transformers')) {
+      const kwHit = matchByLongestRepoKeyword()
+      if (kwHit && kwHit.kw.length >= 4) {
+        return buildResult({
+          entry: kwHit.entry,
+          family: kwHit.entry.domainFamily,
+          confidence: 'heuristic',
+          evidence: [`repo keyword '${kwHit.kw}' + library=${libName} matched ${kwHit.entry.id}`],
+          forceStructural: hasStructuralTensors && !rawCfg?.hidden_size,
+        })
+      }
+    }
     for (const entry of CATALOG.subfamilies) {
       if ((entry.libraryNames ?? []).some(l => libName.includes(l))) {
         return buildResult({
@@ -521,7 +572,7 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
     }
     if (libName.includes('timm') || libName.includes('ultralytics')) {
       return buildResult({
-        entry: null,
+        entry: CATALOG.subfamilies.find(s => s.id === (libName.includes('ultralytics') ? 'vision.object_detection_set' : 'vision.isotropic_vit')) ?? null,
         family: 'vision',
         confidence: 'manifest',
         evidence: [`library_name=${libName} routed to vision`],
@@ -530,7 +581,7 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
     }
     if (libName.includes('open_clip')) {
       return buildResult({
-        entry: CATALOG.subfamilies.find(s => s.id === 'vision.isotropic_vit') ?? null,
+        entry: CATALOG.subfamilies.find(s => s.id === 'multimodal.dual_contrastive') ?? null,
         family: 'multimodal',
         confidence: 'manifest',
         evidence: ['library_name=open_clip routed to multimodal dual-encoder'],
@@ -621,8 +672,63 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
     }
   }
 
-  // Rung 6: Pipeline tag / repo keyword fallback across all 18 families
+  // Rung 6: Specific repo keywords (longest match first) before broad pipeline_tag defaults
+  const kwMatch = matchByLongestRepoKeyword()
+  if (kwMatch) {
+    return buildResult({
+      entry: kwMatch.entry,
+      family: kwMatch.entry.domainFamily,
+      confidence: 'heuristic',
+      evidence: [`repo keyword '${kwMatch.kw}' matched ${kwMatch.entry.id}`],
+      forceStructural: hasStructuralTensors,
+    })
+  }
+
+  const PIPELINE_TAG_CANONICAL: Record<string, string> = {
+    'text-generation': 'text.causal_dense_llm',
+    'text2text-generation': 'text.encoder_decoder',
+    'translation': 'text.encoder_decoder',
+    'summarization': 'text.encoder_decoder',
+    'fill-mask': 'text.encoder_only_postln',
+    'feature-extraction': 'text.encoder_only_rope',
+    'sentence-similarity': 'text.encoder_only_rope',
+    'text-ranking': 'text.encoder_only_rope',
+    'text-to-image': 'vision.diffusion_latent_unet',
+    'image-to-image': 'vision.diffusion_latent_unet',
+    'image-classification': 'vision.isotropic_vit',
+    'object-detection': 'vision.object_detection_set',
+    'image-segmentation': 'vision.dense_segmentation',
+    'depth-estimation': 'vision.depth_estimation_and_dpt',
+    'image-text-to-text': 'multimodal.spatial_merger_vlm',
+    'any-to-any': 'multimodal.unified_any_to_any',
+    'audio-text-to-text': 'multimodal.audio_language_model',
+    'visual-document-retrieval': 'multimodal.late_interaction_retrieval',
+    'zero-shot-image-classification': 'multimodal.dual_contrastive',
+    'text-to-video': 'video.diffusion_dit_flow_generation',
+    'image-to-video': 'video.diffusion_dit_flow_generation',
+    'text-to-speech': 'audio.flow_diffusion_tts',
+    'text-to-audio': 'audio.diffusion_latent_and_dit',
+    'automatic-speech-recognition': 'audio.asr_seq2seq',
+    'audio-to-audio': 'audio.enhancement_separation',
+    'image-to-3d': 'spatial_3d.3d_shape_generation',
+    'time-series-forecasting': 'time_series.seq2seq_forecaster',
+    'robotics': 'robotics_control.vla_robotics',
+  }
+
   if (pipelineTag) {
+    const canonicalSid = PIPELINE_TAG_CANONICAL[pipelineTag]
+    if (canonicalSid) {
+      const cEntry = CATALOG.subfamilies.find(s => s.id === canonicalSid) ?? null
+      if (cEntry) {
+        return buildResult({
+          entry: cEntry,
+          family: cEntry.domainFamily,
+          confidence: 'heuristic',
+          evidence: [`pipeline_tag=${pipelineTag} matched ${cEntry.id}`],
+          forceStructural: hasStructuralTensors,
+        })
+      }
+    }
     for (const entry of CATALOG.subfamilies) {
       if ((entry.pipelineTags ?? []).includes(pipelineTag)) {
         return buildResult({
@@ -633,19 +739,6 @@ export function classifyDomainArchitecture(input: DomainClassifierInput): {
           forceStructural: hasStructuralTensors,
         })
       }
-    }
-  }
-
-  for (const entry of CATALOG.subfamilies) {
-    const kw = (entry.repoKeywords ?? []).find(k => lowId.includes(k))
-    if (kw) {
-      return buildResult({
-        entry,
-        family: entry.domainFamily,
-        confidence: 'heuristic',
-        evidence: [`repo keyword '${kw}' matched ${entry.domainFamily}`],
-        forceStructural: hasStructuralTensors,
-      })
     }
   }
 
@@ -671,11 +764,60 @@ export function buildSubfamilyEngineIR(opts: {
   entry: SubfamilyCatalogEntry
   cfg: Record<string, any>
   tensors?: TensorInfo[]
+  allowFallback?: boolean
+  customSpec?: CustomArchitectureSpec | null
 }): SubfamilyEngineIR | null {
-  const stages = opts.entry.stages
+  const famMeta = getDomainFamilyMeta(opts.entry.domainFamily)
+  const rawStages = opts.entry.stages
+  const stages: TopologyStageTemplate[] | null =
+    rawStages && rawStages.length > 0
+      ? rawStages
+      : opts.allowFallback
+        ? [
+            {
+              id: `${opts.entry.domainFamily}_stem`,
+              label: `${famMeta.shortLabel} Input Stem`,
+              badge: 'STEM',
+              opKind: 'embed',
+              componentKind: 'token_embed',
+              shapeExpr: '[B, L, D_enc]',
+              formula: 'x_0 = Stem(input)',
+              summary: `Projects ${famMeta.defaultInput} into hidden representations of width D_enc.`,
+              subModules: ['Input Tokenizer / Encoder', 'Position Encoding'],
+              previewKind: 'embed',
+            },
+            {
+              id: `${opts.entry.domainFamily}_core`,
+              label: `${opts.entry.title} Backbone`,
+              badge: 'BACKBONE',
+              opKind: opts.entry.domainFamily === 'vision' ? 'conv' : 'attention',
+              componentKind: 'attention_block',
+              shapeExpr: '[B, L, D_enc]',
+              formula: 'h_l = h_{l-1} + Mixer(Norm(h_{l-1})) + FFN(Norm(h_l))',
+              summary: `Core ${opts.entry.title} repeated layers processing representations.`,
+              subModules: ['Token / Spatial Mixer', 'Feed-Forward / Projection'],
+              repeatCountKey: 'num_hidden_layers',
+              defaultRepeatCount: 12,
+              previewKind: 'causal',
+              edgesFrom: [`${opts.entry.domainFamily}_stem`],
+            },
+            {
+              id: `${opts.entry.domainFamily}_head`,
+              label: `${famMeta.shortLabel} Output Head`,
+              badge: 'HEAD',
+              opKind: 'head',
+              componentKind: 'task_head',
+              shapeExpr: '[B, L, D_out]',
+              formula: 'y = Head(Norm(h_L))',
+              summary: `Maps final features to ${famMeta.defaultOutput}.`,
+              subModules: ['Final Normalization', 'Task Projection Head'],
+              previewKind: 'head',
+              edgesFrom: [`${opts.entry.domainFamily}_core`],
+            },
+          ]
+        : null
   if (!stages || stages.length === 0) return null
 
-  const famMeta = getDomainFamilyMeta(opts.entry.domainFamily)
   const tensors = opts.tensors ?? []
   const nodes: ConcreteTopologyNode[] = []
   const edges: ConcreteTopologyEdge[] = []
@@ -704,10 +846,11 @@ export function buildSubfamilyEngineIR(opts: {
       if (hasShape) verifiedParams = sum
     }
 
+    const delta = opts.customSpec?.stageDeltas?.[st.id]
     nodes.push({
       id: st.id,
-      label: st.label,
-      badge: repeatCount > 1 ? `${repeatCount}x ${st.badge}` : st.badge,
+      label: delta?.label ?? st.label,
+      badge: delta?.badge ?? (repeatCount > 1 ? `${repeatCount}x ${st.badge}` : st.badge),
       opKind: st.opKind,
       componentKind: st.componentKind,
       visualKind: st.visualKind,
@@ -715,8 +858,8 @@ export function buildSubfamilyEngineIR(opts: {
       repeatCount,
       shapeStr: interpolateStageString(st.shapeExpr, opts.cfg),
       dimSummary: st.dimExpr ? interpolateStageString(st.dimExpr, opts.cfg) : `${repeatCount}x stage`,
-      formula: st.formula,
-      summary: st.summary,
+      formula: delta?.formula ?? st.formula,
+      summary: delta?.summary ?? st.summary,
       subModules: st.subModules,
       subSteps: st.subSteps,
       tensorPatterns: st.tensorPatterns ?? [],

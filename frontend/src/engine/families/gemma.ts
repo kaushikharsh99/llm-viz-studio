@@ -3,7 +3,7 @@ import type { ArchFamilyPlugin } from './types'
 
 export const gemmaFamily: ArchFamilyPlugin = {
   id: 'gemma',
-  modelTypes: ['gemma2', 'gemma3', 'gemma3_text'],
+  modelTypes: ['gemma2', 'gemma3', 'gemma3_text', 'gemma3n', 'gemma3n_text', 'gemma4_unified'],
   applyTextOverrides({ mt, cfg, layers }) {
     const isGemma2Sliding = mt === 'gemma2' && cfg.sliding_window != null
     return {
@@ -16,6 +16,11 @@ export const gemmaFamily: ArchFamilyPlugin = {
             ),
           }
         : {}),
+      ...(mt.startsWith('gemma3n')
+        ? { diffNote: 'Gemma 3n Per-Layer Embeddings (PLE) + MatFormer Elastic Feed-Forward' }
+        : mt.startsWith('gemma4')
+          ? { diffNote: 'Gemma 4 Unified Multimodal + Hybrid Local/Global Attention' }
+          : {}),
     }
   },
   applyVisionOverrides() {

@@ -1,0 +1,24 @@
+{
+  "family": "science_physics",
+  "architectures": [
+    {
+      "archKey": "science_physics.graph_neural_operator",
+      "subfamilyId": "science_physics.graph_neural_operator",
+      "priority": "P5",
+      "repos": [
+        "facebook/UMA",
+        "facebook/OMol25",
+        "microsoft/mattergen"
+      ]
+    },
+    {
+      "archKey": "science_physics.weather_climate_model",
+      "subfamilyId": "science_physics.weather_climate_model",
+      "priority": "P5",
+      "repos": [
+        "microsoft/aurora",
+        "tungnd/climax"
+      ]
+    }
+  ]
+}

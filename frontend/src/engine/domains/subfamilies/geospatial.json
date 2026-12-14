@@ -527,7 +527,8 @@
     ],
     "modelTypes": [
       "prithvi_eo",
-      "clay_v1_5"
+      "clay_v1_5",
+      "geovit+dofa"
     ],
     "architectures": [
       "PrithviEO2Model",
@@ -544,7 +545,10 @@
     "repoKeywords": [
       "prithvi-eo",
       "clay-foundation",
-      "geospatial-foundation"
+      "geospatial-foundation",
+      "terramind",
+      "prithvi",
+      "made-with-clay"
     ],
     "stages": [
       {
@@ -637,6 +641,9 @@
           "gfm_dec"
         ]
       }
+    ],
+    "libraryNames": [
+      "terratorch"
     ]
   },
   {

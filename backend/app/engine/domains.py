@@ -356,12 +356,29 @@ def classify_domain_architecture(
         base_entry = next((s for s in subfamilies if s["id"] == "text.causal_dense_llm"), None)
         return finalize(base_entry, "text", "manifest", ["peft adapter_config.json"], force_structural=bool(tnames) and not cfg_in.get("hidden_size"))
 
+    def match_longest_keyword() -> tuple[dict[str, Any], str] | None:
+        best: tuple[dict[str, Any], str] | None = None
+        for entry in subfamilies:
+            for kw in entry.get("repoKeywords") or []:
+                lkw = str(kw).lower()
+                if lkw and lkw in low_id:
+                    if best is None or len(lkw) > len(best[1]):
+                        best = (entry, lkw)
+        return best
+
     if lib:
+        if any(tok in lib for tok in ("timm", "diffusers", "transformers")):
+            kw_hit = match_longest_keyword()
+            if kw_hit and len(kw_hit[1]) >= 4:
+                return finalize(kw_hit[0], kw_hit[0]["domainFamily"], "heuristic", [f"repo keyword '{kw_hit[1]}' + library={lib} matched {kw_hit[0]['id']}"], force_structural=bool(tnames) and not cfg_in.get("hidden_size"))
         for entry in subfamilies:
             if any(lib_tok in lib for lib_tok in (entry.get("libraryNames") or [])):
                 return finalize(entry, entry["domainFamily"], "manifest", [f"library_name={lib} matched {entry['domainFamily']}"])
         if "timm" in lib or "ultralytics" in lib:
-            return finalize(None, "vision", "manifest", [f"library_name={lib}"], force_structural=bool(tnames))
+            v_sid = "vision.object_detection_set" if "ultralytics" in lib else "vision.isotropic_vit"
+            return finalize(next((s for s in subfamilies if s["id"] == v_sid), None), "vision", "manifest", [f"library_name={lib}"], force_structural=bool(tnames))
+        if "open_clip" in lib:
+            return finalize(next((s for s in subfamilies if s["id"] == "multimodal.dual_contrastive"), None), "multimodal", "manifest", ["library_name=open_clip"], objectives=["objective.contrastive_alignment"], force_structural=bool(tnames) and not cfg_in.get("hidden_size"))
 
     for entry in subfamilies:
         keys = entry.get("configKeys") or []
@@ -382,14 +399,49 @@ def classify_domain_architecture(
             if pats and any(re.search(p, t, re.IGNORECASE) for p in pats for t in tnames):
                 return finalize(entry, entry["domainFamily"], "tensor_signature", [f"tensor pattern matched {entry['domainFamily']}"], force_structural=True)
 
+    kw_match = match_longest_keyword()
+    if kw_match:
+        return finalize(kw_match[0], kw_match[0]["domainFamily"], "heuristic", [f"repo keyword '{kw_match[1]}' matched {kw_match[0]['id']}"], force_structural=bool(tnames))
+
+    PIPELINE_TAG_CANONICAL = {
+        "text-generation": "text.causal_dense_llm",
+        "text2text-generation": "text.encoder_decoder",
+        "translation": "text.encoder_decoder",
+        "summarization": "text.encoder_decoder",
+        "fill-mask": "text.encoder_only_postln",
+        "feature-extraction": "text.encoder_only_rope",
+        "sentence-similarity": "text.encoder_only_rope",
+        "text-ranking": "text.encoder_only_rope",
+        "text-to-image": "vision.diffusion_latent_unet",
+        "image-to-image": "vision.diffusion_latent_unet",
+        "image-classification": "vision.isotropic_vit",
+        "object-detection": "vision.object_detection_set",
+        "image-segmentation": "vision.dense_segmentation",
+        "depth-estimation": "vision.depth_estimation_and_dpt",
+        "image-text-to-text": "multimodal.spatial_merger_vlm",
+        "any-to-any": "multimodal.unified_any_to_any",
+        "audio-text-to-text": "multimodal.audio_language_model",
+        "visual-document-retrieval": "multimodal.late_interaction_retrieval",
+        "zero-shot-image-classification": "multimodal.dual_contrastive",
+        "text-to-video": "video.diffusion_dit_flow_generation",
+        "image-to-video": "video.diffusion_dit_flow_generation",
+        "text-to-speech": "audio.flow_diffusion_tts",
+        "text-to-audio": "audio.diffusion_latent_and_dit",
+        "automatic-speech-recognition": "audio.asr_seq2seq",
+        "audio-to-audio": "audio.enhancement_separation",
+        "image-to-3d": "spatial_3d.3d_shape_generation",
+        "time-series-forecasting": "time_series.seq2seq_forecaster",
+        "robotics": "robotics_control.vla_robotics",
+    }
+
     if ptag:
+        canonical_sid = PIPELINE_TAG_CANONICAL.get(ptag)
+        if canonical_sid:
+            c_entry = next((s for s in subfamilies if s["id"] == canonical_sid), None)
+            if c_entry:
+                return finalize(c_entry, c_entry["domainFamily"], "heuristic", [f"pipeline_tag={ptag} matched {c_entry['id']}"], force_structural=bool(tnames))
         for entry in subfamilies:
             if ptag in (entry.get("pipelineTags") or []):
                 return finalize(entry, entry["domainFamily"], "heuristic", [f"pipeline_tag={ptag}"], force_structural=bool(tnames))
-
-    for entry in subfamilies:
-        kw = next((k for k in (entry.get("repoKeywords") or []) if k in low_id), None)
-        if kw:
-            return finalize(entry, entry["domainFamily"], "heuristic", [f"repo keyword '{kw}' matched {entry['domainFamily']}"], force_structural=bool(tnames))
 
     return finalize(None, "text", "heuristic", ["default domain router fallback"], force_structural=bool(tnames))

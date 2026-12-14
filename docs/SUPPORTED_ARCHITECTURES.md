@@ -100,9 +100,13 @@ VLMs combine a **Vision Encoder Tower** + **Multimodal Projector / Merger** + **
 
 ---
 
-## 6. Composable 18-Domain Subfamilies & Remaining Scope Boundaries
+## 6. Hierarchical 3-Tier Engine (`Family` -> `Subfamily` -> `Modular Manifests`)
 
-This file details the **handcrafted native LLM / Encoder / Vision / VLM** configurations with full frontend-backend parity. Beyond those native families, all **18 domain families / 268 architectural subfamilies** (including Audio/Whisper/Wav2Vec2/codecs, State-Space/Mamba/RWKV, Diffusers U-Net/MMDiT/Video, Detectors/SAM/DPT, Graph, Time-Series, Robotics, Science, etc.) are routed through the composable engine (`frontend/src/engine/domains/`, verified `268/268` in [DETAILED_SUBFAMILY_CHECKLIST.md](DETAILED_SUBFAMILY_CHECKLIST.md)).
+Rather than duplicating 3D layouts or live explanations per model repository, LLMViz Studio organizes all **1,203+ verified Hugging Face models** (see [MODEL_SUPPORT_UNION_ROADMAP.md](MODEL_SUPPORT_UNION_ROADMAP.md)) across three modular inheritance tiers:
+
+1. **Tier 1 — Domain Families (`frontend/src/visualization/diagram/atlas/domainFamilies/`, `FamilyRepresentation.tsx`):** Defines macro I/O contracts, spatial geometry, and specialized 3D tensor motifs across all **18 Domain Families**.
+2. **Tier 2 — Shared Subfamily Traits (`frontend/src/engine/domains/subfamilies/*.json`, `subfamilyMetadata.ts`, `SubfamilyRepresentation.tsx`):** Captures shared computational stages, attention/SSM/diffusion mechanisms, and tensor conventions once across all **268 Subfamilies** (`268/268` verified in [DETAILED_SUBFAMILY_CHECKLIST.md](DETAILED_SUBFAMILY_CHECKLIST.md)).
+3. **Tier 3 — Modular Family Plugins & Architecture Manifests (`frontend/src/engine/families/*`, `frontend/src/engine/models/families/*.json`):** Dedicated native plugins (`classicAndParallel`, `olmoSmol`, `gemma`, `qwen`, `encoders`, `t5AndSeq2Seq`, `visionVlm`, `deepseek`, `llama4AndMllama`, `mistralAndMixtral`, `glmAndKimi`, `ssmAndHybrid`) plus 18 compact per-family JSON architecture manifests indexing `460+` unique architecture keys and `1,200+` verified HF checkpoints.
 
 Remaining explicit scope boundaries (surfaced transparently so users never see silent misrepresentation):
 
@@ -123,7 +127,7 @@ Include:
 3. Sample `model.safetensors.index.json` key patterns if tensor names deviate from standard `model.layers.{i}.*` / `visual.*`.
 
 ### Checklist for Implementing an Architecture (Contributors / Agents)
-1. **Modular Family Plugin & Parity (`families/` + Python):** Add a declarative plugin under `frontend/src/engine/families/` (`registerArchFamily`, including `tensorRules`) and update shared trait lists in `traits.json`, mirroring parsing in `backend/app/engine/spec.py`, `backend/app/graph/mapping.py`, and `topology.py`.
+1. **Modular Family Plugin & Manifests (`families/` + `models/` + Python):** Add a declarative plugin under `frontend/src/engine/families/` (`registerArchFamily`, including `tensorRules`) or add an architecture entry in `frontend/src/engine/models/families/<family>.json`, update shared trait lists in `traits.json`, and mirror parsing in `backend/app/engine/spec.py`, `backend/app/graph/mapping.py`, and `topology.py`.
 2. **Unified IR & Verification:** Check `frontend/src/engine/ir/architectureIR.ts` and `backend/tests/test_family_traits_sync.py`.
 3. **2D Semantic View:** Verify `engine/semantic/tree.ts`, `layout.ts`, and `render.ts` expand and label all new layers, masks, and projectors without overlaps.
 4. **3D Atlas Plugins:** Prefer adding a targeted plugin via `registerArchPlugin`, `registerMixer`, `registerFfn`, `registerTopology`, `registerVision`, `registerProjector`, or `registerFlowAnimator` in `visualization/diagram/atlas/` (instead of hardcoding `if (modelType)` branches in `Scene3DCanvas.tsx`). Ensure `flowSimulation.ts` and `scene3dNarration.ts` emit matching steps and chapters.

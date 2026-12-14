@@ -970,6 +970,8 @@ export function computeComposableDiagramLayout(
   if (topAnchor) {
     const domWrapped = wrapLines(ir.domainLabel, 26)
     const subShort = ir.subfamilyId.split('.').slice(1).join('.').replace(/_/g, ' ')
+    const customMech = spec.customArch?.distinctiveMechanisms?.[0]
+    const customWrapped = customMech ? wrapLines(customMech, 28) : []
     if (magnifiedInsets.length === 0) {
       callouts.push({
         x: outerContainer.x + outerContainer.w + 46,
@@ -979,6 +981,7 @@ export function computeComposableDiagramLayout(
           [['Domain: ', ''], [domWrapped[0], 'accent']],
           ...(domWrapped[1] ? [[[domWrapped[1], 'accent']] as [string, string][]] : []),
           [['Subfamily: ', ''], [subShort, 'accent']],
+          ...(customWrapped[0] ? [[['Mechanism: ', ''], [customWrapped[0], 'accent']] as [string, string][]] : []),
         ],
         targetX: topAnchor.rightX + 4,
         targetY: topAnchor.y + 26,
@@ -991,6 +994,7 @@ export function computeComposableDiagramLayout(
         lines: [
           [['Domain: ', ''], [domWrapped[0], 'accent']],
           [['Subfamily: ', ''], [subShort, 'accent']],
+          ...(customWrapped[0] ? [[['Key: ', ''], [customWrapped[0], 'accent']] as [string, string][]] : []),
         ],
         targetX: topAnchor.leftX - 4,
         targetY: topAnchor.y + 24,

@@ -287,7 +287,8 @@
       "swinunetr",
       "unetr",
       "nnunet",
-      "monai"
+      "monai",
+      "biomedparse"
     ],
     "stages": [
       {
@@ -415,7 +416,10 @@
       "hipt",
       "pathology",
       "wsi",
-      "uni"
+      "uni",
+      "mahmoodlab/conch",
+      "mahmoodlab/uni",
+      "virchow2"
     ],
     "stages": [
       {
@@ -542,14 +546,16 @@
       "semantic_matching"
     ],
     "pipelineTags": [
-      "image-to-text",
-      "zero-shot-image-classification"
+      "image-to-text"
     ],
     "repoKeywords": [
       "medclip",
       "biovil",
       "chexagent",
-      "radiology-vlm"
+      "radiology-vlm",
+      "medimageinsights",
+      "biomedparse",
+      "biomedclip"
     ],
     "stages": [
       {

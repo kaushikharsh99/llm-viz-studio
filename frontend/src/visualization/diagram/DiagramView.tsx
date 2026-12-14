@@ -11,6 +11,8 @@ import {
 } from '../../shared/api/api'
 import { fmtParams, fmtNum, type ArchSpec } from '../../shared/model-metadata/types'
 import { EXAMPLES } from '../../data/curatedModels'
+import { FamilyRepresentation } from './FamilyRepresentation'
+import { SubfamilyRepresentation } from './SubfamilyRepresentation'
 import { tableAt, deltaAt, usesRope, isLayerMoe, verifySpecAgainstTensors } from '../../engine/spec'
 import { annotate } from '../../graph/mapping'
 import type { MetadataCoverage, TensorInfo } from '../../graph/types'
@@ -1153,8 +1155,20 @@ export default function DiagramView({ model }: { model: string }) {
   const textLayersCount = isPureVision || isStructural ? 0 : spec.num_layers
 
   const domainMeta = spec.domainClassification
+  const isAutoDiscovered = Boolean(
+    !spec.customArch?.isCustomCurated &&
+    (spec.modality === 'structural' || Boolean(spec.subfamilyGraph))
+  )
+  const effectiveModalityDisplay =
+    spec.subfamilyGraph && domainMeta
+      ? (spec.customArch?.paperOrFamily ?? domainMeta.subfamilyLabel)
+      : formatModalityLabel(spec.modality)
+  const effectiveModalityBadge =
+    spec.subfamilyGraph && domainMeta
+      ? (spec.customArch?.archKey ?? domainMeta.domainFamily).toUpperCase().replace(/_/g, ' ')
+      : formatModalityLabel(spec.modality)
   const rows: [string, string, string?][] = [
-    ['Modality', formatModalityLabel(spec.modality)],
+    ['Modality', effectiveModalityDisplay],
     ...(domainMeta
       ? ([
           ['Domain Family', domainMeta.domainLabel],
@@ -1229,7 +1243,16 @@ export default function DiagramView({ model }: { model: string }) {
     )
   }
 
-  if (isStructural && spec.structural) {
+  if (spec.subfamilyGraph) {
+    rows.push(
+      ['Pipeline Stages', fmtNum(spec.subfamilyGraph.nodes.length)],
+      ['Hidden Dimension', fmtNum(spec.hidden_size)],
+      ['Core Layers', fmtNum(spec.num_layers)],
+      ['Normalization', `${spec.norm_type || 'rmsnorm'} (${spec.norm_mode})`],
+      ['Position / Mixing', spec.customArch?.distinctiveMechanisms?.[0] || spec.subfamilyGraph.subfamilyTitle]
+    )
+    if (spec.vocab_size) rows.push(['Vocabulary Size', fmtNum(spec.vocab_size)])
+  } else if (isStructural && spec.structural) {
     const st = spec.structural
     rows.push(
       ['Source Mode', st.pipelineClass || st.sourceKind.replace(/_/g, ' ')],
@@ -1587,7 +1610,7 @@ export default function DiagramView({ model }: { model: string }) {
 
         {/* Right: Viewport Controls, Compare, Share & Export Menu */}
         <div className="toolbar-right-group">
-          {spec && !(spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) && (
+          {spec && !isAutoDiscovered && (
             <button
               type="button"
               className="toolbar-btn btn-report-error"
@@ -1775,7 +1798,7 @@ export default function DiagramView({ model }: { model: string }) {
       )}
 
       {/* Auto-Discovery Notice + Custom Model / Explanation Request */}
-      {spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) && (
+      {spec && isAutoDiscovered && (
         <div className="autodiscovery-notice-bar" role="note">
           <div className="autodiscovery-notice-text">
             <span className="autodiscovery-pill">Structural Auto-Discovery</span>
@@ -1905,7 +1928,7 @@ export default function DiagramView({ model }: { model: string }) {
 
             <div className="inspector-badges-bar">
               <span className={`modality-pill is-${spec.modality}`}>
-                {formatModalityLabel(spec.modality)}
+                {effectiveModalityBadge}
               </span>
               <span className={`verif-badge ${badgeInfo.cls}`} title={inventoryNote || spec.metadata_note || undefined}>
                 {badgeInfo.label}
@@ -2061,6 +2084,46 @@ export default function DiagramView({ model }: { model: string }) {
                 </table>
                 {(inventoryNote || spec.metadata_note) && (
                   <p className="note">{inventoryNote || spec.metadata_note}</p>
+                )}
+                {domainMeta && (
+                  <>
+                    <FamilyRepresentation family={domainMeta.domainFamily} activeSubfamilyId={domainMeta.subfamilyId} />
+                    <SubfamilyRepresentation subfamilyId={domainMeta.subfamilyId} classification={domainMeta} />
+                  </>
+                )}
+                {spec.customArch && (
+                  <section
+                    className="custom-arch-card"
+                    style={{
+                      background: '#ffffff',
+                      border: '1px solid #cbd5e1',
+                      borderLeft: '3.5px solid #0f766e',
+                      borderRadius: 8,
+                      padding: '10px 12px',
+                      marginTop: 8,
+                    }}
+                    aria-label={`Custom Architecture: ${spec.customArch.displayName}`}
+                  >
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                      <span style={{ fontSize: 11, fontWeight: 700, color: '#0f766e', textTransform: 'uppercase', letterSpacing: '0.04em' }}>
+                        Tier 3 · Custom Architecture
+                      </span>
+                      <span style={{ fontSize: 10, fontFamily: 'ui-monospace, Menlo, monospace', color: '#475569' }}>
+                        {spec.customArch.archKey}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: 12.5, fontWeight: 700, color: '#0f172a', marginBottom: 3 }}>
+                      {spec.customArch.displayName}
+                    </div>
+                    <div style={{ fontSize: 11, color: '#334155', lineHeight: 1.4, marginBottom: 4 }}>
+                      {spec.customArch.architectureSummary}
+                    </div>
+                    <ul style={{ margin: '2px 0 0 16px', padding: 0, fontSize: 10.5, color: '#475569' }}>
+                      {spec.customArch.distinctiveMechanisms.map(m => (
+                        <li key={m}>{m}</li>
+                      ))}
+                    </ul>
+                  </section>
                 )}
                 <p className="note">
                   Click any module directly in the diagram to inspect its internal operations and SafeTensors weights.
@@ -2476,9 +2539,9 @@ export default function DiagramView({ model }: { model: string }) {
         onClose={() => setShowCustomRequestModal(false)}
         modelId={model}
         spec={spec}
-        mode={spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) ? 'request' : 'report'}
+        mode={isAutoDiscovered ? 'request' : 'report'}
         initialScope={
-          spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph))
+          isAutoDiscovered
             ? 'Custom Watch Live Explanation'
             : spatial
               ? 'Incorrect 3D View'

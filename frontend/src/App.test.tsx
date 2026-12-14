@@ -801,14 +801,14 @@ describe('unified interactive diagram viewer test', () => {
     delete (window as any).location
     window.location = {
       ...originalLocation,
-      search: '?model=state-spaces/mamba-130m-hf',
-      href: 'http://localhost:5173/?model=state-spaces/mamba-130m-hf',
+      search: '?model=unlisted-org/experimental-auto-ssm',
+      href: 'http://localhost:5173/?model=unlisted-org/experimental-auto-ssm',
       pathname: '/',
     } as any
 
-    const mambaConfig = {
-      model_type: 'mamba',
-      architectures: ['MambaForCausalLM'],
+    const customSsmConfig = {
+      model_type: 'experimental_ssm_v9',
+      architectures: ['ExperimentalSsmForCausalLM'],
       hidden_size: 768,
       num_hidden_layers: 24,
       state_size: 16,
@@ -818,7 +818,7 @@ describe('unified interactive diagram viewer test', () => {
     globalThis.fetch = (async (url: any) => {
       const s = String(url)
       if (s.includes('/raw/main/config.json')) {
-        return { ok: true, status: 200, json: async () => mambaConfig }
+        return { ok: true, status: 200, json: async () => customSsmConfig }
       }
       if (s.includes('/api/models/')) {
         return { ok: true, status: 200, json: async () => [] }
@@ -855,7 +855,7 @@ describe('unified interactive diagram viewer test', () => {
     })
 
     const modal = await waitForEl(() => container.querySelector<HTMLDivElement>('.custom-request-modal'))
-    expect(modal.textContent).toContain('state-spaces/mamba-130m-hf')
+    expect(modal.textContent).toContain('unlisted-org/experimental-auto-ssm')
     const ghLink = modal.querySelector<HTMLAnchorElement>('a[href*="issues/new"]')
     expect(ghLink?.getAttribute('href')).toContain('issues/new')
 

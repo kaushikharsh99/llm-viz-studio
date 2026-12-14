@@ -1,0 +1,101 @@
+{
+  "family": "bio_omics",
+  "architectures": [
+    {
+      "archKey": "esm",
+      "subfamilyId": "bio_omics.protein_language_model",
+      "priority": "P1",
+      "repos": [
+        "facebook/esm2_t33_650M_UR50D",
+        "facebook/esm2_t6_8M_UR50D",
+        "facebook/esm2_t12_35M_UR50D",
+        "biohub/esmfold_v1",
+        "facebook/esmfold_v1",
+        "facebook/esm2_t36_3B_UR50D",
+        "facebook/esm1v_t33_650M_UR90S_1",
+        "facebook/esm2_t48_15B_UR50D"
+      ]
+    },
+    {
+      "archKey": "bio_omics.dna_genomic_language_model",
+      "subfamilyId": "bio_omics.dna_genomic_language_model",
+      "priority": "P2",
+      "repos": [
+        "zhihan1996/DNABERT-2-117M",
+        "arcinstitute/evo2_40b",
+        "arcinstitute/evo2_7b"
+      ]
+    },
+    {
+      "archKey": "molformer",
+      "subfamilyId": "bio_omics.protein_language_model",
+      "priority": "P2",
+      "repos": [
+        "ibm-research/MoLFormer-XL-both-10pct",
+        "ibm/MoLFormer-XL-both-10pct"
+      ]
+    },
+    {
+      "archKey": "BertForMaskedLM",
+      "subfamilyId": "bio_omics.protein_language_model",
+      "priority": "P2",
+      "repos": [
+        "Rostlab/prot_bert"
+      ]
+    },
+    {
+      "archKey": "enformer",
+      "subfamilyId": "bio_omics.dna_genomic_language_model",
+      "priority": "P3",
+      "repos": [
+        "EleutherAI/enformer-official-rough"
+      ]
+    },
+    {
+      "archKey": "EsmForMaskedLM",
+      "subfamilyId": "bio_omics.protein_language_model",
+      "priority": "P3",
+      "repos": [
+        "InstaDeepAI/nucleotide-transformer-v2-500m-multi-species"
+      ]
+    },
+    {
+      "archKey": "bio_omics.protein_language_model",
+      "subfamilyId": "bio_omics.protein_language_model",
+      "priority": "P4",
+      "repos": [
+        "EvolutionaryScale/esmc-300m-2024-12",
+        "biohub/esm3-sm-open-v1",
+        "EvolutionaryScale/esm3-sm-open-v1",
+        "EvolutionaryScale/esmc-600m-2024-12"
+      ]
+    },
+    {
+      "archKey": "hyenadna",
+      "subfamilyId": "bio_omics.dna_genomic_language_model",
+      "priority": "P4",
+      "repos": [
+        "LongSafari/hyenadna-large-1m-seqlen-hf",
+        "LongSafari/hyenadna-medium-160k-seqlen-hf"
+      ]
+    },
+    {
+      "archKey": "progen",
+      "subfamilyId": "bio_omics.protein_language_model",
+      "priority": "P4",
+      "repos": [
+        "hugohrban/progen2-large"
+      ]
+    },
+    {
+      "archKey": "bio_omics.protein_structure_prediction",
+      "subfamilyId": "bio_omics.protein_structure_prediction",
+      "priority": "P5",
+      "repos": [
+        "boltz-community/boltz-1",
+        "boltz-community/boltz-2",
+        "chaidiscovery/chai-1"
+      ]
+    }
+  ]
+}

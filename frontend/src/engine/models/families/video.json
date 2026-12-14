@@ -1,0 +1,259 @@
+{
+  "family": "video",
+  "architectures": [
+    {
+      "archKey": "video.diffusion_dit_flow_generation",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P0",
+      "repos": [
+        "Lightricks/LTX-2.5",
+        "Lightricks/LTX-2.3",
+        "Lightricks/LTX-2.5-Diffusers",
+        "tencent/HunyuanVideo",
+        "Wan-AI/Wan2.2-I2V-A14B",
+        "Wan-AI/Wan2.2-T2V-A14B",
+        "hpcai-tech/Open-Sora-v2",
+        "tencent/HunyuanVideo-I2V",
+        "nvidia/DreamDojo",
+        "nvidia/Cosmos-1.0-Diffusion-7B-Text2World",
+        "LanguageBind/Open-Sora-Plan-v1.3.0",
+        "sand-ai/MAGI-1",
+        "stabilityai/sv3d",
+        "tencent/MimicMotion"
+      ]
+    },
+    {
+      "archKey": "LTXPipeline",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P0",
+      "repos": [
+        "Lightricks/LTX-Video"
+      ]
+    },
+    {
+      "archKey": "sam3_video",
+      "subfamilyId": "video.streaming_memory",
+      "priority": "P0",
+      "repos": [
+        "facebook/sam3"
+      ]
+    },
+    {
+      "archKey": "sam2_video",
+      "subfamilyId": "video.streaming_memory",
+      "priority": "P1",
+      "repos": [
+        "facebook/sam2.1-hiera-large",
+        "facebook/sam2.1-hiera-base-plus",
+        "facebook/sam2-hiera-large"
+      ]
+    },
+    {
+      "archKey": "t2v",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P1",
+      "repos": [
+        "Wan-AI/Wan2.1-T2V-14B",
+        "Wan-AI/Wan2.1-T2V-1.3B",
+        "Skywork/SkyReels-V2-DF-14B-540P"
+      ]
+    },
+    {
+      "archKey": "HunyuanVideoTransformer3DModelPacked",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P1",
+      "repos": [
+        "lllyasviel/FramePackI2V_HY",
+        "lllyasviel/FramePack_F1_I2V_HY_20250503"
+      ]
+    },
+    {
+      "archKey": "i2v",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P1",
+      "repos": [
+        "Wan-AI/Wan2.1-I2V-14B-480P",
+        "Wan-AI/Wan2.1-I2V-14B-720P"
+      ]
+    },
+    {
+      "archKey": "StableVideoDiffusionPipeline",
+      "subfamilyId": "video.diffusion_unet_temporal",
+      "priority": "P1",
+      "repos": [
+        "stabilityai/stable-video-diffusion-img2vid-xt",
+        "stabilityai/stable-video-diffusion-img2vid"
+      ]
+    },
+    {
+      "archKey": "WanPipeline",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P1",
+      "repos": [
+        "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+        "Wan-AI/Wan2.2-T2V-A14B-Diffusers"
+      ]
+    },
+    {
+      "archKey": "LTX2Pipeline",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P1",
+      "repos": [
+        "Lightricks/LTX-2"
+      ]
+    },
+    {
+      "archKey": "video.diffusion_unet_temporal",
+      "subfamilyId": "video.diffusion_unet_temporal",
+      "priority": "P2",
+      "repos": [
+        "ByteDance/AnimateDiff-Lightning",
+        "KwaiVGI/LivePortrait",
+        "fudan-generative-ai/hallo",
+        "BadToBest/EchoMimic",
+        "fudan-generative-ai/hallo2",
+        "TMElyralab/MuseTalk"
+      ]
+    },
+    {
+      "archKey": "CogVideoXPipeline",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "THUDM/CogVideoX-2b",
+        "zai-org/CogVideoX-2b",
+        "THUDM/CogVideoX-5b",
+        "zai-org/CogVideoX-5b"
+      ]
+    },
+    {
+      "archKey": "TextToVideoSDPipeline",
+      "subfamilyId": "video.diffusion_unet_temporal",
+      "priority": "P2",
+      "repos": [
+        "damo-vilab/text-to-video-ms-1.7b",
+        "cerspense/zeroscope_v2_576w"
+      ]
+    },
+    {
+      "archKey": "AllegroPipeline",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "rhymes-ai/Allegro"
+      ]
+    },
+    {
+      "archKey": "CogVideoXImageToVideoPipeline",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "THUDM/CogVideoX-5b-I2V"
+      ]
+    },
+    {
+      "archKey": "HunyuanVideo_1_5_Pipeline",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "tencent/HunyuanVideo-1.5"
+      ]
+    },
+    {
+      "archKey": "HunyuanVideoPipeline",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "hunyuanvideo-community/HunyuanVideo"
+      ]
+    },
+    {
+      "archKey": "HunyuanVideoTransformer3DModel",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "Skywork/SkyReels-V1-Hunyuan-T2V"
+      ]
+    },
+    {
+      "archKey": "I2VGenXLPipeline",
+      "subfamilyId": "video.diffusion_unet_temporal",
+      "priority": "P2",
+      "repos": [
+        "ali-vilab/i2vgen-xl"
+      ]
+    },
+    {
+      "archKey": "motif",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "Motif-Technologies/Motif-3-Beta"
+      ]
+    },
+    {
+      "archKey": "MotionAdapter",
+      "subfamilyId": "video.diffusion_unet_temporal",
+      "priority": "P2",
+      "repos": [
+        "guoyww/animatediff-motion-adapter-v1-5-2"
+      ]
+    },
+    {
+      "archKey": "stdit3",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "hpcai-tech/OpenSora-STDiT-v3"
+      ]
+    },
+    {
+      "archKey": "StepVideoPipeline",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "stepfun-ai/stepvideo-t2v"
+      ]
+    },
+    {
+      "archKey": "ti2v",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "Wan-AI/Wan2.2-TI2V-5B"
+      ]
+    },
+    {
+      "archKey": "vace",
+      "subfamilyId": "video.diffusion_dit_flow_generation",
+      "priority": "P2",
+      "repos": [
+        "Wan-AI/Wan2.1-VACE-14B"
+      ]
+    },
+    {
+      "archKey": "timesformer",
+      "subfamilyId": "video.factorized_spatiotemporal_transformer",
+      "priority": "P3",
+      "repos": [
+        "facebook/timesformer-base-finetuned-k400"
+      ]
+    },
+    {
+      "archKey": "video.joint_spatiotemporal_transformer",
+      "subfamilyId": "video.joint_spatiotemporal_transformer",
+      "priority": "P3",
+      "repos": [
+        "OpenGVLab/InternVideo2-Stage2_1B-224p-f4"
+      ]
+    },
+    {
+      "archKey": "videomae",
+      "subfamilyId": "video.masked_video_pretraining",
+      "priority": "P3",
+      "repos": [
+        "MCG-NJU/videomae-base"
+      ]
+    }
+  ]
+}

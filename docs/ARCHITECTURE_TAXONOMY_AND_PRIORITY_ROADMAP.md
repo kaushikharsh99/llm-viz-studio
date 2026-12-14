@@ -5,7 +5,7 @@
 > 2. The **Expanded Domain & General-ML Architecture Taxonomy** (`17` neural domain families + optional `classical_ml`), and
 > 3. The baseline **65-subfamily checklist** already audited in [MODEL_SUPPORT_CHECKLIST.md](MODEL_SUPPORT_CHECKLIST.md).
 >
-> Organized into **Priority Tiers (`P0` infrastructure + `P1` through `P6` from most widespread real-world usage down to specialized/research architectures)** with cross-cutting metadata axes kept cleanly separate from architectural subfamilies.
+> Organized into **Priority Tiers (`P0` infrastructure + `P1` through `P6` from most widespread real-world usage down to specialized/research architectures)** with cross-cutting metadata axes kept cleanly separate from architectural subfamilies. For the verified `1,203`-repo / `463`-architecture-key Hugging Face union catalog wired into the **Tier-1 Family -> Tier-2 Subfamily -> Tier-3 Modular Manifests (`models/families/*.json` + `models/customizers/*.ts`)** engine, see [MODEL_SUPPORT_UNION_ROADMAP.md](MODEL_SUPPORT_UNION_ROADMAP.md).
 
 ---
 

@@ -1,0 +1,51 @@
+{
+  "family": "robotics_control",
+  "architectures": [
+    {
+      "archKey": "robotics_control.vla_robotics",
+      "subfamilyId": "robotics_control.vla_robotics",
+      "priority": "P2",
+      "repos": [
+        "lerobot/smolvla_base",
+        "lerobot/pi05_libero_finetuned_v044",
+        "lerobot/act_aloha_sim_transfer_cube_human",
+        "SteelmanLabs/Dexter-1-0.8B",
+        "rail-berkeley/octo-base-1.5",
+        "lerobot/pi0",
+        "physical-intelligence/fast"
+      ]
+    },
+    {
+      "archKey": "openvla",
+      "subfamilyId": "robotics_control.vla_robotics",
+      "priority": "P2",
+      "repos": [
+        "openvla/openvla-7b"
+      ]
+    },
+    {
+      "archKey": "decision_transformer",
+      "subfamilyId": "robotics_control.offline_rl_policy",
+      "priority": "P4",
+      "repos": [
+        "edbeeching/decision-transformer-gym-hopper-medium"
+      ]
+    },
+    {
+      "archKey": "gr00t_n1",
+      "subfamilyId": "robotics_control.vla_robotics",
+      "priority": "P4",
+      "repos": [
+        "nvidia/GR00T-N1-2B"
+      ]
+    },
+    {
+      "archKey": "gr00t_n1_5",
+      "subfamilyId": "robotics_control.vla_robotics",
+      "priority": "P4",
+      "repos": [
+        "nvidia/GR00T-N1.5-3B"
+      ]
+    }
+  ]
+}

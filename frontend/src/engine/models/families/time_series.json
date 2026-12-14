@@ -1,0 +1,56 @@
+{
+  "family": "time_series",
+  "architectures": [
+    {
+      "archKey": "t5",
+      "subfamilyId": "time_series.encoder_forecaster",
+      "priority": "P0",
+      "repos": [
+        "autogluon/chronos-2",
+        "amazon/chronos-2",
+        "amazon/chronos-bolt-small",
+        "amazon/chronos-bolt-base"
+      ]
+    },
+    {
+      "archKey": "timesfm",
+      "subfamilyId": "time_series.seq2seq_forecaster",
+      "priority": "P0",
+      "repos": [
+        "google/timesfm-2.5-200m-pytorch",
+        "google/timesfm-2.0-500m-pytorch"
+      ]
+    },
+    {
+      "archKey": "time_series.seq2seq_forecaster",
+      "subfamilyId": "time_series.seq2seq_forecaster",
+      "priority": "P2",
+      "repos": [
+        "AutonLab/MOMENT-1-large",
+        "Salesforce/moirai-1.1-R-small",
+        "Datadog/Toto-Open-Base-1.0",
+        "Salesforce/moirai-1.0-R-base",
+        "Salesforce/moirai-1.1-R-large",
+        "Salesforce/moirai-1.0-R-large",
+        "google/timesfm-1.0-200m",
+        "time-series-foundation-models/Lag-Llama"
+      ]
+    },
+    {
+      "archKey": "tinytimemixer",
+      "subfamilyId": "time_series.seq2seq_forecaster",
+      "priority": "P2",
+      "repos": [
+        "ibm-granite/granite-timeseries-ttm-r2"
+      ]
+    },
+    {
+      "archKey": "patchtst",
+      "subfamilyId": "time_series.patch_transformer_forecaster",
+      "priority": "P4",
+      "repos": [
+        "ibm-granite/granite-timeseries-patchtst"
+      ]
+    }
+  ]
+}

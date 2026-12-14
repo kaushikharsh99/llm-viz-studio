@@ -35,7 +35,9 @@
     "repoKeywords": [
       "dust3r",
       "mast3r",
-      "vggt"
+      "vggt",
+      "map-anything",
+      "moge-2"
     ],
     "stages": [
       {
@@ -131,6 +133,10 @@
           "mv3d_geo"
         ]
       }
+    ],
+    "libraryNames": [
+      "dust3r",
+      "mast3r"
     ]
   },
   {
@@ -165,7 +171,8 @@
     "repoKeywords": [
       "gaussian-splatting",
       "3dgs",
-      "gsplat"
+      "gsplat",
+      "ashawkey/lgm"
     ],
     "stages": [
       {
@@ -397,7 +404,8 @@
       "instantmesh",
       "lgm",
       "point_e",
-      "shap_e"
+      "shap_e",
+      "shape_opt"
     ],
     "architectures": [
       "TRELLISModel",
@@ -406,7 +414,13 @@
     "diffusersClasses": [
       "ShapEPipeline",
       "ShapEImg2ImgPipeline",
-      "PointEPipeline"
+      "PointEPipeline",
+      "Zero123Pipeline",
+      "Zero123PlusPipeline",
+      "MVDiffusionImagePipeline",
+      "StableUnCLIPImg2ImgPipeline",
+      "DetailGen3DPipeline",
+      "TripoSGPipeline"
     ],
     "tensorPatterns": [
       "slat",
@@ -422,7 +436,18 @@
       "trellis",
       "triposr",
       "instantmesh",
-      "shap-e"
+      "shap-e",
+      "wonder3d",
+      "era3d",
+      "step1x-3d",
+      "zero123",
+      "hunyuan3d",
+      "triposg",
+      "detailgen3d",
+      "meshanything",
+      "apple/sharp",
+      "yyfz233/pi3",
+      "hy-world"
     ],
     "stages": [
       {
@@ -516,6 +541,11 @@
           "g3d_slat"
         ]
       }
+    ],
+    "libraryNames": [
+      "trellis",
+      "trellis2",
+      "hunyuan3d-2"
     ]
   },
   {

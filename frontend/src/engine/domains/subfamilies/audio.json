@@ -38,7 +38,9 @@
     ],
     "repoKeywords": [
       "whisper",
-      "moonshine"
+      "moonshine",
+      "sensevoice",
+      "paraformer"
     ],
     "stages": [
       {
@@ -136,6 +138,9 @@
           "aud_dec"
         ]
       }
+    ],
+    "libraryNames": [
+      "funasr"
     ]
   },
   {
@@ -297,7 +302,8 @@
       "omniasr",
       "cohere_asr",
       "moonshine_streaming",
-      "fun_asr_nano"
+      "fun_asr_nano",
+      "cohere_asr_v2"
     ],
     "libraryNames": [
       "nemo",
@@ -306,7 +312,9 @@
     "repoKeywords": [
       "parakeet",
       "conformer",
-      "fastconformer"
+      "fastconformer",
+      "canary-1b",
+      "cohere-transcribe"
     ],
     "stages": [
       {
@@ -778,7 +786,9 @@
       "bark",
       "parler_tts",
       "fish_speech",
-      "chatterbox"
+      "chatterbox",
+      "dual_ar",
+      "yue2"
     ],
     "architectures": [
       "MusicgenForConditionalGeneration",
@@ -796,7 +806,15 @@
       "qwen3-tts",
       "parler",
       "chatterbox",
-      "fish-speech"
+      "fish-speech",
+      "openaudio",
+      "audiogen",
+      "yue2",
+      "tortoise-tts",
+      "voxcpm",
+      "zonos",
+      "melotts",
+      "piper-voices"
     ],
     "stages": [
       {
@@ -896,6 +914,12 @@
           "ctts_ar"
         ]
       }
+    ],
+    "libraryNames": [
+      "audiocraft",
+      "chatterbox",
+      "voxcpm",
+      "zonos"
     ]
   },
   {
@@ -912,7 +936,9 @@
       "dia",
       "higgs_audio_v2",
       "moshi_depth",
-      "gradium_phonon_tts"
+      "gradium_phonon_tts",
+      "stt",
+      "tts"
     ],
     "architectures": [
       "CsmForConditionalGeneration"
@@ -1010,6 +1036,14 @@
           "csar_depth"
         ]
       }
+    ],
+    "libraryNames": [
+      "moshi"
+    ],
+    "repoKeywords": [
+      "kyutai/stt",
+      "kyutai/tts",
+      "moshiko"
     ]
   },
   {
@@ -1029,14 +1063,21 @@
       "cosyvoice",
       "xtts",
       "vibevoice",
-      "pocket_tts"
+      "pocket_tts",
+      "vits"
     ],
     "repoKeywords": [
       "f5-tts",
       "cosyvoice",
       "matcha",
       "xtts",
-      "vibevoice"
+      "vibevoice",
+      "maskgct",
+      "fastspeech2",
+      "styletts2",
+      "chattts",
+      "mms-tts",
+      "tacotron2"
     ],
     "stages": [
       {
@@ -1128,6 +1169,9 @@
           "ftts_flow"
         ]
       }
+    ],
+    "libraryNames": [
+      "f5-tts"
     ]
   },
   {
@@ -1272,7 +1316,10 @@
       "stable_audio",
       "ace_step",
       "audioldm",
-      "audioldm2"
+      "audioldm2",
+      "diffrhythm",
+      "acestep",
+      "minimax_music3"
     ],
     "diffusersClasses": [
       "StableAudioDiTModel",
@@ -1281,7 +1328,10 @@
       "MiniMaxMusic3Transformer1DModel",
       "LongCatAudioDiTTransformer",
       "AudioLDMPipeline",
-      "AudioLDM2UNet2DConditionModel"
+      "AudioLDM2UNet2DConditionModel",
+      "ACEStepTransformer2DModel",
+      "AudioLDM2Pipeline",
+      "MossSoundEffectPipeline"
     ],
     "configKeys": [
       "audio_length_in_s",
@@ -1301,7 +1351,12 @@
       "stable-audio",
       "ace-step",
       "audioldm",
-      "music"
+      "music",
+      "diffrhythm",
+      "ace-music",
+      "jasco",
+      "mmaudio",
+      "magnet-medium"
     ],
     "stages": [
       {
@@ -1417,6 +1472,11 @@
           "adit_dit"
         ]
       }
+    ],
+    "libraryNames": [
+      "diffrhythm",
+      "stable-audio-tools",
+      "stable-audio-3"
     ]
   },
   {
@@ -1955,7 +2015,8 @@
     "libraryNames": [
       "pyannote",
       "speechbrain",
-      "wespeaker"
+      "wespeaker",
+      "pyannote-audio"
     ],
     "tensorPatterns": [
       "sincnet",
@@ -1971,7 +2032,9 @@
       "pyannote",
       "ecapa-tdnn",
       "wespeaker",
-      "xvector"
+      "xvector",
+      "spkrec-ecapa",
+      "speaker-diarization"
     ],
     "stages": [
       {
@@ -2735,7 +2798,8 @@
       "demucs",
       "htdemucs",
       "bs-roformer",
-      "source-separation"
+      "source-separation",
+      "voice-isolator"
     ],
     "stages": [
       {
@@ -2829,6 +2893,9 @@
           "sep_xtr"
         ]
       }
+    ],
+    "libraryNames": [
+      "inworld-voice-isolation"
     ]
   },
   {
@@ -2981,13 +3048,14 @@
       "midi_emb",
       "bar_pos"
     ],
-    "pipelineTags": [
-      "text-generation"
-    ],
+    "pipelineTags": [],
     "repoKeywords": [
       "music-transformer",
       "musenet",
-      "midi-lm"
+      "midi-lm",
+      "midi",
+      "pop2piano",
+      "mt3"
     ],
     "stages": [
       {

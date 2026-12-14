@@ -1,0 +1,42 @@
+{
+  "family": "medical",
+  "architectures": [
+    {
+      "archKey": "medical.whole_slide_pathology",
+      "subfamilyId": "medical.whole_slide_pathology",
+      "priority": "P1",
+      "repos": [
+        "MahmoodLab/CONCH",
+        "MahmoodLab/UNI",
+        "paige-ai/Virchow2",
+        "dptech/Uni-Mol-Models"
+      ]
+    },
+    {
+      "archKey": "medical.medical_segmentation",
+      "subfamilyId": "medical.medical_segmentation",
+      "priority": "P3",
+      "repos": [
+        "microsoft/BiomedParse",
+        "MONAI/maisi_ct_generative",
+        "MONAI/vista3d"
+      ]
+    },
+    {
+      "archKey": "chexagent",
+      "subfamilyId": "medical.radiology_vision_language",
+      "priority": "P4",
+      "repos": [
+        "StanfordAIMI/CheXagent-8b"
+      ]
+    },
+    {
+      "archKey": "medical.radiology_vision_language",
+      "subfamilyId": "medical.radiology_vision_language",
+      "priority": "P5",
+      "repos": [
+        "lion-ai/MedImageInsights"
+      ]
+    }
+  ]
+}

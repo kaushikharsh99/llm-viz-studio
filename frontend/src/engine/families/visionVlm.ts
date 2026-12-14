@@ -25,20 +25,36 @@ export const visionVlmFamily: ArchFamilyPlugin = {
     'internvl',
     'internvl_chat',
     'llama',
+    'mistral',
+    'smolvlm',
+    'smolvlm_vision',
+    'idefics2',
+    'idefics3',
+    'idefics3_vision',
+    'aria',
+    'kimi_k25',
+    'kimi_k3',
+    'kimi_k31',
+    'perception_encoder',
+    'step3p5v',
+    'inkling_mm_model',
   ],
   applyTextOverrides({ mt, outerMt, cfg }) {
-    // HF PretrainedConfig.to_diff_dict() strips LlamaConfig defaults (commonly inside LLaVA-1.5)
-    if (mt === 'llama') {
+    // HF PretrainedConfig.to_diff_dict() strips LlamaConfig / MistralConfig defaults (LLaVA-1.5, LLaVA-NeXT, Idefics2)
+    if (mt === 'llama' || mt === 'mistral') {
       const ov: Record<string, any> = {}
       const hasHidden = cfg.hidden_size != null || cfg.n_embd != null || cfg.d_model != null
       const hasLayers = cfg.num_hidden_layers != null || cfg.n_layer != null || cfg.num_layers != null
-      if ((!hasHidden || !hasLayers) && (cfg._name_or_path || outerMt === 'llava' || outerMt === 'llava_next')) {
+      const isDiffVlm = Boolean(cfg._name_or_path) || outerMt === 'llava' || outerMt === 'llava_next' || outerMt === 'idefics2'
+      if ((!hasHidden || !hasLayers) && isDiffVlm) {
         ov.hidden = 4096
         ov.layers = 32
         ov.heads = 32
-        ov.intermediateSize = 11008
+        ov.intermediateSize = mt === 'mistral' ? 14336 : 11008
         ov.activation = 'silu'
-        ov.diffNote = 'Base LlamaConfig defaults applied for omitted HF diff_dict fields'
+        ov.diffNote = mt === 'mistral'
+          ? 'Base MistralConfig defaults applied for omitted HF diff_dict fields'
+          : 'Base LlamaConfig defaults applied for omitted HF diff_dict fields'
       }
       if (!cfg.alibi && cfg.rope_theta == null) {
         ov.defaultRopeTheta = 10000
@@ -58,32 +74,39 @@ export const visionVlmFamily: ArchFamilyPlugin = {
       vmt === 'mllama_vision_model' ||
       vmt === 'intern_vit_6b' ||
       vmt === 'internvl_vision' ||
-      vmt === 'paligemma'
+      vmt === 'paligemma' ||
+      vmt === 'smolvlm_vision' ||
+      vmt === 'idefics3_vision' ||
+      vmt === 'idefics2' ||
+      vmt === 'perception_encoder' ||
+      vmt === 'inkling_mm_model' ||
+      vmt.startsWith('kimi_')
     )
   },
   applyVisionOverrides({ vmt, outerArch, vcfg, isStandalone }) {
     const ov: VisionFamilyOverrides = {}
-    const isSiglip = vmt.startsWith('siglip')
-    if (isSiglip) {
+    const isSiglip = vmt.startsWith('siglip') || vmt === 'smolvlm_vision' || vmt === 'idefics3_vision' || vmt === 'idefics2'
+    const isMoonVit = vmt.startsWith('kimi_')
+    if (isSiglip || isMoonVit) {
       let diffApplied = false
-      if (vcfg.hidden_size == null && vcfg.embed_dim == null && vcfg.d_model == null && vcfg.dim == null) {
-        ov.hidden = 768
+      if (vcfg.hidden_size == null && vcfg.embed_dim == null && vcfg.d_model == null && vcfg.dim == null && vcfg.width == null) {
+        ov.hidden = isMoonVit ? 1152 : vmt === 'idefics3_vision' ? 1152 : 768
         diffApplied = true
       }
-      if (vcfg.num_hidden_layers == null && vcfg.depth == null && vcfg.num_layers == null) {
-        ov.layers = 12
+      if (vcfg.num_hidden_layers == null && vcfg.depth == null && vcfg.num_layers == null && vcfg.layers == null && vcfg.n_layers == null) {
+        ov.layers = isMoonVit ? 27 : vmt === 'idefics3_vision' ? 27 : 12
         diffApplied = true
       }
-      if (vcfg.num_attention_heads == null && vcfg.num_heads == null) {
-        ov.heads = 12
+      if (vcfg.num_attention_heads == null && vcfg.num_heads == null && vcfg.heads == null && vcfg.attention_heads == null) {
+        ov.heads = isMoonVit ? 16 : 12
         diffApplied = true
       }
       if (vcfg.intermediate_size == null && vcfg.ffn_dim == null && typeof vcfg.mlp_ratio !== 'number') {
-        ov.intermediateSize = 3072
+        ov.intermediateSize = isMoonVit ? 4304 : 3072
         diffApplied = true
       }
       if (vcfg.patch_size == null) {
-        ov.patchSize = 16
+        ov.patchSize = isMoonVit ? 14 : 16
         diffApplied = true
       }
       const explicitNullImg = vcfg.image_size === null

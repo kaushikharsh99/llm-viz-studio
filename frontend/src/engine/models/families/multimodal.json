@@ -1,0 +1,789 @@
+{
+  "family": "multimodal",
+  "architectures": [
+    {
+      "archKey": "qwen2_5_vl",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "Qwen/Qwen2.5-VL-7B-Instruct",
+        "Qwen/Qwen2.5-VL-3B-Instruct",
+        "Qwen/Qwen2.5-VL-32B-Instruct",
+        "Qwen/Qwen2.5-VL-72B-Instruct",
+        "nvidia/Cosmos-Reason1-7B",
+        "ByteDance-Seed/UI-TARS-1.5-7B",
+        "allenai/olmOCR-7B-0725"
+      ]
+    },
+    {
+      "archKey": "clip",
+      "subfamilyId": "multimodal.dual_contrastive",
+      "priority": "P0",
+      "repos": [
+        "openai/clip-vit-base-patch32",
+        "laion/CLIP-ViT-B-32-laion2B-s34B-b79K",
+        "openai/clip-vit-large-patch14",
+        "openai/clip-vit-base-patch16",
+        "laion/CLIP-ViT-H-14-laion2B-s32B-b79K",
+        "facebook/metaclip-h14-fullcc2.5b"
+      ]
+    },
+    {
+      "archKey": "gemma4",
+      "subfamilyId": "multimodal.unified_any_to_any",
+      "priority": "P0",
+      "repos": [
+        "google/gemma-4-31B-it",
+        "google/gemma-4-E4B-it",
+        "google/gemma-4-26B-A4B-it",
+        "google/gemma-4-E2B-it"
+      ]
+    },
+    {
+      "archKey": "clap",
+      "subfamilyId": "multimodal.dual_contrastive",
+      "priority": "P0",
+      "repos": [
+        "laion/clap-htsat-fused",
+        "laion/clap-htsat-unfused",
+        "laion/larger_clap_general"
+      ]
+    },
+    {
+      "archKey": "qwen3_asr",
+      "subfamilyId": "multimodal.audio_language_model",
+      "priority": "P0",
+      "repos": [
+        "Qwen/Qwen3-ASR-1.7B",
+        "Qwen/Qwen3-ForcedAligner-0.6B",
+        "Qwen/Qwen3-ASR-0.6B"
+      ]
+    },
+    {
+      "archKey": "qwen3_vl",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "Qwen/Qwen3-VL-8B-Instruct",
+        "Qwen/Qwen3-VL-32B-Instruct",
+        "HiDream-ai/HiDream-O1-Image"
+      ]
+    },
+    {
+      "archKey": "smolvlm",
+      "subfamilyId": "multimodal.token_fusion_mlp",
+      "priority": "P0",
+      "repos": [
+        "HuggingFaceTB/SmolVLM2-500M-Video-Instruct",
+        "HuggingFaceTB/SmolVLM2-2.2B-Instruct",
+        "HuggingFaceTB/SmolVLM2-256M-Video-Instruct"
+      ]
+    },
+    {
+      "archKey": "deepseek_vl_v2",
+      "subfamilyId": "multimodal.multi_vision_backbone",
+      "priority": "P0",
+      "repos": [
+        "deepseek-ai/DeepSeek-OCR",
+        "deepseek-ai/deepseek-vl2"
+      ]
+    },
+    {
+      "archKey": "florence2",
+      "subfamilyId": "multimodal.vision_encoder_decoder",
+      "priority": "P0",
+      "repos": [
+        "microsoft/Florence-2-base",
+        "microsoft/Florence-2-large"
+      ]
+    },
+    {
+      "archKey": "gemma4_unified",
+      "subfamilyId": "multimodal.unified_any_to_any",
+      "priority": "P0",
+      "repos": [
+        "google/gemma-4-12B-it"
+      ]
+    },
+    {
+      "archKey": "glm5_next",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "zai-org/GLM-5.3-Flash"
+      ]
+    },
+    {
+      "archKey": "moondream1",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P0",
+      "repos": [
+        "vikhyatk/moondream2"
+      ]
+    },
+    {
+      "archKey": "unlimited_ocr",
+      "subfamilyId": "multimodal.multi_vision_backbone",
+      "priority": "P0",
+      "repos": [
+        "baidu/Unlimited-OCR"
+      ]
+    },
+    {
+      "archKey": "vision-encoder-decoder",
+      "subfamilyId": "multimodal.vision_encoder_decoder",
+      "priority": "P1",
+      "repos": [
+        "microsoft/trocr-base-printed",
+        "microsoft/trocr-large-printed",
+        "microsoft/trocr-base-handwritten",
+        "vikp/surya_rec2",
+        "vikp/texify",
+        "naver-clova-ix/donut-base",
+        "facebook/nougat-base"
+      ]
+    },
+    {
+      "archKey": "gemma3",
+      "subfamilyId": "multimodal.token_fusion_mlp",
+      "priority": "P1",
+      "repos": [
+        "google/gemma-3-4b-it",
+        "google/medgemma-4b-it",
+        "google/gemma-3-12b-it",
+        "google/gemma-3-27b-it",
+        "unsloth/gemma-3-4b-it-GGUF"
+      ]
+    },
+    {
+      "archKey": "idefics3",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "ibm-granite/granite-docling-258M",
+        "HuggingFaceM4/Idefics3-8B-Llama3",
+        "docling-project/SmolDocling-256M-preview",
+        "ds4sd/SmolDocling-256M-preview",
+        "HuggingFaceTB/SmolVLM-Instruct"
+      ]
+    },
+    {
+      "archKey": "qwen2_vl",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "Qwen/Qwen2-VL-2B-Instruct",
+        "Qwen/Qwen2-VL-7B-Instruct",
+        "allenai/olmOCR-7B-0225-preview",
+        "showlab/ShowUI-2B",
+        "OS-Copilot/OS-Atlas-Base-7B"
+      ]
+    },
+    {
+      "archKey": "blip",
+      "subfamilyId": "multimodal.qformer_bridge",
+      "priority": "P1",
+      "repos": [
+        "Salesforce/blip-image-captioning-base",
+        "Salesforce/blip-vqa-base",
+        "Salesforce/blip-image-captioning-large"
+      ]
+    },
+    {
+      "archKey": "internvl_chat",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "OpenGVLab/InternVL3_5-8B",
+        "OpenGVLab/InternVL3-8B",
+        "OpenGVLab/InternVL2_5-8B"
+      ]
+    },
+    {
+      "archKey": "kimi_k25",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "moonshotai/Kimi-K2.5",
+        "moonshotai/Kimi-K2.6",
+        "moonshotai/Kimi-K2.7-Code"
+      ]
+    },
+    {
+      "archKey": "llama4",
+      "subfamilyId": "multimodal.early_fusion_moe_vlm",
+      "priority": "P1",
+      "repos": [
+        "meta-llama/Llama-Guard-4-12B",
+        "meta-llama/Llama-4-Scout-17B-16E-Instruct",
+        "meta-llama/Llama-4-Maverick-17B-128E-Instruct"
+      ]
+    },
+    {
+      "archKey": "llava",
+      "subfamilyId": "multimodal.token_fusion_mlp",
+      "priority": "P1",
+      "repos": [
+        "llava-hf/llava-1.5-7b-hf",
+        "mistral-experimental/pixtral-12b",
+        "01-ai/Yi-VL-34B"
+      ]
+    },
+    {
+      "archKey": "mistral3",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "mistralai/Mistral-Small-3.1-24B-Instruct-2503",
+        "mistralai/Mistral-Small-4-119B-2603",
+        "mistralai/Mistral-Small-3.1-24B-Base-2503"
+      ]
+    },
+    {
+      "archKey": "paligemma",
+      "subfamilyId": "multimodal.token_fusion_mlp",
+      "priority": "P1",
+      "repos": [
+        "google/paligemma-3b-pt-224",
+        "google/paligemma2-3b-pt-224",
+        "google/paligemma2-10b-pt-448"
+      ]
+    },
+    {
+      "archKey": "CogVLMForCausalLM",
+      "subfamilyId": "multimodal.token_fusion_mlp",
+      "priority": "P1",
+      "repos": [
+        "THUDM/cogvlm2-llama3-chat-19B",
+        "zai-org/cogvlm2-llama3-chat-19B"
+      ]
+    },
+    {
+      "archKey": "minimax_m3_vl",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "MiniMaxAI/MiniMax-M3",
+        "MiniMaxAI/MiniMax-M3.1-Flash"
+      ]
+    },
+    {
+      "archKey": "mllama",
+      "subfamilyId": "multimodal.cross_attention_vlm",
+      "priority": "P1",
+      "repos": [
+        "meta-llama/Llama-3.2-11B-Vision-Instruct",
+        "meta-llama/Llama-3.2-90B-Vision-Instruct"
+      ]
+    },
+    {
+      "archKey": "molmo",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "allenai/Molmo-7B-D-0924",
+        "allenai/Molmo-7B-O-0924"
+      ]
+    },
+    {
+      "archKey": "multimodal.dual_contrastive",
+      "subfamilyId": "multimodal.dual_contrastive",
+      "priority": "P1",
+      "repos": [
+        "microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224",
+        "sentence-transformers/clip-ViT-B-32"
+      ]
+    },
+    {
+      "archKey": "multimodal.spatial_merger_vlm",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "mistralai/Pixtral-12B-2409",
+        "mistralai/Pixtral-Large-Instruct-2411"
+      ]
+    },
+    {
+      "archKey": "paddleocr_vl",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "PaddlePaddle/PaddleOCR-VL-1.8",
+        "PaddlePaddle/PaddleOCR-VL"
+      ]
+    },
+    {
+      "archKey": "voxtral",
+      "subfamilyId": "multimodal.audio_language_model",
+      "priority": "P1",
+      "repos": [
+        "mistralai/Voxtral-Mini-3B-2507",
+        "mistralai/Voxtral-Small-24B-2507"
+      ]
+    },
+    {
+      "archKey": "align",
+      "subfamilyId": "multimodal.dual_contrastive",
+      "priority": "P1",
+      "repos": [
+        "kakaobrain/align-base"
+      ]
+    },
+    {
+      "archKey": "aria",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "rhymes-ai/Aria"
+      ]
+    },
+    {
+      "archKey": "cohere2_vision",
+      "subfamilyId": "multimodal.token_fusion_mlp",
+      "priority": "P1",
+      "repos": [
+        "CohereLabs/command-a-plus-05-2026-w4a4"
+      ]
+    },
+    {
+      "archKey": "dots_ocr",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "rednote-hilab/dots.ocr"
+      ]
+    },
+    {
+      "archKey": "glm4v",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "THUDM/GLM-4.1V-9B-Thinking"
+      ]
+    },
+    {
+      "archKey": "glm4v_moe",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "zai-org/GLM-4.5V"
+      ]
+    },
+    {
+      "archKey": "got",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "stepfun-ai/GOT-OCR2_0"
+      ]
+    },
+    {
+      "archKey": "hy_v4_vl",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "tencent/Hy4"
+      ]
+    },
+    {
+      "archKey": "idefics2",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "HuggingFaceM4/idefics2-8b"
+      ]
+    },
+    {
+      "archKey": "inkling_mm_model",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "thinkingmachines/Inkling"
+      ]
+    },
+    {
+      "archKey": "JinaEmbeddingsV4Model",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "jinaai/jina-embeddings-v4"
+      ]
+    },
+    {
+      "archKey": "kimi_vl",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "moonshotai/Kimi-VL-A3B-Instruct"
+      ]
+    },
+    {
+      "archKey": "layoutlmv3",
+      "subfamilyId": "multimodal.layout_aware_document",
+      "priority": "P1",
+      "repos": [
+        "microsoft/layoutlmv3-base"
+      ]
+    },
+    {
+      "archKey": "lfm2_vl",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "LiquidAI/LFM2.5-VL-450M"
+      ]
+    },
+    {
+      "archKey": "llava_llama",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "Efficient-Large-Model/VILA1.5-13b"
+      ]
+    },
+    {
+      "archKey": "llava_next",
+      "subfamilyId": "multimodal.token_fusion_mlp",
+      "priority": "P1",
+      "repos": [
+        "llava-hf/llava-v1.6-mistral-7b-hf"
+      ]
+    },
+    {
+      "archKey": "llava_onevision",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "llava-hf/llava-onevision-qwen2-7b-ov-hf"
+      ]
+    },
+    {
+      "archKey": "llava_qwen2",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "apple/FastVLM-0.5B"
+      ]
+    },
+    {
+      "archKey": "minicpmv",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "openbmb/MiniCPM-V-2_6"
+      ]
+    },
+    {
+      "archKey": "mobilevlm",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "mtgv/MobileVLM_V2-1.7B"
+      ]
+    },
+    {
+      "archKey": "monkey",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "echo840/Monkey"
+      ]
+    },
+    {
+      "archKey": "mplugowl3",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "mPLUG/mPLUG-Owl3-7B-240728"
+      ]
+    },
+    {
+      "archKey": "opencua",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "xlangai/OpenCUA-7B"
+      ]
+    },
+    {
+      "archKey": "otter",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "luodian/OTTER-Image-MPT7B"
+      ]
+    },
+    {
+      "archKey": "personaplex",
+      "subfamilyId": "multimodal.thinker_talker_omni",
+      "priority": "P1",
+      "repos": [
+        "nvidia/personaplex-7b-v1"
+      ]
+    },
+    {
+      "archKey": "phi3_v",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "microsoft/Phi-3.5-vision-instruct"
+      ]
+    },
+    {
+      "archKey": "qwen3_omni_moe",
+      "subfamilyId": "multimodal.thinker_talker_omni",
+      "priority": "P1",
+      "repos": [
+        "Qwen/Qwen3-Omni-30B-A3B-Instruct"
+      ]
+    },
+    {
+      "archKey": "qwen3_vl_moe",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "Qwen/Qwen3-VL-235B-A22B-Instruct"
+      ]
+    },
+    {
+      "archKey": "qwen4_moe",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "Qwen/Qwen4-35B-A3B"
+      ]
+    },
+    {
+      "archKey": "shieldgemma2",
+      "subfamilyId": "multimodal.token_fusion_mlp",
+      "priority": "P1",
+      "repos": [
+        "google/shieldgemma-2-4b-it"
+      ]
+    },
+    {
+      "archKey": "step3p5v",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "SHSLab/Step-5-Preview-BF16"
+      ]
+    },
+    {
+      "archKey": "video_llava",
+      "subfamilyId": "multimodal.spatial_merger_vlm",
+      "priority": "P1",
+      "repos": [
+        "LanguageBind/Video-LLaVA-7B-hf"
+      ]
+    },
+    {
+      "archKey": "granite_speech",
+      "subfamilyId": "multimodal.audio_language_model",
+      "priority": "P2",
+      "repos": [
+        "ibm-granite/granite-speech-5.0-2b",
+        "ibm-granite/granite-speech-3.3-2b",
+        "ibm-granite/granite-speech-3.3-8b"
+      ]
+    },
+    {
+      "archKey": "multimodal.late_interaction_retrieval",
+      "subfamilyId": "multimodal.late_interaction_retrieval",
+      "priority": "P2",
+      "repos": [
+        "vidore/colqwen2-v1.0",
+        "vidore/colpali-v1.2",
+        "vidore/colpali-v1.3"
+      ]
+    },
+    {
+      "archKey": "gemma3n",
+      "subfamilyId": "multimodal.unified_any_to_any",
+      "priority": "P2",
+      "repos": [
+        "google/gemma-3n-E2B-it",
+        "google/gemma-3n-E4B-it"
+      ]
+    },
+    {
+      "archKey": "minicpmo",
+      "subfamilyId": "multimodal.thinker_talker_omni",
+      "priority": "P2",
+      "repos": [
+        "openbmb/MiniCPM-o-4_5",
+        "openbmb/MiniCPM-o-2_6"
+      ]
+    },
+    {
+      "archKey": "multi_modality",
+      "subfamilyId": "multimodal.unified_any_to_any",
+      "priority": "P2",
+      "repos": [
+        "deepseek-ai/Janus-Pro-7B",
+        "deepseek-ai/deepseek-vl-7b-chat"
+      ]
+    },
+    {
+      "archKey": "ultravox",
+      "subfamilyId": "multimodal.audio_language_model",
+      "priority": "P2",
+      "repos": [
+        "fixie-ai/ultravox-v0_5-llama-3_2-1b",
+        "fixie-ai/ultravox-v0_5-llama-3_1-8b"
+      ]
+    },
+    {
+      "archKey": "bagel",
+      "subfamilyId": "multimodal.unified_any_to_any",
+      "priority": "P2",
+      "repos": [
+        "ByteDance-Seed/BAGEL-7B-MoT"
+      ]
+    },
+    {
+      "archKey": "blip-2",
+      "subfamilyId": "multimodal.qformer_bridge",
+      "priority": "P2",
+      "repos": [
+        "Salesforce/blip2-opt-2.7b"
+      ]
+    },
+    {
+      "archKey": "cambrian_llama",
+      "subfamilyId": "multimodal.multi_vision_backbone",
+      "priority": "P2",
+      "repos": [
+        "nyu-visionx/cambrian-8b"
+      ]
+    },
+    {
+      "archKey": "cosmos3_omni",
+      "subfamilyId": "multimodal.thinker_talker_omni",
+      "priority": "P2",
+      "repos": [
+        "nvidia/Cosmos3-Super-Text2Image"
+      ]
+    },
+    {
+      "archKey": "instructblip",
+      "subfamilyId": "multimodal.qformer_bridge",
+      "priority": "P2",
+      "repos": [
+        "Salesforce/instructblip-vicuna-7b"
+      ]
+    },
+    {
+      "archKey": "layoutlmv2",
+      "subfamilyId": "multimodal.layout_aware_document",
+      "priority": "P2",
+      "repos": [
+        "microsoft/layoutxlm-base"
+      ]
+    },
+    {
+      "archKey": "multimodal.audio_language_model",
+      "subfamilyId": "multimodal.audio_language_model",
+      "priority": "P2",
+      "repos": [
+        "VITA-MLLM/Freeze-Omni"
+      ]
+    },
+    {
+      "archKey": "multimodal.perceiver_resampler",
+      "subfamilyId": "multimodal.perceiver_resampler",
+      "priority": "P2",
+      "repos": [
+        "openflamingo/OpenFlamingo-9B-vitl-mpt7b"
+      ]
+    },
+    {
+      "archKey": "muse_spark",
+      "subfamilyId": "multimodal.thinker_talker_omni",
+      "priority": "P2",
+      "repos": [
+        "meta-models/Muse-Spark-Open-816B-A42B"
+      ]
+    },
+    {
+      "archKey": "nemotron_h_omni",
+      "subfamilyId": "multimodal.thinker_talker_omni",
+      "priority": "P2",
+      "repos": [
+        "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-NVFP4"
+      ]
+    },
+    {
+      "archKey": "OmniGen2Pipeline",
+      "subfamilyId": "multimodal.unified_any_to_any",
+      "priority": "P2",
+      "repos": [
+        "OmniGen2/OmniGen2"
+      ]
+    },
+    {
+      "archKey": "phi4mm",
+      "subfamilyId": "multimodal.audio_language_model",
+      "priority": "P2",
+      "repos": [
+        "microsoft/Phi-4-multimodal-instruct"
+      ]
+    },
+    {
+      "archKey": "pix2struct",
+      "subfamilyId": "multimodal.vision_encoder_decoder",
+      "priority": "P2",
+      "repos": [
+        "google/pix2struct-base"
+      ]
+    },
+    {
+      "archKey": "qwen2_5_omni",
+      "subfamilyId": "multimodal.thinker_talker_omni",
+      "priority": "P2",
+      "repos": [
+        "Qwen/Qwen2.5-Omni-7B"
+      ]
+    },
+    {
+      "archKey": "qwen2_audio",
+      "subfamilyId": "multimodal.audio_language_model",
+      "priority": "P2",
+      "repos": [
+        "Qwen/Qwen2-Audio-7B-Instruct"
+      ]
+    },
+    {
+      "archKey": "Showo",
+      "subfamilyId": "multimodal.unified_any_to_any",
+      "priority": "P2",
+      "repos": [
+        "showlab/show-o"
+      ]
+    },
+    {
+      "archKey": "fuyu",
+      "subfamilyId": "multimodal.encoder_free_vlm",
+      "priority": "P3",
+      "repos": [
+        "adept/fuyu-8b"
+      ]
+    },
+    {
+      "archKey": "kosmos-2",
+      "subfamilyId": "multimodal.fusion_encoder_vl",
+      "priority": "P3",
+      "repos": [
+        "microsoft/kosmos-2-patch14-224"
+      ]
+    },
+    {
+      "archKey": "git",
+      "subfamilyId": "multimodal.image_prefix_captioner",
+      "priority": "P4",
+      "repos": [
+        "xai-org/grok-2"
+      ]
+    }
+  ]
+}

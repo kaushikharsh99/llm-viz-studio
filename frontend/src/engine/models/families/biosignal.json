@@ -1,0 +1,13 @@
+{
+  "family": "biosignal",
+  "architectures": [
+    {
+      "archKey": "biosignal.ecg_encoder",
+      "subfamilyId": "biosignal.ecg_encoder",
+      "priority": "P5",
+      "repos": [
+        "wanglab/ecg-fm"
+      ]
+    }
+  ]
+}

@@ -43,7 +43,9 @@
       "graphcast",
       "aurora",
       "pangu-weather",
-      "fourcastnet"
+      "fourcastnet",
+      "climax",
+      "pangu"
     ],
     "stages": [
       {
@@ -424,7 +426,12 @@
       "meshgraphnets",
       "gno",
       "geo-fno",
-      "cfd-gnn"
+      "cfd-gnn",
+      "omol25",
+      "facebook/uma",
+      "mattergen",
+      "mace",
+      "equiformer"
     ],
     "stages": [
       {

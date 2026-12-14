@@ -1,0 +1,29 @@
+{
+  "family": "world_models",
+  "architectures": [
+    {
+      "archKey": "vjepa2",
+      "subfamilyId": "world_models.joint_embedding_predictive",
+      "priority": "P1",
+      "repos": [
+        "facebook/vjepa2-vitl-fpc64-256"
+      ]
+    },
+    {
+      "archKey": "ijepa",
+      "subfamilyId": "world_models.joint_embedding_predictive",
+      "priority": "P3",
+      "repos": [
+        "facebook/ijepa_vith14_1k"
+      ]
+    },
+    {
+      "archKey": "world_models.video_diffusion_dynamics",
+      "subfamilyId": "world_models.video_diffusion_dynamics",
+      "priority": "P5",
+      "repos": [
+        "Etched/oasis-500m"
+      ]
+    }
+  ]
+}

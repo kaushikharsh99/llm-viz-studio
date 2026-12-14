@@ -26,7 +26,8 @@
       "esm3",
       "progen2",
       "prott5",
-      "protbert"
+      "protbert",
+      "molformer"
     ],
     "architectures": [
       "EsmForMaskedLM",
@@ -52,7 +53,10 @@
       "esm2",
       "esmc",
       "esm3",
-      "progen2"
+      "progen2",
+      "prot_bert",
+      "protbert",
+      "molformer"
     ],
     "stages": [
       {
@@ -185,7 +189,10 @@
       "esmfold",
       "alphafold",
       "boltz",
-      "rosettafold"
+      "rosettafold",
+      "boltz-1",
+      "boltz-2",
+      "chai-1"
     ],
     "stages": [
       {
@@ -558,7 +565,8 @@
       "nucleotide_transformer",
       "hyenadna",
       "caduceus",
-      "evo2"
+      "evo2",
+      "enformer"
     ],
     "architectures": [
       "Evo2ForCausalLM",
@@ -577,7 +585,10 @@
       "hyenadna",
       "caduceus",
       "dnabert-2",
-      "nucleotide-transformer"
+      "nucleotide-transformer",
+      "enformer",
+      "evo-1",
+      "dnabert"
     ],
     "stages": [
       {

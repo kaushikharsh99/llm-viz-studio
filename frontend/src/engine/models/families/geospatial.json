@@ -1,0 +1,24 @@
+{
+  "family": "geospatial",
+  "architectures": [
+    {
+      "archKey": "geospatial.geospatial_foundation_model",
+      "subfamilyId": "geospatial.geospatial_foundation_model",
+      "priority": "P3",
+      "repos": [
+        "ibm-esa-geospatial/TerraMind-1.0-base",
+        "ibm-nasa-geospatial/Prithvi-EO-2.0-300M",
+        "ibm-nasa-geospatial/Prithvi-EO-2.0-600M",
+        "ibm-nasa-geospatial/Prithvi-EO-1.0-100M"
+      ]
+    },
+    {
+      "archKey": "geovit+dofa",
+      "subfamilyId": "geospatial.geospatial_foundation_model",
+      "priority": "P5",
+      "repos": [
+        "made-with-clay/Clay"
+      ]
+    }
+  ]
+}

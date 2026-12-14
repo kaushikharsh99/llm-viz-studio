@@ -1,0 +1,22 @@
+{
+  "family": "tabular",
+  "architectures": [
+    {
+      "archKey": "tabular.row_column_pfn",
+      "subfamilyId": "tabular.row_column_pfn",
+      "priority": "P2",
+      "repos": [
+        "Prior-Labs/TabPFN-v2-reg",
+        "Prior-Labs/TabPFN-v2-clf"
+      ]
+    },
+    {
+      "archKey": "tabfm",
+      "subfamilyId": "tabular.row_column_pfn",
+      "priority": "P3",
+      "repos": [
+        "google/tabfm-1.0.0-pytorch"
+      ]
+    }
+  ]
+}

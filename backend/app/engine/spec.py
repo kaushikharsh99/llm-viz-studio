@@ -111,6 +111,7 @@ VISION_ARCHS = {
     "PixtralVisionModel",
     "InternVisionModel",
 }
+DUAL_ENCODER_ARCHS = {"CLIPModel", "SiglipModel", "Siglip2Model"}
 
 
 def _hybrid_note(cfg: dict, layers: int) -> str | None:
@@ -577,15 +578,26 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
             for i in range(len(dims))
         ]
     else:
-        hidden = _get(vcfg, "hidden_size", "embed_dim", "d_model", "dim")
-        layers = _get(vcfg, "num_hidden_layers", "depth", "num_layers", "n_layer")
-    if is_siglip_diff:
-        # HF PretrainedConfig.to_diff_dict() omits fields matching SiglipVisionConfig/Siglip2VisionConfig defaults
+        raw_hidden = _get(vcfg, "hidden_size", "embed_dim", "d_model", "dim", "width", "decoder_dmodel")
+        if raw_hidden is None and isinstance(vcfg.get("hidden_sizes"), list):
+            hs = [int(x) for x in vcfg["hidden_sizes"] if isinstance(x, (int, float))]
+            raw_hidden = hs[-1] if hs else None
+        hidden = int(raw_hidden) if isinstance(raw_hidden, (int, float)) else None
+
+        raw_layers = _get(vcfg, "num_hidden_layers", "depth", "num_layers", "n_layer", "layers", "n_layers")
+        if raw_layers is None and isinstance(vcfg.get("depths"), list):
+            ds = [int(x) for x in vcfg["depths"] if isinstance(x, (int, float))]
+            raw_layers = sum(ds) if ds else None
+        layers = int(raw_layers) if isinstance(raw_layers, (int, float)) else None
+
+    is_moon_vit = v_mt.startswith("kimi_")
+    if is_siglip_diff or is_moon_vit or v_mt in ("smolvlm_vision", "idefics3_vision", "idefics2"):
+        # HF PretrainedConfig.to_diff_dict() omits fields matching SigLIP / MoonViT defaults
         if hidden is None:
-            hidden = 768
+            hidden = 1152 if (is_moon_vit or v_mt == "idefics3_vision") else 768
             diff_defaults_applied = True
         if layers is None:
-            layers = 12
+            layers = 27 if (is_moon_vit or v_mt == "idefics3_vision") else 12
             diff_defaults_applied = True
     if hidden is None or layers is None:
         raise SystemExit(
@@ -593,9 +605,9 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
             f"(model_type={v_mt!r})."
         )
     global_layers = int(_get(vcfg, "num_global_layers", default=0) or 0)
-    heads = _resolve_scalar_or_last_int(_get(vcfg, "num_attention_heads", "num_heads", "n_head"))
-    if heads is None and is_siglip_diff:
-        heads = 12
+    heads = _resolve_scalar_or_last_int(_get(vcfg, "num_attention_heads", "num_heads", "n_head", "heads", "attention_heads"))
+    if heads is None and (is_siglip_diff or is_moon_vit):
+        heads = 16 if is_moon_vit else 12
         diff_defaults_applied = True
     if heads is None:
         heads = max(hidden // 64, 1)
@@ -605,18 +617,18 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
     inter = _get(vcfg, "intermediate_size", "ffn_dim")
     if inter is None:
         mlp_ratio = vcfg.get("mlp_ratio")
-        if mlp_ratio:
+        if isinstance(mlp_ratio, (int, float)) and mlp_ratio:
             inter = round(hidden * float(mlp_ratio))
-    if inter is None and is_siglip_diff:
-        inter = 3072
+    if inter is None and (is_siglip_diff or is_moon_vit):
+        inter = 4304 if is_moon_vit else 3072
         diff_defaults_applied = True
     if inter is None:
         inter = 4 * hidden
 
     raw_patch_size = vcfg.get("patch_size")
     patch_size = raw_patch_size[0] if isinstance(raw_patch_size, list) and raw_patch_size else raw_patch_size
-    if patch_size is None and is_siglip_diff:
-        patch_size = 16
+    if patch_size is None and (is_siglip_diff or is_moon_vit):
+        patch_size = 14 if is_moon_vit else 16
         diff_defaults_applied = True
     if not isinstance(patch_size, int):
         patch_size = int(patch_size) if isinstance(patch_size, float) else None
@@ -753,6 +765,12 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
     else:
         head_type = "none"
 
+    raw_v_theta = _get(vcfg, "rope_theta", "rotary_emb_base")
+    v_theta = (
+        float(raw_v_theta[0])
+        if isinstance(raw_v_theta, list) and raw_v_theta and isinstance(raw_v_theta[0], (int, float))
+        else (float(raw_v_theta) if isinstance(raw_v_theta, (int, float)) else None)
+    )
     v_spec = VisionSpec(
         model_type=v_mt,
         hidden_size=hidden,
@@ -771,7 +789,7 @@ def _parse_vision_spec(raw_cfg: dict, outer_mt: str, outer_arch: str, is_vlm: bo
         num_register_tokens=reg_tokens,
         num_vision_tokens=num_vision_tokens,
         positional=positional,
-        rope_theta=_get(vcfg, "rope_theta", "rotary_emb_base"),
+        rope_theta=v_theta,
         norm_type=norm_type,
         pre_norm=pre_norm,
         post_norm=post_norm,
@@ -1006,6 +1024,10 @@ def _parse_text_spec(
     hidden = _get(cfg, "hidden_size", "n_embd", "n_embed", "d_model", "dim", "hidden_dim")
     layers = _get(cfg, "num_decoder_layers", "decoder_layers", "num_hidden_layers", "n_layer", "num_layers", "n_layers")
     heads = _get(cfg, "decoder_attention_heads", "encoder_attention_heads", "num_attention_heads", "n_head", "num_heads", "n_heads")
+    if (hidden is None or layers is None) and model_type in ("llama", "mistral") and (cfg.get("_name_or_path") or outer_mt in ("llava", "llava_next", "idefics2", "video_llava")):
+        hidden = hidden or 4096
+        layers = layers or 32
+        heads = heads or 32
     if hidden is None or layers is None:
         raise SystemExit(
             f"config for '{name}' has no recognizable hidden-size/layer fields "
@@ -1141,25 +1163,29 @@ def _parse_text_spec(
     # --- MoE ---
     moe = None
     n_experts = _get(cfg, "num_experts", "n_routed_experts", "num_local_experts", "moe_num_experts")
+    raw_moe_inter = _get(cfg, "moe_intermediate_size", default=inter)
+    moe_inter_val = _resolve_scalar_or_last_int(raw_moe_inter) or inter
+    raw_epk = _get(
+        cfg,
+        "num_experts_per_tok",
+        "experts_per_token",
+        "num_experts_per_token",
+        "moe_topk",
+        "moe_top_k",
+        "num_selected_experts",
+        default=1,
+    )
+    epk_val = int(raw_epk[0]) if isinstance(raw_epk, list) and raw_epk else (int(raw_epk) if isinstance(raw_epk, (int, float)) else 1)
     if n_experts and n_experts > 1:
         shared = _get(cfg, "n_shared_experts", "num_shared_experts", default=0)
-        shared_inter = _get(cfg, "shared_expert_intermediate_size", "shared_intermediate_size")
+        shared_inter = _resolve_scalar_or_last_int(_get(cfg, "shared_expert_intermediate_size", "shared_intermediate_size"))
         if not shared and shared_inter:
             shared = 1
         moe = MoE(
             num_experts=n_experts,
-            experts_per_tok=_get(
-                cfg,
-                "num_experts_per_tok",
-                "experts_per_token",
-                "num_experts_per_token",
-                "moe_topk",
-                "moe_top_k",
-                "num_selected_experts",
-                default=1,
-            ),
+            experts_per_tok=epk_val,
             shared_experts=shared,
-            moe_intermediate_size=_get(cfg, "moe_intermediate_size", default=inter),
+            moe_intermediate_size=moe_inter_val,
             dense_layers=cfg.get("first_k_dense_replace", 0),
             decoder_sparse_step=int(cfg.get("decoder_sparse_step") or 1),
             mlp_only_layers=list(cfg.get("mlp_only_layers") or []),
@@ -1169,9 +1195,14 @@ def _parse_text_spec(
     theta_keys = ("rope_theta", "rotary_emb_base", "rope_embedding_base")
     if model_type == "modernbert":
         theta_keys = (*theta_keys, "global_rope_theta", "local_rope_theta")
-    theta = _get(cfg, *theta_keys)
-    if theta is None and isinstance(cfg.get("rope_parameters"), dict):
-        theta = cfg["rope_parameters"].get("rope_theta")
+    raw_theta = _get(cfg, *theta_keys)
+    if raw_theta is None and isinstance(cfg.get("rope_parameters"), dict):
+        raw_theta = cfg["rope_parameters"].get("rope_theta")
+    theta = (
+        float(raw_theta[0])
+        if isinstance(raw_theta, list) and raw_theta and isinstance(raw_theta[0], (int, float))
+        else (float(raw_theta) if isinstance(raw_theta, (int, float)) else None)
+    )
     if cfg.get("alibi") or model_type == "bloom":
         positional = "alibi"
     elif theta is not None:
@@ -1330,17 +1361,22 @@ def _attach_domain_metadata(spec: ArchSpec, raw_cfg: dict, name: str) -> ArchSpe
 def _build_domain_arch_spec(raw_cfg: dict, name: str, entry: dict, cls: DomainClassification, sched: PerLayerSchedule) -> ArchSpec:
     vc = raw_cfg.get("vision_config") if isinstance(raw_cfg.get("vision_config"), dict) else {}
     tc = raw_cfg.get("text_config") if isinstance(raw_cfg.get("text_config"), dict) else {}
-    hidden = int(_get(raw_cfg, "hidden_size", "d_model", "n_embd", "embed_dim", "dim", "embedding_dim", "model_dim", "cross_attention_dim", "joint_attention_dim", default=vc.get("hidden_size") or tc.get("hidden_size") or 768) or 768)
+    hidden = _resolve_scalar_or_last_int(_get(raw_cfg, "hidden_size", "d_model", "n_embd", "embed_dim", "dim", "embedding_dim", "model_dim", "cross_attention_dim", "joint_attention_dim", "hidden_sizes", default=vc.get("hidden_size") or tc.get("hidden_size") or 768)) or 768
     stages = entry.get("stages") or []
     max_rep = 1
     for st in stages:
         rk = st.get("repeatCountKey")
         rv = raw_cfg.get(rk) if rk else None
         max_rep = max(max_rep, int(rv) if isinstance(rv, int) and rv > 0 else int(st.get("defaultRepeatCount") or 1))
-    layers = int(_get(raw_cfg, "num_hidden_layers", "num_layers", "n_layer", "encoder_layers", "depth", "n_estimators", default=vc.get("num_hidden_layers") or tc.get("num_hidden_layers") or max_rep) or max_rep)
-    heads = int(_get(raw_cfg, "num_attention_heads", "encoder_attention_heads", "num_heads", "n_head", default=vc.get("num_attention_heads") or tc.get("num_attention_heads") or max(1, round(hidden / 64))) or 8)
+    layers_raw = _get(raw_cfg, "num_hidden_layers", "num_layers", "n_layer", "encoder_layers", "depth", "n_estimators", default=vc.get("num_hidden_layers") or tc.get("num_hidden_layers") or max_rep)
+    if isinstance(raw_cfg.get("depths"), list) and not isinstance(layers_raw, int):
+        ds = [int(x) for x in raw_cfg["depths"] if isinstance(x, (int, float))]
+        layers = sum(ds) if ds else max_rep
+    else:
+        layers = _resolve_scalar_or_last_int(layers_raw) or max_rep
+    heads = _resolve_scalar_or_last_int(_get(raw_cfg, "num_attention_heads", "encoder_attention_heads", "num_heads", "n_head", default=vc.get("num_attention_heads") or tc.get("num_attention_heads") or max(1, round(hidden / 64)))) or 8
     head_dim = max(1, round(hidden / max(1, heads)))
-    inter = int(_get(raw_cfg, "intermediate_size", "encoder_ffn_dim", "d_ff", "ffn_dim", default=hidden * 4) or (hidden * 4))
+    inter = _resolve_scalar_or_last_int(_get(raw_cfg, "intermediate_size", "encoder_ffn_dim", "d_ff", "ffn_dim", default=hidden * 4)) or (hidden * 4)
     vocab_raw = _get(raw_cfg, "vocab_size", "num_classes", "num_labels")
     vocab = int(vocab_raw) if isinstance(vocab_raw, int) and vocab_raw > 0 else None
     est = max(1, layers * (4 * hidden * hidden + 2 * hidden * inter) + (vocab or 0) * hidden)
@@ -1380,16 +1416,46 @@ def _build_domain_arch_spec(raw_cfg: dict, name: str, entry: dict, cls: DomainCl
     )
 
 
-def parse_config(cfg: dict, name: str = "model") -> ArchSpec:
+def parse_config(
+    cfg_in: dict,
+    name: str = "model",
+    *,
+    pipeline_tag: str | None = None,
+    library_name: str | None = None,
+    model_index: dict | None = None,
+) -> ArchSpec:
+    cfg = cfg_in
+    if cfg.get("model_type") == "moondream1" and isinstance(cfg.get("config"), dict):
+        cfg = {**cfg, **cfg["config"]}
+    elif isinstance(cfg.get("llm_cfg"), dict) and not isinstance(cfg.get("llm_config"), dict):
+        cfg = {**cfg, "llm_config": cfg["llm_cfg"]}
     _is_wrap, _col, effective_cfg, outer_mt, archs = unwrap_composite_config(cfg)
     outer_arch = archs[0] if archs else "?"
-    domain_cls, domain_entry, domain_sched = classify_domain_architecture(cfg, name)
+    domain_cls, domain_entry, domain_sched = classify_domain_architecture(
+        cfg,
+        name,
+        model_index=model_index,
+        pipeline_tag=pipeline_tag,
+        library_name=library_name,
+    )
+    is_native_dual_vision = outer_arch in DUAL_ENCODER_ARCHS and isinstance(cfg.get("vision_config"), dict)
     if (
-        domain_entry is not None
+        not is_native_dual_vision
+        and domain_entry is not None
         and not domain_entry.get("usesNativeTransformerRenderer")
         and domain_entry.get("stages")
     ):
         return _build_domain_arch_spec(effective_cfg, name, domain_entry, domain_cls, domain_sched)
+
+    try:
+        return _parse_native_spec(cfg, effective_cfg, outer_mt, outer_arch, _is_wrap, name)
+    except SystemExit:
+        if domain_entry is not None:
+            return _build_domain_arch_spec(effective_cfg, name, domain_entry, domain_cls, domain_sched)
+        raise
+
+
+def _parse_native_spec(cfg: dict, effective_cfg: dict, outer_mt: str, outer_arch: str, _is_wrap: bool, name: str) -> ArchSpec:
 
     if not isinstance(cfg.get("vision_config"), dict) and isinstance(cfg.get("img_processor"), dict):
         ip = cfg["img_processor"]

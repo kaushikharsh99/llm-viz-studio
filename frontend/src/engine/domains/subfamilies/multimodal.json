@@ -78,7 +78,36 @@
       "video_llama_3",
       "ernie4_5_vl_moe",
       "exaone4_5",
-      "glm5_next"
+      "glm5_next",
+      "molmo",
+      "idefics3",
+      "idefics2",
+      "llava_qwen2",
+      "llava_llama",
+      "llava_onevision",
+      "phi3_v",
+      "minicpmv",
+      "kimi_vl",
+      "monkey",
+      "mplugowl3",
+      "mobilevlm",
+      "moondream1",
+      "dots_ocr",
+      "got",
+      "step3p5v",
+      "opencua",
+      "otter",
+      "video_llava",
+      "pixtral",
+      "inkling_mm_model",
+      "qwen_vl"
+    ],
+    "repoKeywords": [
+      "pixtral-12b",
+      "pixtral-large",
+      "jina-embeddings-v4",
+      "fastvlm",
+      "qwen-vl"
     ]
   },
   {
@@ -123,7 +152,8 @@
       "metaclip",
       "imagebind",
       "clip_dual",
-      "siglip_dual"
+      "siglip_dual",
+      "clip"
     ],
     "architectures": [
       "ClapModel",
@@ -226,6 +256,16 @@
           "dual_txt_enc"
         ]
       }
+    ],
+    "libraryNames": [
+      "open_clip"
+    ],
+    "repoKeywords": [
+      "metaclip",
+      "biomedclip",
+      "clip-vit",
+      "siglip",
+      "jina-clip"
     ]
   },
   {
@@ -411,7 +451,9 @@
       "phi4_multimodal",
       "kyutai_speech_to_text",
       "glmasr",
-      "qwen3_asr"
+      "qwen3_asr",
+      "ultravox",
+      "phi4mm"
     ],
     "architectures": [
       "Qwen2AudioForConditionalGeneration",
@@ -536,6 +578,12 @@
           "alm_llm"
         ]
       }
+    ],
+    "repoKeywords": [
+      "freeze-omni",
+      "ultravox",
+      "canary-qwen",
+      "sensevoice"
     ]
   },
   {
@@ -553,7 +601,9 @@
       "qwen3_omni_moe",
       "nemotron_h_omni",
       "cosmos3_omni",
-      "muse_spark"
+      "muse_spark",
+      "minicpmo",
+      "personaplex"
     ],
     "architectures": [
       "Qwen2_5OmniModel",
@@ -690,7 +740,11 @@
       "gemma4",
       "chameleon",
       "janus",
-      "emu3"
+      "emu3",
+      "multi_modality",
+      "bagel",
+      "gemma4_unified",
+      "gemma3n"
     ],
     "architectures": [
       "ChameleonForConditionalGeneration",
@@ -790,6 +844,20 @@
           "any_tr"
         ]
       }
+    ],
+    "diffusersClasses": [
+      "Showo",
+      "OmniGen2Pipeline"
+    ],
+    "libraryNames": [
+      "bagel-mot"
+    ],
+    "repoKeywords": [
+      "janus-pro",
+      "bagel-7b",
+      "omnigen2",
+      "show-o",
+      "gemma-4"
     ]
   },
   {
@@ -807,7 +875,8 @@
       "deepseek_ocr2",
       "deepseek_vl_v2",
       "eagle",
-      "cambrian"
+      "cambrian",
+      "cambrian_llama"
     ],
     "configKeys": [
       "unlimited_ocr_sam_vision_model",
@@ -1048,7 +1117,8 @@
       "blip-2",
       "blip_2",
       "instructblip",
-      "instructblipvideo"
+      "instructblipvideo",
+      "blip"
     ],
     "architectures": [
       "Blip2ForConditionalGeneration",
@@ -1265,6 +1335,10 @@
           "pr_latents"
         ]
       }
+    ],
+    "repoKeywords": [
+      "openflamingo",
+      "flamingo"
     ]
   },
   {
@@ -1922,6 +1996,9 @@
           "col_q_vec"
         ]
       }
+    ],
+    "libraryNames": [
+      "colpali"
     ]
   },
   {

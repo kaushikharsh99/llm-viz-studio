@@ -7,6 +7,11 @@ import { classicAndParallelFamily } from './classicAndParallel'
 import { encodersFamily } from './encoders'
 import { visionVlmFamily } from './visionVlm'
 import { t5AndSeq2SeqFamily } from './t5AndSeq2Seq'
+import { deepseekFamily } from './deepseek'
+import { llama4AndMllamaFamily } from './llama4AndMllama'
+import { mistralAndMixtralFamily } from './mistralAndMixtral'
+import { glmAndKimiFamily } from './glmAndKimi'
+import { ssmAndHybridFamily } from './ssmAndHybrid'
 
 export const QK_NORM_MODEL_TYPES = new Set<string>(traits.qkNormModelTypes)
 export const POST_NORM_MODEL_TYPES = new Set<string>(traits.postNormModelTypes)
@@ -24,6 +29,11 @@ registerArchFamily(qwenFamily)
 registerArchFamily(encodersFamily)
 registerArchFamily(t5AndSeq2SeqFamily)
 registerArchFamily(visionVlmFamily)
+registerArchFamily(deepseekFamily)
+registerArchFamily(llama4AndMllamaFamily)
+registerArchFamily(mistralAndMixtralFamily)
+registerArchFamily(glmAndKimiFamily)
+registerArchFamily(ssmAndHybridFamily)
 
 export * from './types'
 export * from './registry'

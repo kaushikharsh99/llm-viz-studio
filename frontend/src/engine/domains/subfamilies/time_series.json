@@ -134,7 +134,11 @@
       "timesfm",
       "lag-llama",
       "timer",
-      "chronos-bolt"
+      "chronos-bolt",
+      "moment-1",
+      "toto-open",
+      "moirai",
+      "chronos"
     ],
     "stages": [
       {

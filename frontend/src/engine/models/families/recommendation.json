@@ -1,0 +1,59 @@
+{
+  "family": "recommendation",
+  "architectures": [
+    {
+      "archKey": "dcn",
+      "subfamilyId": "recommendation.deep_cross_network",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "din",
+      "subfamilyId": "recommendation.cross_encoder_ranker",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "gru4rec",
+      "subfamilyId": "recommendation.session_rnn",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "lightgcn",
+      "subfamilyId": "recommendation.graph_recommender",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "mmoe",
+      "subfamilyId": "recommendation.multi_task_ranking",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "ncf",
+      "subfamilyId": "recommendation.neural_interaction",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "sasrec",
+      "subfamilyId": "recommendation.sequential_transformer",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "tiger",
+      "subfamilyId": "recommendation.generative_recommendation",
+      "priority": "P4",
+      "repos": []
+    },
+    {
+      "archKey": "two_tower_rec",
+      "subfamilyId": "recommendation.two_tower_retrieval",
+      "priority": "P4",
+      "repos": []
+    }
+  ]
+}

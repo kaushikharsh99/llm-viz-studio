@@ -1,0 +1,114 @@
+{
+  "family": "spatial_3d",
+  "architectures": [
+    {
+      "archKey": "spatial_3d.3d_shape_generation",
+      "subfamilyId": "spatial_3d.3d_shape_generation",
+      "priority": "P0",
+      "repos": [
+        "microsoft/TRELLIS.2-4B",
+        "microsoft/TRELLIS-image-large",
+        "stabilityai/stable-fast-3d",
+        "TencentARC/InstantMesh",
+        "stabilityai/TripoSR",
+        "tencent/Hunyuan3D-2",
+        "yyfz233/Pi3",
+        "tencent/Hunyuan3D-2.1",
+        "tencent/Hunyuan3D-2mini",
+        "apple/Sharp",
+        "Stable-X/trellis-normal-v0-1",
+        "stabilityai/stable-point-aware-3d",
+        "tencent/HY-World-2.0",
+        "tencent/Hunyuan3D-1",
+        "stabilityai/stable-zero123",
+        "stepfun-ai/Step1X-3D",
+        "Zhengyi/CRM"
+      ]
+    },
+    {
+      "archKey": "spatial_3d.multiview_reconstruction",
+      "subfamilyId": "spatial_3d.multiview_reconstruction",
+      "priority": "P1",
+      "repos": [
+        "facebook/VGGT-1B",
+        "facebook/map-anything-apache",
+        "naver/MASt3R_ViTLarge_BaseDecoder_512_catmlpdpt_metric",
+        "facebook/map-anything",
+        "naver/DUSt3R_ViTLarge_BaseDecoder_512_dpt",
+        "Ruicheng/moge-2-vitl"
+      ]
+    },
+    {
+      "archKey": "TripoSGPipeline",
+      "subfamilyId": "spatial_3d.3d_shape_generation",
+      "priority": "P3",
+      "repos": [
+        "VAST-AI/TripoSG"
+      ]
+    },
+    {
+      "archKey": "Zero123PlusPipeline",
+      "subfamilyId": "spatial_3d.3d_shape_generation",
+      "priority": "P3",
+      "repos": [
+        "sudo-ai/zero123plus-v1.2"
+      ]
+    },
+    {
+      "archKey": "MVDiffusionImagePipeline",
+      "subfamilyId": "spatial_3d.3d_shape_generation",
+      "priority": "P4",
+      "repos": [
+        "flamehaze1115/wonder3d-v1.0"
+      ]
+    },
+    {
+      "archKey": "shape_opt",
+      "subfamilyId": "spatial_3d.3d_shape_generation",
+      "priority": "P4",
+      "repos": [
+        "Yiwen-ntu/MeshAnythingV2"
+      ]
+    },
+    {
+      "archKey": "ShapEPipeline",
+      "subfamilyId": "spatial_3d.3d_shape_generation",
+      "priority": "P4",
+      "repos": [
+        "openai/shap-e"
+      ]
+    },
+    {
+      "archKey": "Zero123Pipeline",
+      "subfamilyId": "spatial_3d.3d_shape_generation",
+      "priority": "P4",
+      "repos": [
+        "ashawkey/zero123-xl-diffusers"
+      ]
+    },
+    {
+      "archKey": "DetailGen3DPipeline",
+      "subfamilyId": "spatial_3d.3d_shape_generation",
+      "priority": "P5",
+      "repos": [
+        "VAST-AI/DetailGen3D"
+      ]
+    },
+    {
+      "archKey": "spatial_3d.gaussian_splatting",
+      "subfamilyId": "spatial_3d.gaussian_splatting",
+      "priority": "P5",
+      "repos": [
+        "ashawkey/LGM"
+      ]
+    },
+    {
+      "archKey": "StableUnCLIPImg2ImgPipeline",
+      "subfamilyId": "spatial_3d.3d_shape_generation",
+      "priority": "P5",
+      "repos": [
+        "pengHTYX/MacLab-Era3D-512-6view"
+      ]
+    }
+  ]
+}

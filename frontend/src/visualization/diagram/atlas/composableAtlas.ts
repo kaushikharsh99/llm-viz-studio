@@ -4,10 +4,14 @@ import type { ConcreteTopologyNode } from '../../../engine/domains/types'
 import { expandComposableNodeSteps } from '../../../engine/domains/componentLibrary'
 import type { FlowStage } from '../../../engine/semantic/flowSimulation'
 import {
+  accentColorForDomain,
+  appendDomainFamilyMotifs,
+  domainAwareNodeGeometry,
+} from './domainFamilies'
+import {
   AtlasBuilder,
   GAP_Y,
   MASK,
-  seqLen,
   type AtlasBlock,
   type AtlasLayout,
   type AtlasOptions,
@@ -40,25 +44,6 @@ function roleForNode(opKind: ConcreteTopologyNode['opKind']): AtlasRole {
     default:
       return 'weight'
   }
-}
-
-function dimsForNode(
-  node: ConcreteTopologyNode,
-  spec: ArchSpec,
-  seqCols: number
-): { w: number; h: number; d: number; cells: [number, number, number] } {
-  const hidden = Math.max(64, spec.hidden_size || 512)
-  const repeat = Math.max(1, node.repeatCount || 1)
-  if (node.opKind === 'conv' || node.opKind === 'renderer') {
-    return { w: seqLen(seqCols), h: 10, d: 3.6, cells: [seqCols, Math.min(256, hidden), 3] }
-  }
-  if (node.opKind === 'attention' || node.opKind === 'cross_attention' || node.opKind === 'graph_mp' || node.opKind === 'spectral') {
-    return { w: seqLen(seqCols), h: repeat > 1 ? 10.5 : 8, d: repeat > 1 ? 3.2 : 2.4, cells: [seqCols, Math.min(256, hidden), 1] }
-  }
-  if (node.opKind === 'head') {
-    return { w: seqLen(seqCols), h: 7.5, d: 2.2, cells: [seqCols, Math.min(512, spec.vocab_size ?? 1000), 1] }
-  }
-  return { w: seqLen(seqCols), h: 7.2, d: 2.2, cells: [seqCols, Math.min(256, hidden), 1] }
 }
 
 function flowKindForStep(anim: FlowStage['animationKind'], isCascade: boolean): FlowKind {
@@ -111,7 +96,7 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
       const node = pair[pIdx]
       const nodeIdx = i + pIdx
       const stageId = `flow_${node.id}`
-      const dims = dimsForNode(node, spec, seqCols)
+      const dims = domainAwareNodeGeometry(ir.domainFamily, node, spec, seqCols, nodeIdx, ir.nodes.length)
       const xc = xForColumn(node.column, hasBranches)
       const blkIds: string[] = []
 
@@ -129,7 +114,7 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
         cells: dims.cells,
         shape: node.shapeStr,
         dimX: node.dimSummary,
-        dimY: ir.domainLabel,
+        dimY: dims.dimY ?? ir.domainLabel,
         tokenAxis: 'x',
         mask: node.previewKind === 'causal' ? MASK.causal : node.previewKind === 'cross_attention' ? MASK.cross : MASK.none,
         stream: node.opKind === 'conv' ? 'vision' : 'text',
@@ -162,9 +147,28 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
       })
       blkIds.push(opBlk.id)
 
+      // Append Domain-Family 3D architectural motifs (triplanes, RVQ stacks, pairformers, FFT modes, etc.)
+      const motifs = appendDomainFamilyMotifs({
+        b,
+        family: ir.domainFamily,
+        subfamilyId: ir.subfamilyId,
+        node,
+        mainBlk,
+        opBlk,
+        stageId,
+        xc,
+        y,
+        nodeIndex: nodeIdx,
+        totalNodes: ir.nodes.length,
+      })
+      blkIds.push(...motifs.extraBlockIds)
+
       // Stack ghost layer blocks along Z when node repeats (Down stages, DiT blocks, Denoising loop, GNN hops)
-      const stackPairs: FlowPair[] = [{ dst: mainBlk.id, a: prevSpineBlk?.id ?? mainBlk.id, b: opBlk.id }]
-      const stackFocus: string[] = [mainBlk.id, opBlk.id]
+      const stackPairs: FlowPair[] = [
+        { dst: mainBlk.id, a: prevSpineBlk?.id ?? mainBlk.id, b: opBlk.id },
+        ...motifs.extraPairs,
+      ]
+      const stackFocus: string[] = [mainBlk.id, opBlk.id, ...motifs.extraFocusIds]
       if (node.repeatCount > 1) {
         const ghostCount = Math.min(5, node.repeatCount - 1)
         for (let g = 1; g <= ghostCount; g++) {
@@ -270,7 +274,12 @@ export function buildComposableAtlas(spec: ArchSpec, opts: AtlasOptions): AtlasL
         }
       })
 
-      const secColor = roleForNode(node.opKind) === 'vision' ? '#6337b3' : roleForNode(node.opKind) === 'adapter' ? '#a22e66' : '#0f766e'
+      const secColor =
+        roleForNode(node.opKind) === 'vision'
+          ? '#6337b3'
+          : roleForNode(node.opKind) === 'adapter'
+            ? '#a22e66'
+            : accentColorForDomain(ir.domainFamily)
       b.section(stageId, node.label, `${node.badge} · ${node.shapeStr}`, blkIds, secColor)
       maxRowDrop = Math.max(maxRowDrop, localDrop)
       prevSpineBlk = mainBlk

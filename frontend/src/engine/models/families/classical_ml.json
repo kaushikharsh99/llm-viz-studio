@@ -1,0 +1,53 @@
+{
+  "family": "classical_ml",
+  "architectures": [
+    {
+      "archKey": "bayesian_net",
+      "subfamilyId": "classical_ml.probabilistic_graphical",
+      "priority": "P6",
+      "repos": []
+    },
+    {
+      "archKey": "decision_tree",
+      "subfamilyId": "classical_ml.decision_tree",
+      "priority": "P6",
+      "repos": []
+    },
+    {
+      "archKey": "gaussian_process",
+      "subfamilyId": "classical_ml.gaussian_process",
+      "priority": "P6",
+      "repos": []
+    },
+    {
+      "archKey": "knn_index",
+      "subfamilyId": "classical_ml.nearest_neighbor",
+      "priority": "P6",
+      "repos": []
+    },
+    {
+      "archKey": "linear_glm",
+      "subfamilyId": "classical_ml.linear_glm",
+      "priority": "P6",
+      "repos": []
+    },
+    {
+      "archKey": "random_forest",
+      "subfamilyId": "classical_ml.random_forest_extra_trees",
+      "priority": "P6",
+      "repos": []
+    },
+    {
+      "archKey": "svm",
+      "subfamilyId": "classical_ml.kernel_methods",
+      "priority": "P6",
+      "repos": []
+    },
+    {
+      "archKey": "xgboost",
+      "subfamilyId": "classical_ml.gradient_boosted_trees",
+      "priority": "P6",
+      "repos": []
+    }
+  ]
+}

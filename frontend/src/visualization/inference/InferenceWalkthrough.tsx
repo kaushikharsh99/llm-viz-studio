@@ -14,6 +14,8 @@ import {
 import { fmtNum, fmtParams } from '../../shared/model-metadata/types'
 import { CloseIcon, PauseIcon, PlayIcon, ResetIcon, StepBackIcon, StepForwardIcon } from '../../shared/ui/Icons'
 import CustomModelRequestModal from '../diagram/CustomModelRequestModal'
+import { FamilyRepresentation } from '../diagram/FamilyRepresentation'
+import { SubfamilyRepresentation } from '../diagram/SubfamilyRepresentation'
 import { narrateStage, type StageNarration } from '../diagram/scene3dNarration'
 import TourStepVisual from './TourStepVisual'
 import './inference.css'
@@ -200,6 +202,16 @@ function StepCard({
             <p key={i}>{para}</p>
           ))}
           {narration.analogy && <div className="sc-analogy">{narration.analogy}</div>}
+          {spec.domainClassification && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 8, marginTop: 8 }}>
+              <FamilyRepresentation family={spec.domainClassification.domainFamily} compact />
+              <SubfamilyRepresentation
+                subfamilyId={spec.domainClassification.subfamilyId}
+                classification={spec.domainClassification}
+                compact
+              />
+            </div>
+          )}
         </div>
       </div>
       <div className="sc-facts">
@@ -438,12 +450,12 @@ export default function InferenceWalkthrough({
             <h2 id="inference-title">{spec ? `Architecture Tour · ${spec.name}` : 'Architecture Tour'}</h2>
             <p>
               {spec
-                ? `${spec.modality === 'encoder_only' ? 'ENCODER-ONLY' : spec.modality === 'encoder_decoder' ? 'ENCODER-DECODER' : spec.modality.toUpperCase()} · ${fmtParams(spec.total_params)} params · ${spec.modality === 'structural' ? `${spec.structural?.componentNames.length ?? 1} components` : spec.encoder_decoder ? `${spec.encoder_decoder.encoder_layers}+${spec.encoder_decoder.decoder_layers} layers · H=${spec.hidden_size}` : `${spec.num_layers} layers · H=${spec.hidden_size}`} · ${total} steps`
+                ? `${spec.customArch ? spec.customArch.displayName : spec.subfamilyGraph && spec.domainClassification ? spec.domainClassification.domainLabel : spec.modality === 'encoder_only' ? 'ENCODER-ONLY' : spec.modality === 'encoder_decoder' ? 'ENCODER-DECODER' : spec.modality.toUpperCase()} · ${fmtParams(spec.total_params)} params · ${spec.modality === 'structural' ? `${spec.structural?.componentNames.length ?? 1} components` : spec.encoder_decoder ? `${spec.encoder_decoder.encoder_layers}+${spec.encoder_decoder.decoder_layers} layers · H=${spec.hidden_size}` : `${spec.num_layers} layers · H=${spec.hidden_size}`} · ${total} steps`
                 : 'Load a model to start the tour'}
             </p>
           </div>
           <div className="inference-header-actions">
-            {spec && !(spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) && (
+            {spec && !(!spec.customArch?.isCustomCurated && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph))) && (
               <button
                 type="button"
                 className="btn-report-error"
@@ -482,7 +494,7 @@ export default function InferenceWalkthrough({
           </div>
         </header>
 
-        {spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) && (
+        {spec && !spec.customArch?.isCustomCurated && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) && (
           <div className="inference-autodiscovery-bar" role="note">
             <span>
               <strong>Structural Auto-Discovery:</strong> This live explanation is auto-generated from config &amp; SafeTensors rather than custom-authored and may contain minor errors.
@@ -630,18 +642,20 @@ export default function InferenceWalkthrough({
         {spec
           ? [
               spec.name,
-              spec.modality === 'vision'
-                ? `Bidirectional (${spec.vision?.attention?.kind ?? 'MHA'})`
-                : spec.modality === 'encoder_only'
-                  ? `Bidirectional (${spec.attention?.kind ?? 'MHA'})`
-                  : spec.modality === 'structural'
-                    ? (spec.structural?.pipelineClass || 'SafeTensors Structural Graph')
-                    : (spec.attention?.kind ?? 'mixer'),
+              spec.subfamilyGraph
+                ? (spec.customArch?.displayName || spec.subfamilyGraph.subfamilyTitle)
+                : spec.modality === 'vision'
+                  ? `Bidirectional (${spec.vision?.attention?.kind ?? 'MHA'})`
+                  : spec.modality === 'encoder_only'
+                    ? `Bidirectional (${spec.attention?.kind ?? 'MHA'})`
+                    : spec.modality === 'structural'
+                      ? (spec.structural?.pipelineClass || 'SafeTensors Structural Graph')
+                      : (spec.attention?.kind ?? 'mixer'),
               spec.modality === 'structural'
                 ? `${spec.structural?.tensorCount ?? 0} verified tensors`
                 : `${spec.norm_type} (${spec.norm_mode})`,
-              spec.modality === 'vision' || spec.modality === 'encoder_only' || spec.modality === 'structural'
-                ? (spec.modality === 'structural' ? null : 'No causal KV cache')
+              spec.subfamilyGraph || spec.modality === 'vision' || spec.modality === 'encoder_only' || spec.modality === 'structural'
+                ? null
                 : spec.kv_cache_note,
             ]
               .filter(Boolean)
@@ -655,9 +669,9 @@ export default function InferenceWalkthrough({
         onClose={() => setShowRequestModal(false)}
         modelId={spec?.name ?? 'Unknown model'}
         spec={spec}
-        mode={spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) ? 'request' : 'report'}
+        mode={spec && !spec.customArch?.isCustomCurated && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph)) ? 'request' : 'report'}
         initialScope={
-          spec && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph))
+          spec && !spec.customArch?.isCustomCurated && (spec.modality === 'structural' || Boolean(spec.subfamilyGraph))
             ? 'Custom Watch Live Explanation'
             : 'Incorrect Watch Live Explanation'
         }
