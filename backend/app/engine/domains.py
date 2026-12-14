@@ -81,15 +81,12 @@ _MODULAR_REPO_MAP: dict[str, tuple[str, str]] = {}
 _MODELS_FAM_DIR = _REPO_CATALOG.parent.parent / "models" / "families"
 if _MODELS_FAM_DIR.exists():
     for _fp in sorted(_MODELS_FAM_DIR.glob("*.json")):
-        try:
-            _mf = json.loads(_fp.read_text(encoding="utf-8"))
-            for _arch in _mf.get("architectures") or []:
-                _sid = _arch.get("subfamilyId") or ""
-                _ak = _arch.get("archKey") or ""
-                for _r in _arch.get("repos") or []:
-                    _MODULAR_REPO_MAP[str(_r).lower()] = (_sid, _ak)
-        except Exception:
-            pass
+        _mf = json.loads(_fp.read_text(encoding="utf-8"))
+        for _arch in _mf.get("architectures") or []:
+            _sid = _arch.get("subfamilyId") or ""
+            _ak = _arch.get("archKey") or ""
+            for _r in _arch.get("repos") or []:
+                _MODULAR_REPO_MAP[str(_r).lower()] = (_sid, _ak)
 
 
 class QuantizationInfo(BaseModel):
@@ -314,7 +311,10 @@ def classify_domain_architecture(
         return finalize(chronos_entry, "time_series", "explicit", ["chronos matched time_series"])
 
     raw_class_name = str(cfg.get("_class_name") or cfg_in.get("_class_name") or "").strip().lower()
-    lookup_entry = lambda sid: next((s for s in subfamilies if s["id"] == sid), None)  # noqa: E731
+
+    def lookup_entry(sid: str) -> dict[str, Any] | None:
+        return next((s for s in subfamilies if s["id"] == sid), None)
+
     has_vlm_tower = bool(cfg_in.get("vision_config") or cfg_in.get("visual"))
     is_vlm_pipeline = ptag in ("image-text-to-text", "image-to-text", "visual-question-answering")
 
@@ -430,9 +430,8 @@ def classify_domain_architecture(
         for entry in subfamilies:
             for kw in entry.get("repoKeywords") or []:
                 lkw = str(kw).lower()
-                if lkw and _kw_hits(lkw):
-                    if best is None or len(lkw) > len(best[1]):
-                        best = (entry, lkw)
+                if lkw and _kw_hits(lkw) and (best is None or len(lkw) > len(best[1])):
+                    best = (entry, lkw)
         return best
 
     if lib:
