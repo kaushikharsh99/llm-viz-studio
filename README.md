@@ -38,12 +38,12 @@ It runs **100% client-side in your browser** using bounded HTTP `Range` requests
 </p>
 
 <p align="center">
-  <a href="docs/media/demo.mp4"><strong>Watch 1600×900 30 fps HD Demo Video (<code>docs/media/demo.mp4</code>)</strong></a> · Watch Live Explanation: synchronized <code>Qwen/Qwen3-0.6B</code> 3D forward-pass animation &amp; animated Step Cards
+  <a href="docs/media/demo.mp4"><strong>Watch Demo Video</strong></a>
 </p>
 
 | 2D Architecture Diagram (`Qwen/Qwen4-35B-A3B` MoE) | Interactive 3D Tensor Atlas (`Qwen/Qwen4-35B-A3B` MoE) |
 | :---: | :---: |
-| <img src="docs/media/showcase-2d.png" alt="Unified 2D Architecture Diagram (Qwen4-35B-A3B MoE)" width="100%" /> | <img src="docs/media/showcase-3d.png" alt="Interactive WebGL2 3D Tensor Atlas (Qwen4-35B-A3B MoE)" width="100%" /> |
+| <img src="docs/media/showcase-2d.jpg" alt="Unified 2D Architecture Diagram (Qwen4-35B-A3B MoE)" width="100%" /> | <img src="docs/media/showcase-3d.jpg" alt="Interactive WebGL2 3D Tensor Atlas (Qwen4-35B-A3B MoE)" width="100%" /> |
 | *Clean flat-vector 2D architecture diagram (`Qwen/Qwen4-35B-A3B` MoE)* | *WebGL2 GLSL3 3D Tensor Atlas with layer/expert blocks &amp; SafeTensors verification (`Qwen/Qwen4-35B-A3B`)* |
 
 ---
