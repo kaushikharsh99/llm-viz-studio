@@ -1369,7 +1369,8 @@ describe('TypeScript engine validation', () => {
     try {
       await fetchModelInventory('org/demo-layer-cache', undefined, 0)
       await fetchModelInventory('org/demo-layer-cache', undefined, 1)
-      expect(treeFetches.filter(u => u.includes('/tree/')).length).toBe(2)
+      // Base inventory reported unavailable; layer switches reuse the base result without extra tree fetches.
+      expect(treeFetches.filter(u => u.includes('/tree/')).length).toBe(1)
     } finally {
       globalThis.fetch = origFetch
       clearApiCache()
