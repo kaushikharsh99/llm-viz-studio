@@ -6,7 +6,7 @@ We welcome external contributors of all experience levels. Accepted contribution
 
 - **Documentation**: Clarifying setup steps, architecture notes, examples, and contributor workflows.
 - **Bug Fixes**: Resolving parsing edge cases, 2D/3D rendering bugs, UI regressions, or backend API issues.
-- **Feature Improvements**: Adding support for new LLM, Vision, or VLM architectures, visualization enhancements, accessibility improvements, and automated tests.
+- **Feature Improvements**: Adding support for new model architectures across the 18 AI domain families (LLM, Vision, VLM, Audio, Diffusion, Video, Graph, Robotics, Science, etc.), visualization enhancements, accessibility improvements, and automated tests.
 
 Before starting work on a new change, please check existing [GitHub Issues](https://github.com/kaushikharsh99/llm-viz-studio/issues) and pull requests to avoid duplicate effort. If you are reporting a bug or proposing an enhancement, please use the provided issue templates under `.github/ISSUE_TEMPLATE/`.
 
@@ -153,13 +153,13 @@ llm-viz-studio/
 │   ├── tests/                # Pytest test suite and offline model config fixtures (fixtures/)
 │   ├── Dockerfile            # Python 3.12 container with Cairo/Pango dependencies
 │   └── pyproject.toml        # Package metadata, Python >=3.11 requirement, and dependencies
-├── docs/                     # Project architecture documentation (e.g. AUDIT.md)
+├── docs/                     # Architecture guides, 2D/3D docs, 268-subfamily & Top-100 checklists
 ├── frontend/                 # Client-side React + TypeScript + Vite web application
 │   ├── src/
-│   │   ├── engine/           # Config parser (spec.ts), semantic 2D layout/flow simulation, Tiny Recall inference
+│   │   ├── engine/           # Config parser (spec.ts), family plugins, 18-domain subfamilies & composable 2D renderer
 │   │   ├── graph/            # Browser SafeTensors Range fetcher, tensor mapper, topology builder, ELKjs layout
 │   │   ├── shared/           # Hugging Face API/cache client, SVG/PNG export utilities, icons, shared types
-│   │   ├── visualization/    # 2D/3D DiagramView, WebGL2 Scene3DCanvas & shaders, InferenceWalkthrough tour
+│   │   ├── visualization/    # DiagramView, CustomModelRequestModal, WebGL2 Scene3DCanvas & Atlas, InferenceWalkthrough
 │   │   ├── App.tsx           # Landing page, model search/presets, and viewer shell
 │   │   └── *.test.ts(x)      # Vitest unit, integration, and UI hygiene test suites
 │   ├── Dockerfile            # Multi-stage Node 22 build + Nginx static/proxy container
@@ -167,7 +167,7 @@ llm-viz-studio/
 │   ├── package.json          # Frontend dependencies and npm scripts
 │   ├── tsconfig.json         # Strict TypeScript compiler configuration
 │   └── vite.config.ts        # Vite bundler, vendor chunking, and Vitest jsdom setup
-├── scripts/                  # Hygiene, pre-PR verification, WebGL2 E2E smoke, and training scripts
+├── scripts/                  # Hygiene, pre-PR checks, 268-subfamily gate, WebGL2 E2E smoke, and training scripts
 ├── .env.example              # Example environment variables for the optional backend
 ├── CONTRIBUTING.md           # Contributor guide (this file)
 ├── docker-compose.yml        # Local container stack for frontend (:8080) and backend (:8000)

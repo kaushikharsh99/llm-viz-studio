@@ -123,6 +123,15 @@ code {
   font-size: 14px;
 }
 
+.error-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin-top: 10px;
+}
+
 .error button {
   margin-top: 8px;
   padding: 8px 18px;
@@ -135,8 +144,23 @@ code {
   cursor: pointer;
 }
 
+.error-actions button {
+  margin-top: 0;
+}
+
 .error button:hover {
   background: var(--accent-primary-hover);
+}
+
+.error .btn-error-secondary {
+  background: var(--bg-surface);
+  color: var(--text-main);
+  border: 1px solid var(--border-strong);
+}
+
+.error .btn-error-secondary:hover {
+  background: var(--bg-surface-subtle);
+  border-color: var(--brand-strong, var(--accent-primary));
 }
 
 .note {

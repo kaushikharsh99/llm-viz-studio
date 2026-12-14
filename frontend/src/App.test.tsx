@@ -946,6 +946,73 @@ describe('unified interactive diagram viewer test', () => {
     delete (window as any).location
     ;(window as any).location = originalLocation
   })
+
+  it('shows Architecture Unavailable with Request Architecture secondary button opening Request for a Subfamily template', async () => {
+    const originalLocation = window.location
+    delete (window as any).location
+    window.location = {
+      ...originalLocation,
+      search: '?model=stabilityai/stable-fast-3d',
+      href: 'http://localhost:5173/?model=stabilityai/stable-fast-3d',
+      pathname: '/',
+    } as any
+
+    const origFetch = globalThis.fetch
+    globalThis.fetch = (async () => ({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: 'Gated' }),
+    })) as any
+
+    const container = document.createElement('div')
+    document.body.appendChild(container)
+    const root = createRoot(container)
+    await act(async () => {
+      root.render(<App />)
+    })
+
+    const waitForEl = async <T extends Element>(fn: () => T | null, tries = 40): Promise<T> => {
+      for (let i = 0; i < tries; i++) {
+        const hit = fn()
+        if (hit) return hit
+        await act(async () => {
+          await new Promise(r => setTimeout(r, 25))
+        })
+      }
+      throw new Error('Timed out waiting for element')
+    }
+
+    const reqBtn = await waitForEl(() =>
+      container.querySelector<HTMLButtonElement>('.error .btn-error-secondary')
+    )
+    const errorMain = container.querySelector<HTMLElement>('.error')
+    expect(errorMain?.textContent).toContain('Architecture Unavailable')
+    expect(errorMain?.textContent).toContain("Authentication required for 'stabilityai/stable-fast-3d' (HTTP 401)")
+    expect(errorMain?.textContent).toContain('The configuration for stabilityai/stable-fast-3d could not be parsed.')
+    expect(container.querySelector('.error .btn-error-primary')?.textContent).toBe('Retry')
+    expect(reqBtn.textContent).toBe('Request Architecture')
+
+    await act(async () => {
+      reqBtn.click()
+    })
+
+    const modal = await waitForEl(() => container.querySelector<HTMLDivElement>('.custom-request-modal'))
+    expect(modal.textContent).toContain('Request for a Subfamily')
+    expect(modal.textContent).toContain('stabilityai/stable-fast-3d')
+    const ghLink = modal.querySelector<HTMLAnchorElement>('a[href*="issues/new"]')
+    const href = ghLink?.getAttribute('href') || ''
+    expect(href).toContain('template=request_subfamily.md')
+    expect(decodeURIComponent(href)).toContain('[Request for a Subfamily]: stabilityai/stable-fast-3d')
+    expect(decodeURIComponent(href)).toContain('HTTP 401')
+
+    await act(async () => {
+      root.unmount()
+    })
+    container.remove()
+    globalThis.fetch = origFetch
+    delete (window as any).location
+    ;(window as any).location = originalLocation
+  })
 })
 
 describe('UI hygiene: zero Unicode emojis across frontend and backend sources', () => {

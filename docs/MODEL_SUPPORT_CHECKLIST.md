@@ -1,5 +1,9 @@
 # Model & Architecture Support Checklist (Global Subfamilies & Top 100 Roadmap)
 
+> **Post-268 Subfamily Engine Status (`2026-12-14` Update):** The modular 18-family / 268-subfamily engine is now live on `main` and passing (`268/268` in [DETAILED_SUBFAMILY_CHECKLIST.md](DETAILED_SUBFAMILY_CHECKLIST.md) via `scripts/test_detailed_subfamilies.py --all`), including Diffusers U-Net/MMDiT pipelines, Audio (`whisper`, `wav2vec2`, `wavlm`, `clap`, `conformer`, neural codecs), State-Space (`mamba`, `mamba2`, `rwkv`), Time-Series, Vision detectors/segmenters, Robotics, Graph, and Science models with unified Raschka-style 2D diagrams, 3D Atlas, and Watch Live Explanation.
+>
+> **Note on Tables Below:** Section 1 & Section 2 preserve the **`2026-12-13` pre-268 baseline audit snapshot** (taken prior to Batches 1–9 of the composable subfamily rollout) alongside the live support status tracked in [DETAILED_SUBFAMILY_CHECKLIST.md](DETAILED_SUBFAMILY_CHECKLIST.md) and [ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md).
+
 This document tracks:
 1. **Baseline AI Architecture Subfamilies Matrix (`65` core subfamilies across `8` legacy top-level buckets)** audited against the current engine, plus target migration into the **18-family (`268`-subfamily) prioritized taxonomy**.
 2. **Empirically audited Top 100 most downloaded & top Hugging Face models** tested directly against `frontend/src/engine/spec.ts` and `backend/app/engine/spec.py` (snapshot **2026-12-13**).

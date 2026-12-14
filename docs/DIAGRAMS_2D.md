@@ -9,9 +9,10 @@ This document explains how **LLMViz Studio** constructs and renders interactive 
 | File | Role | Key Exports |
 | --- | --- | --- |
 | `frontend/src/engine/semantic/types.ts` | Defines `SemanticNodeKind`, `DetailPreset` (`1\|2\|3`), `DiagramStage`, `SemanticNode`, `LayoutedNode`, `MagnifiedInset`, `DiagramLayout` | Shared semantic contracts |
-| `frontend/src/engine/semantic/tree.ts` | Builds hierarchical semantic node tree respecting layer index (`selectedLayer` / `selectedVisionLayer`), MoE dense-prefix rules, hybrid attention mode, and VLM fusion type | `buildSemanticTree` |
-| `frontend/src/engine/semantic/layout.ts` | Computes coordinates for Standard/MLA/Parallel/Post/Sandwich LLM, Pure Vision, Concat VLM, Cross-Attn VLM, Focus Mode, and stacked right-hand `MagnifiedInset` panels | `computeDiagramLayout` |
-| `frontend/src/engine/semantic/render.ts` | Emits interactive `<svg>` string with curly braces, semantic pill styling, orthogonal rounded wires + halo wire labels, MoE inset, and clean VLM corridor routing | `renderSemanticDiagram` |
+| `frontend/src/engine/semantic/tree.ts` | Builds hierarchical semantic node tree (preferring `subfamilyGraph` composable topologies before raw structural folders, respecting layer indices, MoE dense-prefix rules, hybrid attention mode, and VLM fusion type) | `buildSemanticTree` |
+| `frontend/src/engine/semantic/layout.ts` | Computes coordinates for Standard/MLA/Parallel/Post/Sandwich LLM, Pure Vision, Concat VLM, Cross-Attn VLM, Composable Domains, Focus Mode, and stacked right-hand `MagnifiedInset` panels | `computeDiagramLayout` |
+| `frontend/src/engine/domains/composableRenderer.ts` | Renders all `268` composable domain subfamilies in the unified Raschka 2D grammar (large `520/480px` single and `410px` dual boxes, `boxH = 94`, curly-brace repeat blocks, residual rails, side conditioning pills, branching columns, and `620px` magnified insets) | `buildComposableSemanticTree`, `computeComposableDiagramLayout` |
+| `frontend/src/engine/semantic/render.ts` | Emits flat non-gradient `<svg>` with curly braces, `wrapLinesToWidth` multi-line typography, sibling-avoiding inset corridor routing (`corridorY`), semantic pill styling, orthogonal wires + halo wire labels, and MoE inset | `renderSemanticDiagram` |
 | `frontend/src/engine/render/svg.ts` | Low-level SVG vector builder (`rect`, `text`, `richText`, `arrow`, `leader`, `plusNode`, `otimesNode`, `curlyBrace`, `fmtParams`) | `SVG` class & primitives |
 | `frontend/src/engine/render/tokens.ts` | Model-family color accents (`accentFor`), cohesive non-yellow pill tint helper (`pillTint`), theme-aware SVG CSS (`stylesheet` using CSS variables + `light-dark(...)` with light fallbacks) | Theme tokens & CSS |
 
@@ -41,15 +42,20 @@ The selected decoder layer controls the RoPE pill, rotary operation and sliding-
 
 ## 3. Visual Standards & Anti-Overlap Rules
 
-1. **Cohesive Non-Yellow Palette & Theme Support (`tokens.ts`, `render.ts`):**
-   - Never hardcode bright yellow (`#fef9c3` / `#fffbeb` / `#eab308`) for activation or attention-core pills.
-   - Use `pillTint(accent, weight)` so `.pill-act` and `.pill-router` harmonize subtly with each model's own family accent (`coral`, `violet`, `teal`, `amber`, etc.), `.pill-attn-core` uses cool ice-cyan (`light-dark(#f0f9ff, #153347)`), `.pill-norm` uses `var(--bg-surface-subtle, #f1f5f9)`, and Linear/Projection pills use `var(--bg-surface, #ffffff)` so both light and dark modes stay crisp while preserving `#ffffff` fallbacks for standalone vector exports. Keep `.tagdark` (`#000000`) and `.tagaccent` (`${accent}`) dark enough for `.white` (`#ffffff`) badge text even on `#000000`-accent MoE models.
-2. **Unobstructed Internal Attention & SwiGLU Wiring (`layoutAttentionInternals`, `drawDetailEdges`):**
+1. **Flat Non-Gradient Palette & Theme Support (`tokens.ts`, `render.ts`, `style.css`):**
+   - **Never** use `<linearGradient>`, `<radialGradient>`, gradients on 2D UI pills/step-card visuals, or bright yellow (`#fef9c3` / `#fffbeb` / `#eab308`) for activation or attention-core pills.
+   - Derive light/dark text colors (`isDarkComposable`) directly from the resolved pill class (`attnbox`, `crossattnbox`, `visionbox`) so light emerald (`fusionbox`) or lavender (`projectorbox`) containers never receive white text.
+   - Use `pillTint(accent, weight)` so `.pill-act` and `.pill-router` harmonize subtly with each model's own family accent, `.pill-attn-core` uses cool ice-cyan (`light-dark(#f0f9ff, #153347)`), `.pill-norm` uses `var(--bg-surface-subtle, #f1f5f9)`, and Linear/Projection pills use `var(--bg-surface, #ffffff)` so both light and dark modes stay crisp while preserving `#ffffff` fallbacks for standalone vector exports. Keep `.tagdark` (`#000000`) and `.tagaccent` (`${accent}`) dark enough for `.white` (`#ffffff`) badge text even on `#000000`-accent MoE models.
+2. **Spacious Base Boxes, Multi-Line Wrapping & Clearance (`composableRenderer.ts`, `render.ts`):**
+   - Composable single-column boxes use `520px` (repeat) / `480px` width (`410px` on dual columns, `boxH = 94px`, `rowGap = 104px`, `insetW = 620px`, `childH = 54px`), while repeated container headers (`compactContainerTitle`) stay inside the top-left quadrant (`< 0.44 * width`) cleanly above `⊕` residual nodes.
+   - Long box titles wrap onto 2 lines via `wrapLinesToWidth` instead of shrinking below readable sizes, reserving explicit right clearance for `+`, `−`, and `DETAIL ▶` controls and using compact `SHORT_OP_BADGE` tags inside insets.
+   - Re-fit viewport zoom (`fitKey` includes `preset`) whenever switching between Presets `1..3` so revealed right-hand magnified insets frame cleanly without clipping.
+3. **Unobstructed Internal Attention & SwiGLU Wiring (`layoutAttentionInternals`, `drawDetailEdges`):**
    - Align `scoresLn` and `softmaxLn` (`cx - 105`, `w = 420`) with `ropeLn`/`qkNormLn` (`cx - 105`), and wire `vLn` (`cx + 212`) straight vertically into `ctxLn` (`vTarget.cx + 212`), keeping **>= 100 px clear** of `Scaled Dot-Product` and `Causal Mask + Softmax`.
    - `drawDetailEdges` draws rounded orthogonal elbows and renders edge labels (`Q`, `K`, `V`, `Attn Matrix`, `Normalized Q, K`) with a surface halo (`stroke="var(--bg-surface, #ffffff)"`, `paint-order="stroke"`).
-3. **Non-Crossing VLM Left-Tower Inset Leaders (`render.ts`):**
-   - For right-column insets (`!isVlmLeftTower`), draw subtle `0.022` fill trapezoid wedges + straight corner leaders.
-   - For left-tower VLM insets (`spec.modality === 'vlm' && inset.sourceX < 600` — Projector, Vision Attn, Vision FFN), **do not** draw diagonal trapezoids across the Text tower. Route staggered orthogonal dashed leaders (`gutterX` or left-margin bypass -> `corridorY` below `rightTowerClearY` -> `rightLaneX`) cleanly around the Text tower.
-4. **Interactive DOM & Test Contracts:**
+4. **Non-Crossing Inset Corridor Routing (`render.ts`):**
+   - For unobstructed right-column insets, draw subtle `0.022` fill trapezoid wedges + straight corner leaders.
+   - For left-tower VLM insets (`spec.modality === 'vlm' && inset.sourceX < 600`) and any dual-column sibling blocked horizontally by another node (`srcNode && blocker`), **do not** draw diagonal trapezoids across neighboring boxes. Route orthogonal dashed leaders (`corridorY` below `rightTowerClearY` or above the blocking sibling row -> `laneX`) cleanly around adjacent boxes.
+5. **Interactive DOM & Test Contracts:**
    - Interactive nodes carry `data-node-id`, `data-expandable`, `data-expanded`, `role="button"`, `aria-pressed`.
-   - Preserve layout invariants checked by `semantic.test.ts` and `layout.test.ts` (`assertNoInsetOverlap`, `<polygon` rays on standard insets, curly brace `.brace`, non-null finite node coords).
+   - Preserve layout invariants checked by `semantic.test.ts`, `layout.test.ts`, and `domainPipeline.test.ts` (`assertNoInsetOverlap`, non-overlapping callouts & `⊕` nodes, zero gradients, `<circle` sibling corridor routing, non-null finite node coords).

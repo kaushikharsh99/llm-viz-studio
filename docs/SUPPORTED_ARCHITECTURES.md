@@ -100,16 +100,17 @@ VLMs combine a **Vision Encoder Tower** + **Multimodal Projector / Merger** + **
 
 ---
 
-## 6. Known Gaps & Unsupported Scopes (Avoid Loopholes)
+## 6. Composable 18-Domain Subfamilies & Remaining Scope Boundaries
 
-Be transparent about what is **not** yet fully supported so users never see silent misrepresentation:
+This file details the **handcrafted native LLM / Encoder / Vision / VLM** configurations with full frontend-backend parity. Beyond those native families, all **18 domain families / 268 architectural subfamilies** (including Audio/Whisper/Wav2Vec2/codecs, State-Space/Mamba/RWKV, Diffusers U-Net/MMDiT/Video, Detectors/SAM/DPT, Graph, Time-Series, Robotics, Science, etc.) are routed through the composable engine (`frontend/src/engine/domains/`, verified `268/268` in [DETAILED_SUBFAMILY_CHECKLIST.md](DETAILED_SUBFAMILY_CHECKLIST.md)).
 
-1. **Specialized sublayers**. Mamba, KDA and deepstack merger weights may remain unknown. Qwen 4 maps indexer, hyper-connection, n-gram and multi-token prediction weights by name. The diagrams group residual streams and omit auxiliary towers. They show the sparse attention budget without simulating token selection.
+Remaining explicit scope boundaries (surfaced transparently so users never see silent misrepresentation):
+
+1. **Structural Auto-Discovery Notice (`structural_checkpoint_tree` / `subfamilyGraph`):** Models without a dedicated handcrafted family template display a **Structural Auto-Discovery** banner with a **Request Custom 3D / Live Explanation** action (`CustomModelRequestModal.tsx`), while handcrafted models expose **Report Error** for inaccuracy reports.
 2. **Router Auxiliary Biases & Custom Offsets:** Tensors like `mlp.gate.e_score_correction_bias` (MiniCPM5) or `self_attn.softmax_offset` map to `unknown` (`0.2%` of weights; they do not distort main parameter verification).
-3. **Audio, Speech, Robotics, & Diffusion Configs:** Transformer speech/audio models (`whisper`, `wav2vec2`, `clap`) and diffusion/custom checkpoints without HF Transformer text/vision configs fall back cleanly to **Universal Structural SafeTensors Auto-Discovery** (`modality: 'structural'`, reading Diffusers `model_index.json`, `timm`, or arbitrary `.safetensors` container hierarchies) or raise explicit unsupported-TTS errors when uninspectable.
-4. **Remaining Gaps:**
-   - **Audio Encoders / Whisper (`whisper`, `wav2vec2`, `clap`):** Queued for dedicated Conv1d/mel-spectrogram `audio` modality semantics in Batch E (`MODEL_SUPPORT_CHECKLIST.md`).
-   - **MOE_TYPES parity:** `frontend/src/engine/families/traits.json` is enforced 1:1 against `backend/app/engine/spec.py` and `topology.py` by `backend/tests/test_family_traits_sync.py`.
+3. **Specialized Sparse Sublayers on DeepSeek/Qwen4:** Qwen 4 maps indexer, hyper-connection, n-gram and multi-token prediction weights by name (`text layer 1` table view); sparse attention token selection is visualized by configured budget rather than live inference weights.
+4. **Proprietary Binary Formats & Gated Repos:** Closed formats (`CoreML`, `CTranslate2`, `ultralytics`) without HF configs/SafeTensors, custom `auto_map` repos, or gated repos without access show explicit unavailability states rather than guessing shapes.
+5. **MOE_TYPES Parity:** `frontend/src/engine/families/traits.json` is enforced 1:1 against `backend/app/engine/spec.py` and `topology.py` by `backend/tests/test_family_traits_sync.py`.
 
 ---
 

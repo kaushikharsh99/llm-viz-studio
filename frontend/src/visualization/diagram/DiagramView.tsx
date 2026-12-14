@@ -1074,12 +1074,33 @@ export default function DiagramView({ model }: { model: string }) {
 
   if (err) {
     return (
-      <main className="error" role="alert">
-        <h2>Architecture Unavailable</h2>
-        <p>{err}</p>
-        <p>The configuration for {model} could not be parsed.</p>
-        <button type="button" onClick={() => window.location.reload()}>Retry</button>
-      </main>
+      <>
+        <main className="error" role="alert">
+          <h2>Architecture Unavailable</h2>
+          <p>{err}</p>
+          <p>The configuration for {model} could not be parsed.</p>
+          <div className="error-actions">
+            <button type="button" className="btn-error-primary" onClick={() => window.location.reload()}>
+              Retry
+            </button>
+            <button
+              type="button"
+              className="btn-error-secondary"
+              onClick={() => setShowCustomRequestModal(true)}
+            >
+              Request Architecture
+            </button>
+          </div>
+        </main>
+        <CustomModelRequestModal
+          open={showCustomRequestModal}
+          onClose={() => setShowCustomRequestModal(false)}
+          modelId={model}
+          spec={null}
+          mode="subfamily"
+          errorMessage={err}
+        />
+      </>
     )
   }
 

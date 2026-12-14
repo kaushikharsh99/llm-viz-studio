@@ -11,9 +11,9 @@ A clear and concise description of the bug.
 
 ## Model & Configuration
 
-- **Model ID**: (e.g. `Qwen/Qwen3-0.6B`, `google/vit-base-patch16-224`, `Qwen/Qwen2.5-VL-7B-Instruct`)
-- **Modality**: `LLM` | `Pure Vision` | `VLM`
-- **Verification Status**: `SafeTensors Verified` | `Partial Shards` | `Config Estimate` | `Mismatch Warning`
+- **Model ID**: (e.g. `Qwen/Qwen3-0.6B`, `google/vit-base-patch16-224`, `Qwen/Qwen2.5-VL-7B-Instruct`, `Tongyi-MAI/Z-Image-Turbo`)
+- **Modality / Domain**: `LLM` | `Encoder-Only` | `Encoder-Decoder` | `Pure Vision` | `VLM` | `Audio` | `Diffusion / Video` | `Structural Auto-Discovery` | `Other (18 Domain Families)`
+- **Verification Status**: `SafeTensors Verified` | `Partial Shards` | `Config Estimate` | `Mismatch Warning` | `SafeTensors Structural`
 
 ## View & Detail Mode
 

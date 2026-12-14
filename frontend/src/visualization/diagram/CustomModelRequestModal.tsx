@@ -3,6 +3,8 @@ import type { ArchSpec } from '../../engine/spec'
 import { CheckIcon, CloseIcon, ExternalLinkIcon } from '../../shared/ui/Icons'
 
 export type CustomRequestScope =
+  | 'New Subfamily Support'
+  | 'Model Config / Pipeline Adapter'
   | 'Custom 3D Model'
   | 'Custom Watch Live Explanation'
   | 'Custom 2D Diagram'
@@ -18,9 +20,17 @@ export interface CustomModelRequestModalProps {
   onClose: () => void
   modelId: string
   spec: ArchSpec | null
-  mode?: 'request' | 'report'
+  mode?: 'request' | 'report' | 'subfamily'
   initialScope?: CustomRequestScope
+  errorMessage?: string
 }
+
+const SUBFAMILY_SCOPES: CustomRequestScope[] = [
+  'New Subfamily Support',
+  'Model Config / Pipeline Adapter',
+  'Custom 3D Model',
+  'Custom Watch Live Explanation',
+]
 
 const REQUEST_SCOPES: CustomRequestScope[] = [
   'Custom 3D Model',
@@ -44,24 +54,46 @@ export default function CustomModelRequestModal({
   spec,
   mode = 'request',
   initialScope,
+  errorMessage,
 }: CustomModelRequestModalProps) {
   const isReport = mode === 'report'
-  const scopesList = isReport ? REPORT_SCOPES : REQUEST_SCOPES
+  const isSubfamily = mode === 'subfamily'
+  const scopesList = isReport ? REPORT_SCOPES : isSubfamily ? SUBFAMILY_SCOPES : REQUEST_SCOPES
   const resolvedInitial: CustomRequestScope =
-    initialScope ?? (isReport ? 'Incorrect Watch Live Explanation' : 'Custom Watch Live Explanation')
+    initialScope ??
+    (isReport
+      ? 'Incorrect Watch Live Explanation'
+      : isSubfamily
+        ? 'New Subfamily Support'
+        : 'Custom Watch Live Explanation')
 
   const [selectedScopes, setSelectedScopes] = useState<Set<CustomRequestScope>>(
-    () => new Set(isReport ? [resolvedInitial] : [resolvedInitial, 'Custom 3D Model'])
+    () =>
+      new Set(
+        isReport
+          ? [resolvedInitial]
+          : isSubfamily
+            ? [resolvedInitial, 'Model Config / Pipeline Adapter']
+            : [resolvedInitial, 'Custom 3D Model']
+      )
   )
   const [notes, setNotes] = useState('')
   const [copied, setCopied] = useState(false)
 
   useEffect(() => {
     if (!open) return
-    setSelectedScopes(new Set(isReport ? [resolvedInitial] : [resolvedInitial, 'Custom 3D Model']))
+    setSelectedScopes(
+      new Set(
+        isReport
+          ? [resolvedInitial]
+          : isSubfamily
+            ? [resolvedInitial, 'Model Config / Pipeline Adapter']
+            : [resolvedInitial, 'Custom 3D Model']
+      )
+    )
     setNotes('')
     setCopied(false)
-  }, [open, resolvedInitial, isReport, modelId])
+  }, [open, resolvedInitial, isReport, isSubfamily, modelId])
 
   useEffect(() => {
     if (!open) return
@@ -82,9 +114,13 @@ export default function CustomModelRequestModal({
   const archName = spec?.architecture || spec?.structural?.pipelineClass || spec?.model_type || 'Unknown'
   const scopeList = selectedScopes.size > 0 ? Array.from(selectedScopes) : [resolvedInitial]
 
+  const unavailableReason = errorMessage?.trim() || 'Architecture Unavailable — configuration could not be parsed.'
+
   const issueTitle = isReport
     ? `[Bug / Inaccuracy]: ${modelId} (${archName})`
-    : `[Custom Model Request]: ${modelId} (${subfamily})`
+    : isSubfamily
+      ? `[Request for a Subfamily]: ${modelId}`
+      : `[Custom Model Request]: ${modelId} (${subfamily})`
   const issueBody = isReport
     ? [
         '## Custom Model Inaccuracy / Error Report',
@@ -95,21 +131,34 @@ export default function CustomModelRequestModal({
         '## What Looks Incorrect',
         notes.trim() || '_Reported an inaccuracy in the custom model visualization, specs, or live explanation._',
       ].join('\n')
-    : [
-        '## Custom Model / Explanation Request',
-        `- **Model ID:** \`${modelId}\``,
-        `- **Detected Domain / Subfamily:** \`${domainLabel}\` / \`${subfamily}\``,
-        `- **Architecture / Pipeline:** \`${archName}\``,
-        `- **Current Mode:** ${spec?.modality === 'structural' ? 'Structural SafeTensors Auto-Discovery' : 'Composable Subfamily Auto-Discovery'}`,
-        `- **Requested Upgrades:** ${scopeList.map(s => `\`${s}\``).join(', ')}`,
-        '',
-        '## Notes / Specific Details',
-        notes.trim() || '_Requested custom hand-tuned 2D/3D architecture diagram and Watch Live Explanation._',
-      ].join('\n')
+    : isSubfamily
+      ? [
+          '## Model Repository',
+          `- **Model ID:** \`${modelId}\``,
+          `- **Status / Error:** ${unavailableReason}`,
+          '',
+          '## Requested Subfamily / Architecture',
+          `- **Requested Scope:** ${scopeList.map(s => `\`${s}\``).join(', ')}`,
+          '',
+          '## Additional Context',
+          notes.trim() || '_Requested support for a missing model architecture or subfamily._',
+        ].join('\n')
+      : [
+          '## Custom Model / Explanation Request',
+          `- **Model ID:** \`${modelId}\``,
+          `- **Detected Domain / Subfamily:** \`${domainLabel}\` / \`${subfamily}\``,
+          `- **Architecture / Pipeline:** \`${archName}\``,
+          `- **Current Mode:** ${spec?.modality === 'structural' ? 'Structural SafeTensors Auto-Discovery' : 'Composable Subfamily Auto-Discovery'}`,
+          `- **Requested Upgrades:** ${scopeList.map(s => `\`${s}\``).join(', ')}`,
+          '',
+          '## Notes / Specific Details',
+          notes.trim() || '_Requested custom hand-tuned 2D/3D architecture diagram and Watch Live Explanation._',
+        ].join('\n')
 
+  const templateQuery = isSubfamily ? 'template=request_subfamily.md&' : ''
   const githubIssueUrl =
     `https://github.com/kaushikharsh99/llm-viz-studio/issues/new` +
-    `?labels=${encodeURIComponent(isReport ? 'bug,model-accuracy' : 'model-support,enhancement')}` +
+    `?${templateQuery}labels=${encodeURIComponent(isReport ? 'bug,model-accuracy' : 'model-support,enhancement')}` +
     `&title=${encodeURIComponent(issueTitle)}` +
     `&body=${encodeURIComponent(issueBody)}`
 
@@ -152,12 +201,18 @@ export default function CustomModelRequestModal({
         <div className="custom-request-header">
           <div>
             <h3 id="custom-request-title">
-              {isReport ? 'Report Error or Incorrectness' : 'Request Custom Model & Live Explanation'}
+              {isReport
+                ? 'Report Error or Incorrectness'
+                : isSubfamily
+                  ? 'Request for a Subfamily'
+                  : 'Request Custom Model & Live Explanation'}
             </h3>
             <p className="custom-request-subtitle">
               {isReport
                 ? 'Flag an incorrect parameter, tensor shape, diagram connection, or live explanation step on this custom model.'
-                : 'This view uses structural auto-discovery from model metadata and SafeTensors.'}
+                : isSubfamily
+                  ? 'Request architecture or subfamily support for a repository that could not be parsed automatically.'
+                  : 'This view uses structural auto-discovery from model metadata and SafeTensors.'}
             </p>
           </div>
           <button
@@ -173,12 +228,18 @@ export default function CustomModelRequestModal({
         <div className="custom-request-body">
           <div className="custom-request-notice-box">
             <strong>
-              {isReport ? 'Help verify this custom-made model:' : 'Why auto-discovered diagrams may have minor errors:'}
+              {isReport
+                ? 'Help verify this custom-made model:'
+                : isSubfamily
+                  ? 'Why this architecture is currently unavailable:'
+                  : 'Why auto-discovered diagrams may have minor errors:'}
             </strong>
             <p>
               {isReport
                 ? `This model uses a custom-authored architecture template (\`${archName}\`). Any discrepancy you spot in tensor shapes, layer parameters, 2D/3D topology, or Watch Live Explanation steps helps maintainers fix it rapidly.`
-                : `For newly supported or non-standard Hugging Face checkpoints, LLMViz Studio generates 2D/3D blocks and Watch Live Explanation steps automatically using subfamily templates (\`${subfamily}\`) and SafeTensors shapes. Requesting a custom implementation lets maintainers hand-verify every formula, tensor connection, 3D mesh flow, and narration step.`}
+                : isSubfamily
+                  ? `${unavailableReason} Submitting this opens the GitHub "Request for a Subfamily" template with the repository ID and diagnostic details pre-filled.`
+                  : `For newly supported or non-standard Hugging Face checkpoints, LLMViz Studio generates 2D/3D blocks and Watch Live Explanation steps automatically using subfamily templates (\`${subfamily}\`) and SafeTensors shapes. Requesting a custom implementation lets maintainers hand-verify every formula, tensor connection, 3D mesh flow, and narration step.`}
             </p>
           </div>
 
@@ -188,8 +249,16 @@ export default function CustomModelRequestModal({
               <code className="meta-v">{modelId}</code>
             </div>
             <div>
-              <span className="meta-k">{isReport ? 'Architecture / Modality' : 'Detected Subfamily'}</span>
-              <code className="meta-v">{isReport ? `${archName} (${spec?.modality ?? 'custom'})` : subfamily}</code>
+              <span className="meta-k">
+                {isReport ? 'Architecture / Modality' : isSubfamily ? 'GitHub Template' : 'Detected Subfamily'}
+              </span>
+              <code className="meta-v">
+                {isReport
+                  ? `${archName} (${spec?.modality ?? 'custom'})`
+                  : isSubfamily
+                    ? 'Request for a Subfamily'
+                    : subfamily}
+              </code>
             </div>
           </div>
 

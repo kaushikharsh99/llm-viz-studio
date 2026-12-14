@@ -10,16 +10,16 @@ The production web app runs **100% client-side in the browser** (`frontend/`) wi
 
 | Area | Path | Responsibility |
 | --- | --- | --- |
-| Root Scripts & Config | `package.json`, `scripts/pre_pr_check.sh`, `scripts/check_repo_hygiene.py`, `scripts/e2e_webgl_smoke.py` | Workspace commands, hygiene/bundle checks, Chromium WebGL2 smoke suite |
+| Root Scripts & Config | `package.json`, `scripts/pre_pr_check.sh`, `scripts/check_repo_hygiene.py`, `scripts/test_detailed_subfamilies.py`, `scripts/e2e_webgl_smoke.py` | Workspace commands, hygiene/bundle checks, 268-subfamily gate, Chromium WebGL2 smoke suite |
 | Frontend App Shell | `frontend/index.html`, `frontend/src/App.tsx`, `frontend/src/data/curatedModels.ts`, `frontend/src/theme.ts`, `frontend/src/style.css` | Landing page, curated presets (`EXAMPLES`), pre-paint theme bootstrap & toggle, HF search, routing |
 | HF API & Range Fetch | `frontend/src/shared/api/api.ts`, `frontend/src/graph/discovery.ts`, `frontend/src/graph/tensors.ts` | HF search, `config.json` / multi-container SafeTensors & Diffusers discovery, bounded Range header inspector |
-| Modular Architecture Engine | `frontend/src/engine/spec.ts`, `families/*` (`traits.json`, `registry.ts`), `structural/*`, `ir/architectureIR.ts` | Family plugin registry, structural auto-discovery (`localCheckpoint.ts`), unified `ArchitectureIR` across 2D/3D/Tour |
+| Modular Architecture Engine | `frontend/src/engine/spec.ts`, `families/*` (`traits.json`, `registry.ts`), `domains/*` (`catalog.json`, `subfamilies/*.json`, `classifier.ts`), `structural/*`, `ir/architectureIR.ts` | Family plugin registry, 18-family/268-subfamily classifier, structural auto-discovery (`localCheckpoint.ts`), unified `ArchitectureIR` |
 | Tensor Mapping & Graph | `frontend/src/graph/mapping.ts`, `frontend/src/graph/topology.ts`, `frontend/src/graph/export.ts` | Maps SafeTensors weight names (core + family plugin rules) to modules, emits `ArchGraph`, SVG/PNG exports |
-| 2D Semantic Diagrams | `frontend/src/engine/semantic/types.ts`, `tree.ts`, `layout.ts`, `render.ts`, `walkthroughSteps.ts`, `frontend/src/engine/render/` | Builds 3-preset expandable trees (from `ArchitectureIR`), coordinates, walkthrough steps, interactive SVG |
-| Main Workspace & Compare | `frontend/src/visualization/diagram/DiagramView.tsx` | Unified 2D/3D canvas, detail presets, layer/stage controls, search, Focus Mode, Compare modal, exports |
-| Modular 3D Tensor Atlas | `frontend/src/visualization/diagram/atlas/` (`core.ts`, `plugins.ts`, `builtins.ts`, `animators.ts`, `topologies.ts`, `sections.ts`, `buildAtlas.ts`) | Extensible plugin registries converting `ArchSpec` into 3D blocks, residual streams & animations |
+| 2D Semantic Diagrams | `frontend/src/engine/semantic/types.ts`, `tree.ts`, `layout.ts`, `render.ts`, `walkthroughSteps.ts`, `domains/composableRenderer.ts`, `frontend/src/engine/render/` | Builds 3-preset expandable trees (native + composable Raschka 2D layouts), walkthrough steps, flat non-gradient SVG |
+| Main Workspace & Modals | `frontend/src/visualization/diagram/DiagramView.tsx`, `CustomModelRequestModal.tsx` | Unified 2D/3D canvas, detail presets, layer/stage controls, search, Focus Mode, Compare, exports, Request Custom / Report Error modal |
+| Modular 3D Tensor Atlas | `frontend/src/visualization/diagram/atlas/` (`core.ts`, `plugins.ts`, `builtins.ts`, `animators.ts`, `topologies.ts`, `sections.ts`, `buildAtlas.ts`, `composableAtlas.ts`) | Extensible native + composable 268-subfamily registries converting `ArchSpec` into 3D blocks, residual streams & animations |
 | 3D WebGL2 Canvas | `frontend/src/visualization/diagram/Scene3DCanvas.tsx`, `scene3dModels.ts`, `scene3dNarration.ts` | Three.js `GLSL3` shader renderer, Orbit/Pan/Zoom controls, tour clock (`stepTourClock`), HUD |
-| Watch Live Explanation | `frontend/src/visualization/inference/InferenceWalkthrough.tsx`, `TourStepVisual.tsx`, `TensorVolume.tsx`, `frontend/src/engine/semantic/flowSimulation.ts` | Synchronized 3D walkthrough + 2D Step cards sharing one timeline, prompt & image presets |
+| Watch Live Explanation | `frontend/src/visualization/inference/InferenceWalkthrough.tsx`, `TourStepVisual.tsx`, `ComponentStepVisuals.tsx`, `TensorVolume.tsx`, `flowSimulation.ts` | Synchronized 3D walkthrough + domain-specific 2D Step cards sharing one timeline, windowed loading skeleton & feedback banner |
 | Optional Parity Backend | `backend/app/main.py`, `backend/app/engine/`, `backend/app/graph/` | FastAPI parity engine (`spec.py`, `mapping.py`, `topology.py`, `tensors.py`, `export.py`) |
 | Parity & Test Fixtures | `backend/tests/fixtures/*.json`, `frontend/src/visualization/diagram/atlas/__fixtures__/*.json`, `tests/fixtures/` | Shared Hugging Face configs for offline deterministic unit/integration tests |
 
@@ -32,6 +32,7 @@ Read the relevant guide(s) **before** modifying a subsystem:
 - [docs/SUPPORTED_ARCHITECTURES.md](docs/SUPPORTED_ARCHITECTURES.md) — Exact matrix of supported LLMs, Pure Vision encoders, VLMs, tensor-mapping coverage, known gaps, and the checklist for adding or requesting new architectures.
 - [docs/MODEL_SUPPORT_CHECKLIST.md](docs/MODEL_SUPPORT_CHECKLIST.md) — Supported models/architectures checklist and empirically audited Top 100 Hugging Face models roadmap for adding support one-by-one.
 - [docs/ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md](docs/ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md) — Unified 18-family (`268`-subfamily, `P0`–`P6`) target taxonomy, cross-cutting axes, and infrastructure roadmap (Transformers `5.27.1` / Diffusers `0.43.0` + expanded domains).
+- [docs/DETAILED_SUBFAMILY_CHECKLIST.md](docs/DETAILED_SUBFAMILY_CHECKLIST.md) — `268/268` LLM-grade quality checklist covering multi-step walkthroughs, animated Step Cards, 3D Atlas bindings, and E2E gates across all 18 domain families.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — Core `config.json` parsing (`ArchSpec`), SafeTensors HTTP Range verification, parameter/KV math, and TypeScript <-> Python backend parity rules.
 - [docs/VISION_AND_VLM.md](docs/VISION_AND_VLM.md) — Pure Vision stems, Conv2d/Conv3d patches, bidirectional vs windowed attention, multimodal projectors, and token-concat vs cross-attention fusion.
 - [docs/DIAGRAMS_2D.md](docs/DIAGRAMS_2D.md) — 2D semantic tree presets, layout geometry across topologies, non-overlapping insets, Raschka-inspired SVG styling rules, and export pipelines.
@@ -60,11 +61,12 @@ Read the relevant guide(s) **before** modifying a subsystem:
 | Add/fix LLM, Vision, Seq2Seq, or VLM family parsing | `frontend/src/engine/families/*`, `spec.ts`, `traits.json`, `backend/app/engine/spec.py` | `docs/SUPPORTED_ARCHITECTURES.md`, `docs/ARCHITECTURE.md`, (`docs/VISION_AND_VLM.md` if multimodal) |
 | Add/fix SafeTensors weight-name regexes | `frontend/src/engine/families/*` (`tensorRules`), `graph/mapping.ts`, `backend/app/graph/mapping.py`, `topology.ts`/`topology.py` | `docs/SUPPORTED_ARCHITECTURES.md`, `docs/ARCHITECTURE.md` |
 | Change homepage presets or search UX | `frontend/src/data/curatedModels.ts`, `App.tsx`, `frontend/src/shared/api/api.ts`, `frontend/src/App.test.tsx` | `README.md`, `AGENTS.md` |
-| Edit 2D diagram layout, colors, or labels | `frontend/src/engine/semantic/tree.ts`, `layout.ts`, `render.ts`, `engine/render/tokens.ts` | `docs/DIAGRAMS_2D.md` |
-| Add/edit 3D block layouts or animators | `frontend/src/visualization/diagram/atlas/` (`builtins.ts`, `animators.ts`, `topologies.ts`, `sections.ts`) | `docs/DIAGRAMS_3D_AND_TOUR.md`, `frontend/src/visualization/diagram/atlas/README.md` |
+| Add/fix domain subfamilies or composable stages | `frontend/src/engine/domains/subfamilies/*.json`, `classifier.ts`, `componentLibrary.ts`, `composableRenderer.ts`, `atlas/composableAtlas.ts`, `backend/app/engine/domains.py` | `docs/DETAILED_SUBFAMILY_CHECKLIST.md`, `docs/ARCHITECTURE_TAXONOMY_AND_PRIORITY_ROADMAP.md`, `docs/DIAGRAMS_2D.md` |
+| Edit 2D diagram layout, colors, or labels | `frontend/src/engine/semantic/tree.ts`, `layout.ts`, `render.ts`, `domains/composableRenderer.ts`, `engine/render/tokens.ts` | `docs/DIAGRAMS_2D.md` |
+| Add/edit 3D block layouts or animators | `frontend/src/visualization/diagram/atlas/` (`builtins.ts`, `animators.ts`, `topologies.ts`, `sections.ts`, `composableAtlas.ts`) | `docs/DIAGRAMS_3D_AND_TOUR.md`, `frontend/src/visualization/diagram/atlas/README.md` |
 | Fix 3D WebGL2 shaders, camera, or Pause clock | `frontend/src/visualization/diagram/Scene3DCanvas.tsx`, `scene3dModels.ts` | `docs/DIAGRAMS_3D_AND_TOUR.md` |
 | Edit UI theme, dark mode, or shared tokens | `frontend/index.html`, `frontend/src/theme.ts`, `frontend/src/style.css`, `engine/render/tokens.ts`, `Scene3DCanvas.tsx`, `inference/inference.css` | `docs/DIAGRAMS_2D.md`, `docs/DIAGRAMS_3D_AND_TOUR.md`, `README.md` |
-| Edit Live Explanation dialog, Step cards, or Compare | `frontend/src/visualization/inference/`, `DiagramView.tsx`, `style.css`, `flowSimulation.ts` | `docs/DIAGRAMS_3D_AND_TOUR.md`, `README.md` |
+| Edit Live Explanation dialog, Step cards, or Request/Report UI | `frontend/src/visualization/inference/`, `DiagramView.tsx`, `CustomModelRequestModal.tsx`, `style.css`, `flowSimulation.ts` | `docs/DIAGRAMS_3D_AND_TOUR.md`, `README.md` |
 
 ---
 
@@ -90,6 +92,7 @@ npm run check:all
 npm test
 npm run test:backend
 npm run test:e2e
+python3 scripts/test_detailed_subfamilies.py --all
 python3 scripts/check_repo_hygiene.py --verify-dist
 ```
 

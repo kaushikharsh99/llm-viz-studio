@@ -15,8 +15,8 @@ Describe what should be added or improved across config parsing, SafeTensors map
 
 ## Target Scope
 
-- **Modality**: `LLM` | `Vision` | `VLM` | `Cross-cutting`
-- **Surfaces**: `2D` | `3D` | `Inspector` | `Model Tour` | `Backend`
+- **Modality / Domain**: `LLM` | `Vision` | `VLM` | `Audio` | `Video / Diffusion` | `Graph / Science / Robotics` | `Cross-cutting`
+- **Surfaces**: `2D` | `3D` | `Inspector` | `Watch Live Explanation` | `Compare` | `Backend`
 
 ## Acceptance Criteria
 

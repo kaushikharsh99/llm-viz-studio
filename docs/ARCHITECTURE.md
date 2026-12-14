@@ -60,7 +60,7 @@ User Input (HF URL or org/repo)
 3. **Encoder-Decoder & Vision-Seq2Seq Check:** Configs with `is_encoder_decoder === true` (top-level or `text_config`) or `model_type === 'florence2'` classify as `modality = 'encoder_decoder'` (with dual encoder + decoder cross-attention stacks, plus optional `vision` + `projector` towers such as DaViT + BART).
 4. **VLM Check:** Configs with `vision_config` **plus** `text_config` / `llm_config` (or top-level `vocab_size` + `hidden_size`) -> `modality = 'vlm'`. Wraps `parseVisionConfig`, `parseTextSpec`, `parseProjectorConfig`, and `parseFusionConfig`, summing text + vision + projector + cross-attention parameters.
 5. **Encoder-Only & Text LLM:** Matches bidirectional encoders (`ENCODER_ONLY_MODEL_TYPES`, `Chronos2Model`, `T5EncoderModel`) to `'encoder_only'`, otherwise unwraps `text_config` / `llm_config` into `'llm'`.
-6. **Universal Structural Auto-Discovery (`modality = 'structural'`):** When a Hugging Face repository has no Transformer `config.json` (e.g. Diffusers `model_index.json`, `timm` CNNs/Vision, multi-container audio, or local `.safetensors` files dropped in browser), `graph/discovery.ts` and `engine/structural/structuralGraph.ts` construct a hierarchical repeated-module tree directly from bounded SafeTensors headers without fabricated dimensions.
+6. **Universal Structural Auto-Discovery & 268-Subfamily Domain Pipeline (`modality = 'structural'` / `subfamilyGraph`):** When a Hugging Face repository uses Diffusers (`model_index.json`), Audio (`whisper`, `wav2vec2`, codecs), State-Space (`mamba`), `timm` CNNs, Graph/Tabular/Robotics/Science models, or local `.safetensors` files dropped in browser, `domains/classifier.ts`, `graph/discovery.ts`, and `engine/structural/structuralGraph.ts` map it across the 18 domain families / 268 subfamilies with composable 2D/3D/Walkthrough diagrams backed by bounded SafeTensors header verification without fabricating weights.
 
 ### Modular Family Plugins & Unified `ArchitectureIR`
 - **Family Registry (`frontend/src/engine/families/*`):** Declarative family plugins (`qwen.ts`, `gemma.ts`, `olmoSmol.ts`, `classicAndParallel.ts`, `encoders.ts`, `t5AndSeq2Seq.ts`, `visionVlm.ts`) register text/vision/projector overrides and SafeTensors regex rules via `registerArchFamily`. Shared trait lists live in `traits.json` and are verified 1:1 against Python in `backend/tests/test_family_traits_sync.py`.
@@ -118,9 +118,9 @@ OLMo 3 normalizes each full Q and K projection before splitting heads. The atten
 
 ---
 
-## 6. Roadmap Wishlist (Deferred Beyond Modular Engine PR 3)
+## 6. Roadmap Wishlist
 
-Tracked for future dedicated PRs after landing the modular architecture engine on `main`:
+Modular family plugins (`PR 1–3`), the `18`-family / `268`-subfamily composable engine, unified Raschka-grade 2D diagrams, and in-app custom-model / inaccuracy feedback are landed on `main`. Tracked future items:
 1. **Interactive Architecture Sandbox:** Fork any loaded Hugging Face model into an editable sandbox (layers, hidden size, GQA/MHA/MLA, MoE, norm mode, RoPE) with live tensor shape & parameter recalculation (explicitly badged as hypothetical estimates, separate from SafeTensors Verified models; see issue #64).
 2. **Hardware & Inference Cost Explorer:** Analytical memory & throughput panel decomposing weight memory, KV-cache growth over context length & batch size, activation memory, quantization precision, and GPU/TP fit.
 3. **Enhanced Side-by-Side Compare & Local Tensor Explorer:** Deepened Tensor/GGUF header treemaps and cross-modality structural diffing.

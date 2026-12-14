@@ -23,8 +23,8 @@ Rather than hardcoding model branches inside the WebGL loop, the 3D builder uses
 | `FlowAnimatorPlugin` (`animators.ts`) | `registerFlowAnimator` | Drives per-frame `setFill`, `setBands`, `setFocusCell`, 3D particle `addThread`, and formula readouts for `matmul`, `attn`, `context`, `lookup`, `add`, `map`, `cascade`, `focus` |
 
 ### Atlas Build & Verification Contract
-- `buildAtlas.ts` builds one vertical residual stream per tower (`vision -> projector -> text`), opening `selectedLayer` (`layer.ts`) in full detail (`layerConfig.ts`) and condensing preceding/following layers into sequential blocks (`layer_stack_before` / `layer_stack_after`).
-- `atlas.test.ts` enforces that across all fixtures and Presets `1..3`, every stage from `buildFlowTimeline` exists in `atlas.flows` with valid block IDs and sequential `cascade` animators never skip intermediate layers.
+- `buildAtlas.ts` builds one vertical residual stream per tower (`vision -> projector -> text`), opening `selectedLayer` (`layer.ts`) in full detail (`layerConfig.ts`) and condensing preceding/following layers into sequential blocks (`layer_stack_before` / `layer_stack_after`). For all `268` composable non-transformer domain subfamilies across the `18` domain families, `composableAtlas.ts` (`buildComposableAtlas`) generates typed multi-component 3D stacks, skip arcs, and per-step animation flows.
+- `atlas.test.ts` and `domainPipeline.test.ts` (plus `scripts/test_detailed_subfamilies.py --all`) enforce that across all native fixtures, Presets `1..3`, and all `268` subfamilies, every stage from `buildFlowTimeline` maps to valid Atlas blocks and narrations.
 
 ---
 
@@ -72,11 +72,13 @@ For post-norm layers the mixer and FFN consume the residual stream directly. The
 
 ## 3. Watch Live Explanation (`visualization/inference/` & `flowSimulation.ts`)
 
-- **Entry Point (`DiagramView.tsx` & `style.css`):**
+- **Entry Point & Windowed Loading Skeleton (`DiagramView.tsx`, `style.css`):**
   - Floating **`.stage-live-cta`** card (`46px` tall, theme-aware `var(--bg-surface, #ffffff)` background, `var(--border-strong, #cbd5e1)` border, teal play triangle icon, `"Watch Live Explanation"` label) positioned at `top: 16px; right: 16px` inside `.interactive-stage` in both **2D** and **3D** views (`stopPropagation` prevents canvas pan interference).
+  - While the lazy `InferenceWalkthrough` chunk mounts, a full-size windowed `.inference-skeleton-window` matching `.inference-dialog.is-tour` (`min(1560px, calc(100vw - 24px))` x `calc(100dvh - 24px)`) displays cleanly with zero layout jump.
 - **Shared Timeline (`flowSimulation.ts` + `InferenceWalkthrough.tsx`):**
   - `buildFlowTimeline(spec, tokens, preset, visionGrid, ...)` produces sequential stages (`FlowStage[]`), each carrying real dimensions, tensor formulas, attention mask matrices (`FlowAttentionMatrix`), illustrative MoE routing (`FlowMoeRouting`), or top predictions (`FlowPrediction`).
   - `InferenceWalkthrough.tsx` runs ONE shared step index (`idx`), `playing` state, and playback speed (`0.5x`, `1x`, `2x`) across:
     - **3D Walkthrough tab (`Scene3DCanvas` in `mode="tour"`):** Chapter guide sidebar (`scene3dNarration.ts`), camera auto-framing per step + multi-layer cascade windowing (`winBox`).
-    - **Step Cards tab (`TourStepVisual.tsx` + `TensorVolume.tsx`):** Synchronized animated 2D grid schematics and `requestAnimationFrame`-driven 3D CSS tensor bar waves (`TensorVolume`) that pause immediately when `playing === false`.
+    - **Step Cards tab (`TourStepVisual.tsx` + `ComponentStepVisuals.tsx` + `TensorVolume.tsx`):** Synchronized animated flat 2D grid schematics (plus reusable domain SVG visualizers for VAEs, U-Nets, DiTs, AdaLN, SSM scans, RVQ codecs, GNNs, trees, and world rollouts) and `requestAnimationFrame`-driven 3D CSS tensor bar waves (`TensorVolume`) that pause immediately when `playing === false`.
+  - **Auto-Discovery Notice & Error Reporting (`CustomModelRequestModal.tsx`):** Auto-discovered models display an `.inference-autodiscovery-bar` notice with **Request Custom Live Explanation**, while handcrafted custom models provide a **Report Error / Incorrectness** button opening the pre-filled report modal.
   - **Keyboard shortcuts:** `Space` (Play/Pause, guarded against double-trigger on focused buttons), `Left` / `Right` arrows (step back/forward, auto-pausing), `Esc` (close).

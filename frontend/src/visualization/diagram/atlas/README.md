@@ -24,7 +24,7 @@ All architecture-building **and** 3D animation logic lives in pluggable registri
 | **ProjectorPlugin** | `registerProjector` | Builds multimodal vision -> text connectors (`gemma3_avg_pool_proj`, `qwen_spatial_merger`, `pixel_unshuffle_mlp`, `linear`, MLP). |
 | **FlowAnimatorPlugin** | `registerFlowAnimator` | Drives per-frame 3D tensor fills, operand bands, focus cells, data threads, and cell readouts for each `FlowKind`. |
 
-Most specific (newest-registered) matching plugin wins. Built-ins are registered lowest-priority first in `builtins.ts` and `animators.ts`, so calling any `register*` API from external code or a new module cleanly adds or overrides behavior.
+Most specific (newest-registered) matching plugin wins. Built-ins are registered lowest-priority first in `builtins.ts` and `animators.ts`, so calling any `register*` API from external code or a new module cleanly adds or overrides behavior. For all `268` composable non-transformer domain subfamilies, `composableAtlas.ts` (`buildComposableAtlas`) dynamically builds multi-component 3D stages, residual/skip arcs, and walkthrough flow bindings from `subfamilyGraph`.
 
 ## Layer and Tour Contract
 
