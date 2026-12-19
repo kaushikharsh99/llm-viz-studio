@@ -37,6 +37,9 @@ User Input (HF URL or org/repo)
         └─ Canonical hierarchical ArchGraph (Levels 0..3) + JSON/DOT export
 ```
 
+Local SafeTensors files selected together must have distinct tensor names. If two files contain the same tensor name, the app reports that name and both filenames instead of building an ambiguous inventory.
+
+
 ---
 
 ## 2. Frontend API Layer & Bounded Range Inspection
