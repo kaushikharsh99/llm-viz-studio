@@ -549,7 +549,8 @@ function estimateTextParams(
   dtypeBytes: number,
   dtypeName: string | null,
   dtypeAssumed: boolean,
-  extraAttnSublayers = 0
+  extraAttnSublayers = 0,
+  explicitHeadDim: number | null = null
 ): void {
   const h = s.hidden_size
   const vocab = s.vocab_size || 0
@@ -576,14 +577,11 @@ function estimateTextParams(
     const ed = s.encoder_decoder
     const encH = ed.encoder_hidden_size
     const decH = ed.decoder_hidden_size
-    const encAttn =
-      encH * (ed.encoder_heads * s.attention.head_dim) +
-      2 * encH * (ed.encoder_kv_heads * s.attention.head_dim) +
-      (ed.encoder_heads * s.attention.head_dim) * encH
-    const decAttn =
-      decH * (ed.decoder_heads * s.attention.head_dim) +
-      2 * decH * (ed.decoder_kv_heads * s.attention.head_dim) +
-      (ed.decoder_heads * s.attention.head_dim) * decH
+    const encDim = explicitHeadDim ?? Math.floor(encH / ed.encoder_heads)
+    const decDim = explicitHeadDim ?? Math.floor(decH / ed.decoder_heads)
+    // Q and output use all heads, while K and V use the KV heads.
+    const encAttn = 2 * encH * (ed.encoder_heads + ed.encoder_kv_heads) * encDim
+    const decAttn = 2 * decH * (ed.decoder_heads + ed.decoder_kv_heads) * decDim
     const encBlock = encAttn + normsPerBlock * normWeightMultiplier * encH + ffnParams(s, ed.encoder_intermediate_size)
     // Decoder has self-attn + cross-attn + 3 norms + FFN
     const decBlock = 2 * decAttn + 3 * normWeightMultiplier * decH + ffnParams(s, ed.decoder_intermediate_size)
@@ -978,7 +976,8 @@ function parseTextSpec(
 
   let kvHeads = getVal<number>(cfg, 'num_key_value_heads', 'num_kv_heads', 'n_kv_heads') ?? heads
   if (cfg.multi_query) kvHeads = 1
-  const headDim = getVal<number>(cfg, 'head_dim', ...(fam.headDimKeys ?? [])) ?? Math.floor(hidden / heads)
+  const explicitHeadDim = getVal<number>(cfg, 'head_dim', ...(fam.headDimKeys ?? []))
+  const headDim = explicitHeadDim ?? Math.floor(hidden / heads)
   const vocab = getVal<number>(cfg, 'vocab_size', 'padded_vocab_size')
   const chronosCtx =
     typeof cfg.chronos_config?.context_length === 'number' && cfg.chronos_config.context_length > 0
@@ -1265,7 +1264,7 @@ function parseTextSpec(
   }
 
   try {
-    estimateTextParams(spec, dtypeBytes, dtypeName, dtypeAssumed, fam.extraAttnSublayers ?? 0)
+    estimateTextParams(spec, dtypeBytes, dtypeName, dtypeAssumed, fam.extraAttnSublayers ?? 0, explicitHeadDim)
   } catch {
     spec.total_params = 0
     spec.active_params = 0
