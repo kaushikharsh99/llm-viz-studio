@@ -501,6 +501,52 @@ describe('TypeScript engine validation', () => {
     expect(res.issues[0].code).toBe('patch_embed_shape')
   })
 
+  it.each([
+    { name: 'Conv2d with one channel', shape: [768, 1, 16, 16], temporal: null, channels: 3, status: 'mismatch' },
+    { name: 'Conv2d with three channels', shape: [768, 3, 16, 16], temporal: null, channels: 3, status: 'verified' },
+    { name: 'Conv3d with one channel', shape: [768, 1, 2, 16, 16], temporal: 2, channels: 3, status: 'mismatch' },
+    { name: 'Conv3d with three channels', shape: [768, 3, 2, 16, 16], temporal: 2, channels: 3, status: 'verified' },
+    { name: 'Conv2d without configured channels', shape: [768, 1, 16, 16], temporal: null, channels: null, status: 'verified' },
+    { name: 'flattened linear projection', shape: [768, 3 * 16 * 16], temporal: null, channels: 3, status: 'verified' },
+  ])('checks the patch projection shape for $name', ({ shape, temporal, channels, status }) => {
+    const vision = parseConfig({
+      architectures: ['ViTModel'],
+      model_type: 'vit',
+      hidden_size: 768,
+      num_hidden_layers: 12,
+      num_attention_heads: 12,
+      image_size: 224,
+      patch_size: 16,
+      ...(temporal === null ? {} : { temporal_patch_size: temporal }),
+      ...(channels === null ? {} : { num_channels: channels }),
+    }, 'vision-patch-check')
+    const numel = shape.reduce((n, dim) => n * dim, 1)
+    const result = verifySpecAgainstTensors(vision, [{
+      name: 'embeddings.patch_embeddings.projection.weight',
+      shape,
+      dtype: 'F16',
+      numel,
+      bytes: numel * 2,
+      shard: 'model.safetensors',
+      layer: null,
+      module: 'vision_patch_embed',
+      category: 'vision_embed',
+      expert: null,
+      is_verified_shape: true,
+      component: 'vision',
+    }])
+
+    expect(result.status).toBe(status)
+    if (status === 'mismatch') {
+      expect(result.issues).toHaveLength(1)
+      expect(result.issues[0]).toMatchObject({ code: 'patch_embed_shape', severity: 'mismatch' })
+      expect(result.issues[0].message).toContain('C=3')
+    } else {
+      expect(result.issues).toEqual([])
+      if (shape.length === 2) expect(vision.vision?.patch_embed_kind).toBe('linear')
+    }
+  })
+
   it('aborts HTTP 200 SafeTensors streams without downloading multi-GB weights & avoids 404 when index.json exists', async () => {
     const cancelSpy = vi.fn(async () => {})
     const arrayBufferSpy = vi.fn(async () => new ArrayBuffer(0))
