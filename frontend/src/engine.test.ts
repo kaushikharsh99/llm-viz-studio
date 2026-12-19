@@ -502,13 +502,15 @@ describe('TypeScript engine validation', () => {
   })
 
   it.each([
-    { name: 'Conv2d with one channel', shape: [768, 1, 16, 16], temporal: null, channels: 3, status: 'mismatch' },
+    { name: 'Conv2d with one channel', shape: [768, 1, 16, 16], temporal: null, channels: 3, status: 'mismatch', diagnosticChannels: '3' },
     { name: 'Conv2d with three channels', shape: [768, 3, 16, 16], temporal: null, channels: 3, status: 'verified' },
-    { name: 'Conv3d with one channel', shape: [768, 1, 2, 16, 16], temporal: 2, channels: 3, status: 'mismatch' },
+    { name: 'Conv3d with one channel', shape: [768, 1, 2, 16, 16], temporal: 2, channels: 3, status: 'mismatch', diagnosticChannels: '3' },
     { name: 'Conv3d with three channels', shape: [768, 3, 2, 16, 16], temporal: 2, channels: 3, status: 'verified' },
     { name: 'Conv2d without configured channels', shape: [768, 1, 16, 16], temporal: null, channels: null, status: 'verified' },
     { name: 'flattened linear projection', shape: [768, 3 * 16 * 16], temporal: null, channels: 3, status: 'verified' },
-  ])('checks the patch projection shape for $name', ({ shape, temporal, channels, status }) => {
+    { name: 'flattened width mismatch without configured channels', shape: [768, 16 * 16], temporal: null, channels: null, status: 'mismatch', diagnosticChannels: '3' },
+    { name: 'Conv2d spatial mismatch without configured channels', shape: [768, 1, 14, 14], temporal: null, channels: null, status: 'mismatch', diagnosticChannels: 'unknown' },
+  ])('checks the patch projection shape for $name', ({ shape, temporal, channels, status, diagnosticChannels }) => {
     const vision = parseConfig({
       architectures: ['ViTModel'],
       model_type: 'vit',
@@ -540,7 +542,7 @@ describe('TypeScript engine validation', () => {
     if (status === 'mismatch') {
       expect(result.issues).toHaveLength(1)
       expect(result.issues[0]).toMatchObject({ code: 'patch_embed_shape', severity: 'mismatch' })
-      expect(result.issues[0].message).toContain('C=3')
+      expect(result.issues[0].message).toContain(`C=${diagnosticChannels},`)
     } else {
       expect(result.issues).toEqual([])
       if (shape.length === 2) expect(vision.vision?.patch_embed_kind).toBe('linear')

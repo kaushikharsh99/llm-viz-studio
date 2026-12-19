@@ -1860,11 +1860,13 @@ export function verifySpecAgainstTensors(
             channelsMatch &&
             (v.patch_size === null || (s[2] === v.patch_size && s[3] === v.patch_size))
           if (!ok) {
+            // The flattened width check uses the fallback channel count when necessary.
+            const diagnosticChannels = s.length === 2 && flatDim !== null ? v.num_channels : expectedChannels
             issues.push({
               code: 'patch_embed_shape',
               severity: 'mismatch',
               tensorName: patchEmbed.name,
-              message: `Vision patch_embed shape [${s.join(', ')}] does not match config [D_v=${v.hidden_size}, C=${expectedChannels ?? 'unknown'}, P=${v.patch_size}]`,
+              message: `Vision patch_embed shape [${s.join(', ')}] does not match config [D_v=${v.hidden_size}, C=${diagnosticChannels ?? 'unknown'}, P=${v.patch_size}]`,
             })
           }
         }
