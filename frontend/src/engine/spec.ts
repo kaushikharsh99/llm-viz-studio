@@ -972,11 +972,19 @@ function parseTextSpec(
   if (hidden === null || layers === null) {
     throw new UnsupportedConfigError(`config for '${name}' has no recognizable hidden-size/layer fields (model_type='${modelType}')`)
   }
-  const heads = getVal<number>(cfg, 'num_attention_heads', 'n_head', 'num_heads', 'n_heads') ?? fam.heads ?? Math.max(Math.floor(hidden / 128), 1)
+  const heads = fam.encoderDecoder?.decoder_heads ??
+    getVal<number>(cfg, 'num_attention_heads', 'n_head', 'num_heads', 'n_heads') ??
+    fam.heads ?? Math.max(Math.floor(hidden / 128), 1)
 
   let kvHeads = getVal<number>(cfg, 'num_key_value_heads', 'num_kv_heads', 'n_kv_heads') ?? heads
   if (cfg.multi_query) kvHeads = 1
   const explicitHeadDim = getVal<number>(cfg, 'head_dim', ...(fam.headDimKeys ?? []))
+  if (explicitHeadDim == null && fam.encoderDecoder) {
+    const { encoder_heads, decoder_heads } = fam.encoderDecoder
+    if (!(encoder_heads > 0 && decoder_heads > 0)) {
+      throw new RangeError('Encoder and decoder head counts must be positive to infer head widths')
+    }
+  }
   const headDim = explicitHeadDim ?? Math.floor(hidden / heads)
   const vocab = getVal<number>(cfg, 'vocab_size', 'padded_vocab_size')
   const chronosCtx =

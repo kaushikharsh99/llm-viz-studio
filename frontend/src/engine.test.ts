@@ -1135,8 +1135,12 @@ describe('TypeScript engine validation', () => {
       d_model: 512, encoder_layers: 3, decoder_layers: 6, decoder_attention_heads: 4,
       encoder_ffn_dim: 2048, decoder_ffn_dim: 2048, vocab_size: 5000,
     }
-    const estimate = (encoder_attention_heads: number, overrides = {}) =>
-      parseConfig({ ...config, encoder_attention_heads, ...overrides }, 'bart-test').total_params
+    const parse = (encoder_attention_heads: number, overrides = {}) =>
+      parseConfig({ ...config, encoder_attention_heads, ...overrides }, 'bart-test')
+    const estimate = (heads: number, overrides = {}) => parse(heads, overrides).total_params
+    expect(parse(8, { num_attention_heads: 8 }).kv_cache_per_token_bytes).toBe(6 * 2 * 512 * 2)
+    expect(() => parse(0)).toThrow(/head counts/)
+    expect(() => parse(8, { decoder_attention_heads: 0 })).toThrow(/head counts/)
     expect(estimate(8)).toBe(estimate(4))
     expect(estimate(4)).toBe(estimate(4, { head_dim: 128 }))
     // Four extra heads per projection in each of the three encoder layers.

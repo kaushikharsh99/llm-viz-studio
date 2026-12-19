@@ -40,7 +40,7 @@ def test_family_traits_json_matches_python() -> None:
 def test_bart_attention_uses_separate_head_widths() -> None:
     from app.engine.spec import parse_config
 
-    def estimate(encoder_heads: int, **overrides: int) -> int:
+    def estimate(encoder_heads: int, **overrides: int | str) -> int:
         return parse_config(
             {
                 "model_type": "bart",
@@ -59,6 +59,7 @@ def test_bart_attention_uses_separate_head_widths() -> None:
             "bart-test",
         ).total_params
 
+    assert estimate(8, d_kv="64") == estimate(8, d_kv=64)
     assert estimate(8) == estimate(4)
     assert estimate(4) == estimate(4, head_dim=128)
     extra = 3 * 4 * 512 * 4 * 64

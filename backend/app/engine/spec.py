@@ -1348,7 +1348,11 @@ def _parse_text_spec(
     )
     extra_attn = 1 if outer_arch == "Chronos2Model" else 0
     try:
-        _estimate_params(spec, extra_attn_sublayers=extra_attn, explicit_head_dim=explicit_head_dim)
+        _estimate_params(
+            spec,
+            extra_attn_sublayers=extra_attn,
+            explicit_head_dim=spec.attention.head_dim if explicit_head_dim is not None else None,
+        )
     except (TypeError, ZeroDivisionError):  # exotic config beyond the estimator; render anyway
         spec.total_params = spec.active_params = 0
     return spec
